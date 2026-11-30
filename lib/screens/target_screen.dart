@@ -141,7 +141,7 @@ class _WorkspaceBody extends StatefulWidget {
 
 /// Порог «центрального» выстрела: не ниже этого значения десятых
 /// (отзыв 28.11: «центральные — то, что больше определённого габарита»).
-const double _centralScore = 10.5;
+const double _centralScore = 10.3;
 
 class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// Прокрутка мишени. На десктопе листает колонку мишени, на телефоне —
@@ -687,7 +687,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       ),
       // Левая колонка круглых кнопок: выровнена по высоте, одинаковые отступы.
       Positioned(
-        left: 2,
+        right: 2,
         top: top + headerH + 10,
         bottom: bottom + 8,
         child: _wideRail(context, vm),
@@ -712,6 +712,17 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         ],
       ),
       child: Row(children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: tr('Назад'),
+          onPressed: () {
+            // Отзыв 30.11: назад ставит тренировку на паузу и выходит,
+            // вернуться можно из списка тренировок.
+            vm.pause();
+            Navigator.of(context).maybePop();
+          },
+          icon: const Icon(Icons.arrow_back, size: 20),
+        ),
         StanceIcon(
           size: 24,
           stance: stance,
@@ -750,9 +761,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: tr('Выйти из тренировки'),
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close, size: 20),
+          tooltip: tr('Завершить тренировку'),
+          onPressed: () {
+            vm.finish();
+            Navigator.of(context).maybePop();
+          },
+          icon: const Icon(Icons.stop, size: 20),
         ),
       ]),
     );
@@ -778,13 +792,16 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   }
 
   /// Левая колонка: кнопки одного размера, равные промежутки.
+  /// Правая колонка кнопок (макет 30.11): избранное, отметка, ассистент,
+  /// тренер, концентрация, удаление и Match. Список прокручивается, чтобы
+  /// не вылезать на маленькой высоте.
   Widget _wideRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
     return SizedBox(
       width: 48,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 4),
           GlassCircleButton(
             icon: const BoldIcon(Icons.star_border),
             tooltip: tr('В избранное'),
@@ -797,50 +814,46 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
               vm.toggleFavorite(shots[idx].id);
             },
           ),
+          const SizedBox(height: 6),
           GlassCircleButton(
             icon: const BoldIcon(Icons.sticky_note_2_outlined),
-            tooltip: tr('Заметки'),
+            tooltip: tr('Отметка к выстрелу'),
             onTap: () => panel(WorkspacePage.notes),
           ),
-          if (vm.canEditShots)
-            GlassCircleButton(
-              icon: BoldIcon(vm.isEditing
-                  ? Icons.remove_red_eye_outlined
-                  : Icons.edit_outlined),
-              tooltip: vm.isEditing ? tr('Просмотр') : tr('Правка'),
-              onTap: () => _toggleEditMode(vm),
-            ),
+          const SizedBox(height: 6),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.auto_awesome_outlined),
+            tooltip: tr('Чат с ИИ'),
+            onTap: () => panel(WorkspacePage.assistant),
+          ),
+          const SizedBox(height: 6),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.support_agent),
+            tooltip: tr('Чат с тренером'),
+            onTap: () => panel(WorkspacePage.coach),
+          ),
+          const SizedBox(height: 6),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.center_focus_strong),
+            tooltip: tr('Упростить'),
+            onTap: () => FocusTrainingScreen.open(context),
+          ),
+          const SizedBox(height: 6),
           GlassCircleButton(
             icon: const BoldIcon(Icons.delete_outline),
             tooltip: tr('Удалить выстрел'),
             onTap: () => _confirmUndo(context, vm),
           ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.insights_outlined),
-            tooltip: tr('Статистика'),
-            onTap: () => panel(WorkspacePage.statistics),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.support_agent),
-            tooltip: tr('Тренер'),
-            onTap: () => panel(WorkspacePage.coach),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.auto_awesome_outlined),
-            tooltip: tr('Ассистент'),
-            onTap: () => panel(WorkspacePage.assistant),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.zoom_in),
-            tooltip: tr('Приблизить'),
-            onTap: () => vm.applyScale(1.25, 0, 0),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.zoom_out),
-            tooltip: tr('Отдалить'),
-            onTap: () => vm.applyScale(0.8, 0, 0),
-          ),
-        ],
+          if (vm.isSightingByReadiness) ...[
+            const SizedBox(height: 6),
+            GlassCircleButton(
+              icon: const BoldIcon(Icons.flag_outlined),
+              tooltip: tr('Match'),
+              onTap: vm.completeSightingByReadiness,
+            ),
+          ],
+          const SizedBox(height: 4),
+        ]),
       ),
     );
   }
@@ -866,11 +879,16 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => ChangeNotifierProvider.value(
+      builder: (ctx) => ChangeNotifierProvider.value(
         value: vm,
-        child: FractionallySizedBox(
-          heightFactor: 0.92,
-          child: _pageBody(page, vm),
+        child: Padding(
+          // Отзыв 30.11: клавиатура не перекрывает поле ввода — панель
+          // поднимается вместе с ней.
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: FractionallySizedBox(
+            heightFactor: 0.92,
+            child: _pageBody(page, vm),
+          ),
         ),
       ),
     );
@@ -950,11 +968,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   }
 
   /// Правая колонка кнопок портрета: выровнена, без «сброса зума».
+  /// Правая колонка кнопок портрета (макет 30.11): избранное, отметка к
+  /// выстрелу, статистика, тренер, ассистент, упростить, удалить, Match.
   Widget _portraitRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
+    return SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 2),
         GlassCircleButton(
           icon: const BoldIcon(Icons.star_border),
           tooltip: tr('В избранное'),
@@ -967,6 +987,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             vm.toggleFavorite(shots[idx].id);
           },
         ),
+        const SizedBox(height: 4),
         if (vm.canEditShots)
           GlassCircleButton(
             icon: BoldIcon(vm.isEditing
@@ -975,42 +996,52 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             tooltip: vm.isEditing ? tr('Просмотр') : tr('Правка'),
             onTap: () => _toggleEditMode(vm),
           ),
+        const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.sticky_note_2_outlined),
-          tooltip: tr('Заметка к выстрелу'),
+          tooltip: tr('Отметка к выстрелу'),
           onTap: () => panel(WorkspacePage.notes),
         ),
+        const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.insights_outlined),
           tooltip: tr('Статистика'),
           onTap: () => panel(WorkspacePage.statistics),
         ),
+        const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.support_agent),
-          tooltip: tr('Тренер'),
+          tooltip: tr('Чат с тренером'),
           onTap: () => panel(WorkspacePage.coach),
         ),
+        const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.auto_awesome_outlined),
-          tooltip: tr('Ассистент'),
+          tooltip: tr('Чат с ИИ'),
           onTap: () => panel(WorkspacePage.assistant),
         ),
+        const SizedBox(height: 4),
+        GlassCircleButton(
+          icon: const BoldIcon(Icons.center_focus_strong),
+          tooltip: tr('Упростить'),
+          onTap: () => FocusTrainingScreen.open(context),
+        ),
+        const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.delete_outline),
           tooltip: tr('Удалить выстрел'),
           onTap: () => _confirmUndo(context, vm),
         ),
-        GlassCircleButton(
-          icon: const BoldIcon(Icons.zoom_in),
-          tooltip: tr('Приблизить'),
-          onTap: () => vm.applyScale(1.25, 0, 0),
-        ),
-        GlassCircleButton(
-          icon: const BoldIcon(Icons.zoom_out),
-          tooltip: tr('Отдалить'),
-          onTap: () => vm.applyScale(0.8, 0, 0),
-        ),
-      ],
+        if (vm.isSightingByReadiness) ...[
+          const SizedBox(height: 4),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.flag_outlined),
+            tooltip: tr('Match'),
+            onTap: vm.completeSightingByReadiness,
+          ),
+        ],
+        const SizedBox(height: 2),
+      ]),
     );
   }
 
@@ -1356,10 +1387,11 @@ final sightingGroup = n < 0;
     final score = (s.score as double);
     final x = s.xMm as double;
     final y = s.yMm as double;
-    final center = score >= _centralScore;
+    final center = x == 0 && y == 0;
     // Последний выстрел серии — крупнее в 2 раза и цветом темы (макет 28.11).
     final scoreStyle = last
-        ? theme.textTheme.headlineSmall?.copyWith(
+        ? theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 21,
             fontWeight: FontWeight.w800,
             color: cs.primary,
             fontFeatures: const [FontFeature.tabularFigures()],

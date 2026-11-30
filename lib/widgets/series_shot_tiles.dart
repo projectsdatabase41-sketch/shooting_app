@@ -16,7 +16,7 @@ class SeriesShotRow extends StatelessWidget {
   final VoidCallback onTap;
   const SeriesShotRow({super.key, required this.shot, required this.notes, required this.onTap});
 
-  static const double _h = 38.4; // 80% от кнопки «назад» (48)
+  static const double _h = 31.0; // 80% от кнопки «назад» (48)
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +27,7 @@ class SeriesShotRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         child: Row(children: [
           Material(
             color: bg,
@@ -42,7 +42,7 @@ class SeriesShotRow extends StatelessWidget {
               height: _h,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Center(child: Text(shot.score.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                child: Center(child: Text(shot.score.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
               ),
             ),
           ),
