@@ -666,12 +666,20 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                 child: _panel(
                   context,
                   radius: 12,
-                  child: MediaQuery(
-                    data: MediaQuery.of(context).copyWith(
-                      textScaler: const TextScaler.linear(1.35),
-                    ),
-                    child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
-                  ),
+                  // Размер текста подстраивается под ширину панели (макет
+                  // 30.11: «шрифт по ширине блока, около 90%»).
+                  child: LayoutBuilder(builder: (ctx2, c2) {
+                    final scale = (c2.maxWidth / 300 * 1.15).clamp(1.0, 1.7);
+                    return MediaQuery(
+                      data: MediaQuery.of(ctx2).copyWith(
+                        textScaler: TextScaler.linear(scale),
+                      ),
+                      child: SingleChildScrollView(
+                        reverse: true,
+                        child: _ShotsListSection(vm: vm),
+                      ),
+                    );
+                  }),
                 ),
               ),
               if (showSeries) ...[
@@ -681,16 +689,11 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                   child: _panel(context, radius: 12, child: _SeriesColumn(vm: vm)),
                 ),
               ],
+              const SizedBox(width: 6),
+              SizedBox(width: 124, child: _wideRail(context, vm)),
             ]),
           ),
         ]),
-      ),
-      // Левая колонка круглых кнопок: выровнена по высоте, одинаковые отступы.
-      Positioned(
-        right: 2,
-        top: top + headerH + 10,
-        bottom: bottom + 8,
-        child: _wideRail(context, vm),
       ),
     ]);
   }
@@ -792,69 +795,63 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   }
 
   /// Левая колонка: кнопки одного размера, равные промежутки.
-  /// Правая колонка кнопок (макет 30.11): избранное, отметка, ассистент,
-  /// тренер, концентрация, удаление и Match. Список прокручивается, чтобы
-  /// не вылезать на маленькой высоте.
+  /// Правая колонка подписанных «пилюль» (макет 30.11).
   Widget _wideRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
-    return SizedBox(
-      width: 48,
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(height: 4),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.star_border),
-            tooltip: tr('В избранное'),
-            onTap: () {
-              final shots = vm.session.shots;
-              if (shots.isEmpty) return;
-              final idx = vm.selectedIndex >= 0 && vm.selectedIndex < shots.length
-                  ? vm.selectedIndex
-                  : shots.length - 1;
-              vm.toggleFavorite(shots[idx].id);
-            },
+    return SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _SidePill(
+          icon: Icons.star_border,
+          label: tr('В избранное'),
+          onTap: () {
+            final shots = vm.session.shots;
+            if (shots.isEmpty) return;
+            final idx = vm.selectedIndex >= 0 && vm.selectedIndex < shots.length
+                ? vm.selectedIndex
+                : shots.length - 1;
+            vm.toggleFavorite(shots[idx].id);
+          },
+        ),
+        _SidePill(
+          icon: Icons.sticky_note_2_outlined,
+          label: tr('Отметка'),
+          onTap: () => panel(WorkspacePage.notes),
+        ),
+        _SidePill(
+          icon: Icons.auto_awesome_outlined,
+          label: tr('Чат с ИИ'),
+          onTap: () => panel(WorkspacePage.assistant),
+        ),
+        _SidePill(
+          icon: Icons.support_agent,
+          label: tr('Чат с тренером'),
+          onTap: () => panel(WorkspacePage.coach),
+        ),
+        _SidePill(
+          icon: Icons.center_focus_strong,
+          label: tr('Упростить'),
+          onTap: () => FocusTrainingScreen.open(context),
+        ),
+        _SidePill(
+          icon: Icons.delete_outline,
+          label: tr('Удалить'),
+          onTap: () => _confirmUndo(context, vm),
+        ),
+        if (vm.isSightingByReadiness)
+          _SidePill(
+            icon: Icons.flag_outlined,
+            label: tr('Match'),
+            onTap: vm.completeSightingByReadiness,
           ),
-          const SizedBox(height: 6),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.sticky_note_2_outlined),
-            tooltip: tr('Отметка к выстрелу'),
-            onTap: () => panel(WorkspacePage.notes),
+        if (vm.canEditShots)
+          _SidePill(
+            icon: vm.isEditing
+                ? Icons.remove_red_eye_outlined
+                : Icons.edit_outlined,
+            label: vm.isEditing ? tr('Просмотр') : tr('Правка'),
+            onTap: () => _toggleEditMode(vm),
           ),
-          const SizedBox(height: 6),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.auto_awesome_outlined),
-            tooltip: tr('Чат с ИИ'),
-            onTap: () => panel(WorkspacePage.assistant),
-          ),
-          const SizedBox(height: 6),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.support_agent),
-            tooltip: tr('Чат с тренером'),
-            onTap: () => panel(WorkspacePage.coach),
-          ),
-          const SizedBox(height: 6),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.center_focus_strong),
-            tooltip: tr('Упростить'),
-            onTap: () => FocusTrainingScreen.open(context),
-          ),
-          const SizedBox(height: 6),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.delete_outline),
-            tooltip: tr('Удалить выстрел'),
-            onTap: () => _confirmUndo(context, vm),
-          ),
-          if (vm.isSightingByReadiness) ...[
-            const SizedBox(height: 6),
-            GlassCircleButton(
-              icon: const BoldIcon(Icons.flag_outlined),
-              tooltip: tr('Match'),
-              onTap: vm.completeSightingByReadiness,
-            ),
-          ],
-          const SizedBox(height: 4),
-        ]),
-      ),
+      ]),
     );
   }
 
@@ -887,7 +884,38 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
           child: FractionallySizedBox(
             heightFactor: 0.92,
-            child: _pageBody(page, vm),
+            child: Column(children: [
+              // Своя компактная шапка у каждой панели (макет 30.11):
+              // у чата ИИ её нет, но там заголовок уже внутри экрана.
+              Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                        color: Theme.of(ctx).colorScheme.outlineVariant),
+                  ),
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      page.title,
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: tr('Свернуть'),
+                    onPressed: () => Navigator.of(ctx).maybePop(),
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                  ),
+                ]),
+              ),
+              Expanded(child: _pageBody(page, vm)),
+            ]),
           ),
         ),
       ),
@@ -2558,13 +2586,49 @@ class _ShotWheelBar extends StatelessWidget {
 /// Полоса серий под мишенью в горизонтальном режиме тренировки (отзыв 26.11).
 
 /// Правая колонка серий в горизонтали: сумма и число центральных «-N*»,
-/// активная серия — цветом темы.
-class _SeriesColumn extends StatelessWidget {
+/// активная серия — цветом темы. Автопрокрутка к последней серии.
+class _SeriesColumn extends StatefulWidget {
   final TargetViewModel vm;
   const _SeriesColumn({required this.vm});
 
   @override
+  State<_SeriesColumn> createState() => _SeriesColumnState();
+}
+
+class _SeriesColumnState extends State<_SeriesColumn> {
+  final _scroll = ScrollController();
+  int _lastCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastCount = widget.vm.session.shots.length;
+  }
+
+  @override
+  void didUpdateWidget(_SeriesColumn old) {
+    super.didUpdateWidget(old);
+    final n = widget.vm.session.shots.length;
+    if (n > _lastCount) {
+      _lastCount = n;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.animateTo(_scroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final vm = widget.vm;
     final cs = Theme.of(context).colorScheme;
     final shots = vm.session.countingShots;
     if (shots.isEmpty) {
@@ -2583,6 +2647,7 @@ class _SeriesColumn extends StatelessWidget {
     final active = vm.currentSeriesNo;
     final keys = sums.keys.toList()..sort();
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       children: [
         for (final n in keys)
@@ -2599,14 +2664,13 @@ class _SeriesColumn extends StatelessWidget {
               ),
             ),
           ),
+        // Свободная строка после последней серии (макет 30.11).
+        const SizedBox(height: 24),
       ],
     );
   }
 }
 
-/// Индикатор изготовки в тренировке (запрос владельца 26.11): те же
-/// картинки, что на плитках упражнений. Для «3 положений» — три значка
-/// в порядке ISSF и подпись, где идёт тренировка сейчас.
 class _StanceLine extends StatelessWidget {
   const _StanceLine();
 
@@ -2657,6 +2721,46 @@ class _StanceLine extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+class _SidePill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _SidePill({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: cs.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: cs.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 18, color: cs.onSurface),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, height: 1.15, color: cs.onSurface),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
