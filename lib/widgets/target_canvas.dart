@@ -417,7 +417,7 @@ class _TargetCanvasState extends State<TargetCanvas> {
               _beginAddAt(vm, _downPos);
               if (_autoAdd) {
                 _autoAdd = false;
-                if (vm.isEditing && vm.isAddingNew) vm.confirmEdit();
+                if (vm.isEditing) vm.confirmEdit();
                 setState(() => _finger = null);
               }
             } else if (_autoAdd && _activePointers == 1) {

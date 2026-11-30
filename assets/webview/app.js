@@ -1379,18 +1379,20 @@ for (const key of Object.keys(sensitivityControls)) {
 
 dom.qualityBtn?.addEventListener('click', async () => {
   const target = state.quality === 'fine' ? 'draft' : 'fine';
-  // Отзыв 27.11: кнопка должна переключать качество и без выбранной модели —
-  // тогда выбор применится при следующем открытии STEP. Раньше клик молча
-  // игнорировался, если модель ещё не загружена.
-  state.quality = target;
-  state.qualityUserChoice = target;
+  // Без модели — просто запоминаем выбор на будущее (отзыв 27.11).
   if (state.modelKind !== 'step' || !state.lastBuffer) {
+    state.quality = target;
+    state.qualityUserChoice = target;
     showQualityState(target, false);
     showToast(target === 'fine'
       ? 'HD включён — применится при открытии модели'
       : 'SD включён — применится при открытии модели');
     return;
   }
+  // С моделью — заново разбираем STEP в выбранном качестве. ВАЖНО: state.quality
+  // здесь НЕ меняем до switchQuality, иначе switchQuality видит «качество уже
+  // такое же» и выходит, ничего не делая (отзыв 28.11: SD/HD «не работает»).
+  state.qualityUserChoice = target;
   dom.qualityBtn.disabled = true;
   dom.qualityBtn.textContent = target === 'fine' ? 'HD…' : 'SD…';
   try {

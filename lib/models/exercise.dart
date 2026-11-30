@@ -56,6 +56,27 @@ class Exercise {
   /// Идёт ли серия в зачёт. Для упражнений без описания — да.
   bool countsSeries(int seriesNo) => specFor(seriesNo)?.counts ?? true;
 
+  /// Номер зачётной серии для отображения (28.11): пристрелка не занимает
+  /// номер, поэтому первая зачётная серия — «Серия 1», а не «Серия 2».
+  int displaySeriesNo(int seriesNo) {
+    var n = 0;
+    for (var i = 0; i < seriesNo && i < series.length; i++) {
+      if (series[i].counts) n++;
+    }
+    return n;
+  }
+
+  /// Подпись серии в интерфейсе: «Пристрелка» или «Серия N» без сдвига из-за
+  /// пристрелки.
+  String displaySeriesLabel(int seriesNo) {
+    final spec = specFor(seriesNo);
+    if (spec != null && !spec.counts) {
+      return spec.name.isEmpty ? tr('Пристрелка') : tr(spec.name);
+    }
+    final n = displaySeriesNo(seriesNo);
+    return tr('Серия {n}', {'n': n == 0 ? 1 : n});
+  }
+
   const Exercise({
     required this.id,
     required this.name,

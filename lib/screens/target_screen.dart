@@ -139,6 +139,10 @@ class _WorkspaceBody extends StatefulWidget {
   State<_WorkspaceBody> createState() => _WorkspaceBodyState();
 }
 
+/// Порог «центрального» выстрела: не ниже этого значения десятых
+/// (отзыв 28.11: «центральные — то, что больше определённого габарита»).
+const double _centralScore = 10.5;
+
 class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// Прокрутка мишени. На десктопе листает колонку мишени, на телефоне —
   /// всю страницу целиком: мишень, переключатель и раздел едут вместе
@@ -164,6 +168,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   double _mobileTargetH = 0;
 
   /// Максимальный размер мишени на десктоп/веб (фиксированный лимит, px).
+  // ignore: unused_field
   static const double _maxTargetSizeDesktop = 720.0;
 
 
@@ -341,7 +346,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     if (page == WorkspacePage.shots) {
       return _StatisticsSection(
         title: page.title,
-        child: _ShotsListSection(vm: vm),
+        child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
       );
     }
     // Остальные разделы — в рамке фиксированной высоты: у ассистента,
@@ -373,6 +378,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// Индикатор перетаскивания за край выключен намеренно: при коротком
   /// разделе он «заливал» его просвечивающим цветом темы — отзыв 22.11
   /// «комментарии к тренировке становятся фиолетовыми при пролистывании».
+  // ignore: unused_element
   Widget _sectionScrollView({required Widget child}) => ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
         child: SingleChildScrollView(
@@ -530,120 +536,11 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     return _portraitTraining(context, vm, box);
                   }
 
+                  // Веб/десктоп (отзыв 28.11): та же раскладка, что на
+                  // Android в горизонтали — справа список выстрелов, а не
+                  // выбранный раздел.
                   if (isDesktopOrWeb) {
-                    // Мишень слева: квадрат по высоте экрана, ширина чуть
-                    // больше высоты — под отступы и кнопку отмены выстрела.
-                    final maxByWidth = box.maxWidth * 0.6;
-                    final maxByHeight = box.maxHeight * 0.8;
-                    final targetH = math
-                        .min(maxByWidth, maxByHeight)
-                        .clamp(220.0, _maxTargetSizeDesktop);
-                    // Отзыв 27.11 (веб-версия): в широкой раскладке не было
-                    // кнопок отмены выстрела, сброса зума, правки и разделов —
-                    // вернули их такой же колонкой, как в APK.
-                    return Stack(children: [
-                      Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Левая колонка: мишень, поле заметки и «крутилка».
-                        // Их рисует сам _TargetPage — отдельно больше не
-                        // добавляем, иначе под мишенью стоит два поля заметки
-                        // и два колеса подряд (так и было раньше).
-                        SizedBox(
-                          width: targetH * 1.1,
-                          child: SingleChildScrollView(
-                            controller: _scroll,
-                            physics: vm.isEditing || vm.multiTouch
-                                ? const NeverScrollableScrollPhysics()
-                                : const ClampingScrollPhysics(),
-                            child: Column(
-                              children: [
-                                _TargetPage(height: targetH),
-                                const SizedBox(height: 24),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // Правая колонка: переключатель и ОДИН выбранный
-                        // раздел. Прокрутка всех разделов подряд оставила бы
-                        // вторую ленту рядом с переключателем (решение
-                        // владельца, отзывы 22.11).
-                        Expanded(
-                          child: Column(
-                            children: [
-                              if (bottomPages.isNotEmpty)
-                                _SectionsSwitcher(
-                                  pages: bottomPages,
-                                  selected: selected,
-                                  onSelect: _selectBottom,
-                                ),
-                              Expanded(
-                                child: _sectionScrollView(
-                                  child: selected == null
-                                      ? _noSectionsHint()
-                                      : Column(
-                                          children: [
-                                            _bottomSection(
-                                                selected, vm, sectionH,
-                                                scroll: _sectionScroll),
-                                            const SizedBox(height: 24),
-                                          ],
-                                        ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      ),
-                      // Те же кнопки, что в левой колонке APK: отмена
-                      // выстрела, сброс зума, правка, разделы.
-                      Positioned(
-                        left: 6,
-                        top: 6,
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          // Веб/десктоп: завершить тренировку (отзыв 27.11 —
-                          // на ноутбуке кнопки не было вовсе).
-                          if (vm.session.status == SessionStatus.notStarted)
-                            GlassCircleButton(
-                              icon: const BoldIcon(Icons.play_arrow),
-                              tooltip: tr('Начать'),
-                              onTap: vm.start,
-                            ),
-                          if (vm.session.status == SessionStatus.running)
-                            GlassCircleButton(
-                              icon: const BoldIcon(Icons.pause),
-                              tooltip: tr('Пауза'),
-                              onTap: vm.pause,
-                            ),
-                          if (vm.session.status != SessionStatus.finished)
-                            GlassCircleButton(
-                              icon: const BoldIcon(Icons.stop),
-                              tooltip: tr('Завершить'),
-                              onTap: vm.finish,
-                            ),
-                          if (vm.canEditShots)
-                            GlassCircleButton(
-                              icon: const BoldIcon(Icons.undo),
-                              tooltip: tr('Отменить выстрел'),
-                              onTap: vm.undoLastShot,
-                            ),
-                          if (vm.canEditShots)
-                            GlassCircleButton(
-                              icon: BoldIcon(vm.isEditing
-                                  ? Icons.remove_red_eye_outlined
-                                  : Icons.edit_outlined),
-                              tooltip: vm.isEditing ? tr('Просмотр') : tr('Правка'),
-                              onTap: () => _toggleEditMode(vm),
-                            ),
-                          GlassCircleButton(
-                            icon: const BoldIcon(Icons.grid_view),
-                            tooltip: tr('Разделы'),
-                            onTap: () => _openOverview(context),
-                          ),
-                        ]),
-                      ),
-                    ]);
+                    return _wideTraining(context, vm, box);
                   }
 
                   // Мобильный (отзыв 23.11 №2): ОДНА общая прокрутка —
@@ -773,7 +670,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     data: MediaQuery.of(context).copyWith(
                       textScaler: const TextScaler.linear(1.35),
                     ),
-                    child: _ShotsListSection(vm: vm),
+                    child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
                   ),
                 ),
               ),
@@ -1015,7 +912,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     data: MediaQuery.of(context).copyWith(
                       textScaler: const TextScaler.linear(1.25),
                     ),
-                    child: _ShotsListSection(vm: vm),
+                    child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
                   ),
                 ),
               ),
@@ -1384,7 +1281,8 @@ class _ShotsListSection extends StatelessWidget {
       }
             // Центральные выстрелы (x=0, y=0): их количество идёт в итог серии
       // как «104.5 -5*» — направление к ним не относится (28.11).
-      final centers = rows.where((s) => (s.xMm as double) == 0 && (s.yMm as double) == 0).length;
+      // «Центральные» — не ниже порога десятых (уточнение 28.11).
+      final centers = rows.where((s) => (s.score as double) >= _centralScore).length;
 final sightingGroup = n < 0;
       if (!sightingGroup) {
         totalTenths += sum;
@@ -1395,7 +1293,7 @@ final sightingGroup = n < 0;
         child: Row(
           children: [
             Text(
-              sightingGroup ? tr('Пристрелка') : tr('Серия {n}', {'n': n}),
+              sightingGroup ? tr('Пристрелка') : vm.exercise.displaySeriesLabel(n),
               style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
             const Spacer(),
@@ -1458,7 +1356,7 @@ final sightingGroup = n < 0;
     final score = (s.score as double);
     final x = s.xMm as double;
     final y = s.yMm as double;
-    final center = x == 0 && y == 0;
+    final center = score >= _centralScore;
     // Последний выстрел серии — крупнее в 2 раза и цветом темы (макет 28.11).
     final scoreStyle = last
         ? theme.textTheme.headlineSmall?.copyWith(
@@ -2273,7 +2171,12 @@ class _CurrentSeriesLine extends StatelessWidget {
     if (spec == null) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final parts = <String>['${vm.currentSeriesNo}. ${spec.name}'];
+    // Пристрелка не занимает номер серии (отзыв 28.11).
+    final parts = <String>[
+      vm.exercise.countsSeries(vm.currentSeriesNo)
+          ? '${vm.exercise.displaySeriesNo(vm.currentSeriesNo)}. ${spec.name}'
+          : spec.name,
+    ];
 
     final left = vm.currentSeriesTimeLeft;
     var expired = false;
@@ -2641,7 +2544,7 @@ class _SeriesColumn extends StatelessWidget {
     final centers = <int, int>{};
     for (final s in shots) {
       sums[s.seriesNo] = (sums[s.seriesNo] ?? 0) + s.score;
-      if (s.xMm == 0 && s.yMm == 0) {
+      if (s.score >= _centralScore) {
         centers[s.seriesNo] = (centers[s.seriesNo] ?? 0) + 1;
       }
     }

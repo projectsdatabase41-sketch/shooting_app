@@ -106,10 +106,9 @@ class SingleShotInfo extends StatelessWidget {
       AspectRatio(
         aspectRatio: 1,
         child: LayoutBuilder(builder: (context, c) {
-          final radiusPx = math.min(c.maxWidth, c.maxHeight) / 2 * zoom;
-          final k = radiusPx / face.faceRadiusMm;
-          // Сдвиг: попадание — в центр окошка.
-          final pan = Offset(-shot.xMm * k, shot.yMm * k);
+          // Отзыв 28.11: мишень центрируем, а не пробоину — зум подобран
+          // так, чтобы пробоина оставалась в кадре даже при отрыве.
+          const pan = Offset.zero;
           return ClipRect(
             child: CustomPaint(
               painter: TargetPainter(
