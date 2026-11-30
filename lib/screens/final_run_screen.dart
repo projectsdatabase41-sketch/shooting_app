@@ -1257,30 +1257,38 @@ class _BoardTargets extends StatelessWidget {
         color: cs.surfaceContainer.withValues(alpha: 0.6),
         border: Border(top: BorderSide(color: cs.outlineVariant)),
       ),
-      child: ListView.separated(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (ctx, i) {
-          final (row, pts, ghosts) = items[i];
-          return SizedBox(
-            width: 92,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(
-                width: 78,
-                height: 78,
-                child: _MiniTarget(c: c, points: pts, ghosts: ghosts),
-              ),
-              const SizedBox(height: 2),
-              Text(row.c.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall),
-              Text(row.total.toStringAsFixed(1),
-                  style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700)),
-            ]),
-          );
-        },
+        // Row, а не ListView.builder: строим мишени всех участников сразу,
+        // чтобы на табло не пропадали те, кто дальше по ленте.
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Builder(builder: (ctx) {
+                final (row, pts, ghosts) = items[i];
+                return SizedBox(
+                  width: 92,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(
+                      width: 78,
+                      height: 78,
+                      child: _MiniTarget(c: c, points: pts, ghosts: ghosts),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(row.c.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall),
+                    Text(row.total.toStringAsFixed(1),
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                  ]),
+                );
+              }),
+            ],
+          ],
+        ),
       ),
     );
   }

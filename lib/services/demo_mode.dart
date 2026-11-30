@@ -561,10 +561,21 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
   static String _draft = '';
 
   Offset? _pos; // левый-верхний угол кнопки, переживает перезапуск
+  Offset? _sbPos; // положение кнопки «Кнопки на экране»
   static const _kPos = 'feedback_btn_pos';
+  static const _kSbPos = 'screen_btn_pos';
 
   /// Восстановить позицию кнопки (её можно утащить в любое место экрана).
   void _loadPos() {
+    final rawSb = DemoMode._get(_kSbPos);
+    if (rawSb.isNotEmpty) {
+      final parts = rawSb.split(',');
+      if (parts.length == 2) {
+        final x = double.tryParse(parts[0]);
+        final y = double.tryParse(parts[1]);
+        if (x != null && y != null) _sbPos = Offset(x, y);
+      }
+    }
     final raw = DemoMode._get(_kPos);
     if (raw.isEmpty) return;
     final parts = raw.split(',');
@@ -726,11 +737,28 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
             if (items.isEmpty) return const SizedBox.shrink();
             final single = items.length == 1;
             final left = ScreenButtons.left.value;
+            final size = MediaQuery.sizeOf(context);
+            final base = _sbPos ??
+                Offset(size.width - 80, size.height - ScreenButtons.bottom.value - 80);
             return Positioned(
-              right: left ? null : 8,
-              left: left ? 8 : null,
-              bottom: ScreenButtons.bottom.value,
-              child: Material(
+              left: base.dx.clamp(4.0, math.max(4.0, size.width - 80)),
+              top: base.dy.clamp(4.0, math.max(4.0, size.height - 80)),
+              child: GestureDetector(
+                onPanUpdate: (d) {
+                  setState(() {
+                    _sbPos = Offset(
+                      (base.dx + d.delta.dx).clamp(4.0, math.max(4.0, size.width - 80)),
+                      (base.dy + d.delta.dy).clamp(4.0, math.max(4.0, size.height - 80)),
+                    );
+                  });
+                },
+                onPanEnd: (_) {
+                  final p = _sbPos;
+                  if (p != null) {
+                    DemoMode._put(_kSbPos, '${p.dx.round()},${p.dy.round()}');
+                  }
+                },
+                child: Material(
                 color: Colors.transparent,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: left ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
                   if (listening)
@@ -764,6 +792,7 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
                           ),
                   ),
                 ]),
+              ),
               ),
             );
           },

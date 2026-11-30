@@ -2353,7 +2353,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           downloadAllowed: allowed,
         );
       } else {
-        throw Exception(tr('Запись слишком большая для отправки из браузера'));
+        throw Exception(tr(
+            'Запись слишком большая: {mb} МБ при лимите {max} МБ. Сократите запись или отправьте файлом.',
+            {
+              'mb': (size / 1048576).toStringAsFixed(1),
+              'max': (ChatMediaUtils.maxAttachmentBytes / 1048576).toStringAsFixed(0),
+            }));
       }
       _scrollToEnd();
     } catch (e, st) {

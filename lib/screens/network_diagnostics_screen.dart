@@ -15,6 +15,7 @@ import '../services/supabase_auth_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import 'chat_home_screen.dart';
 
 /// Диагностика сети в паре: выбираешь собеседника из мессенджера, приложение
 /// проходит по шагам (задержки, вход, пуш, ICE/TURN, сигналинг, P2P, скорость)
@@ -170,7 +171,18 @@ class _NetworkDiagnosticsScreenState extends State<NetworkDiagnosticsScreen> {
     final allPassed = _steps.isNotEmpty && _steps.every((s) => s.passed);
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassHeader(title: Text(tr('Диагностика сети'))),
+      appBar: GlassHeader(
+        title: Text(tr('Диагностика сети')),
+        actions: [
+          IconButton(
+            tooltip: tr('Открыть мессенджер'),
+            icon: const Icon(Icons.chat_bubble_outline),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ChatHomeScreen()),
+            ),
+          ),
+        ],
+      ),
       body: AppBackdrop(
         kind: 'settings',
         child: ListView(
