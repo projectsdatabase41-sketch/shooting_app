@@ -207,9 +207,9 @@ class TargetViewModel extends ChangeNotifier {
   /// Можно ли прямо сейчас записать новый выстрел.
   bool get canAddShotNow {
     if (!canEditShots) return false;
-    final pausedAt = currentPauseStartedAt;
-    if (pausedAt == null) return true;
-    return DateTime.now().difference(pausedAt) <= pauseAddGrace;
+    // Отзыв 30.11: на паузе выстрел поставить нельзя — ни сразу, ни через
+    // «минутное окно». Смотрим только статус.
+    return session.status != SessionStatus.paused;
   }
 
   /// Сколько осталось от минутного окна на паузе (null — окна нет или

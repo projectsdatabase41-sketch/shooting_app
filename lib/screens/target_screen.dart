@@ -496,12 +496,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           children: [
             // Управление тренировкой — над разделами и неподвижно.
             // В горизонтали шапки нет вовсе (отзыв 27.11): время внизу слева.
-            if (vm.showTrainingControls && !landscape)
-              _TrainingControlsBar(
-                embedded: widget.embedded,
-                onPage: _selectBottom,
-                onOverview: () => _openOverview(context),
-              ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {
@@ -756,11 +750,29 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: running ? tr('Пауза') : tr('Продолжить'),
+          tooltip: running
+              ? tr('Пауза')
+              : (vm.session.status == SessionStatus.notStarted
+                  ? tr('Начать')
+                  : tr('Продолжить')),
           onPressed: vm.session.status == SessionStatus.finished
               ? null
-              : () => running ? vm.pause() : vm.resume(),
-          icon: Icon(running ? Icons.pause : Icons.play_arrow, size: 20),
+              : () {
+                  if (vm.session.status == SessionStatus.notStarted) {
+                    vm.start();
+                  } else if (running) {
+                    vm.pause();
+                  } else {
+                    vm.resume();
+                  }
+                },
+          icon: Icon(
+              running
+                  ? Icons.pause
+                  : (vm.session.status == SessionStatus.notStarted
+                      ? Icons.play_arrow
+                      : Icons.play_arrow),
+              size: 20),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
@@ -1355,14 +1367,6 @@ final sightingGroup = n < 0;
               sightingGroup ? tr('Пристрелка') : vm.exercise.displaySeriesLabel(n),
               style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
-            Text(
-              tr('Сумма {tenths} / {whole}', {
-                'tenths': sum.toStringAsFixed(1),
-                'whole': '$whole',
-              }),
-              style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-            ),
           ],
         ),
       ));
@@ -1742,19 +1746,6 @@ class _TargetPage extends StatelessWidget {
               // собой — уголок выглядел обрезанным, то есть «не верным»
               // (отзыв 22.11, №7). Сдвиг вниз на 30 px = высота уголка с
               // запасом, поэтому они больше не пересекаются ни при каком зуме.
-              if (vm.canEditShots &&
-                  vm.session.shots.isNotEmpty &&
-                  !vm.isEditing)
-                Positioned(
-                  top: vm.isSightingSeries ? 40 : 6,
-                  right: 8,
-                  child: GlassCircleButton(
-                    size: 36,
-                    icon: const Icon(Icons.undo, size: 18),
-                    tooltip: tr('Отменить выстрел'),
-                    onTap: vm.undoLastShot,
-                  ),
-                ),
             ],
           ),
         ),
@@ -2021,283 +2012,6 @@ class _StatisticsPageState extends State<_StatisticsPage> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Полоса старт/пауза/финиш + оба таймера (раздел 6 ТЗ) — только в
-/// режиме спортсмена, не в "дневнике" тренера.
-class _TrainingControlsBar extends StatelessWidget {
-  /// Внутри главного экрана закрытие после завершения делает сам главный экран.
-  final bool embedded;
-
-  /// Правые кнопки горизонтальной шапки (отзыв 27.11): тренер, ассистент,
-  /// разделы — правая часть экрана меняется под нужды спортсмена.
-  final ValueChanged<WorkspacePage>? onPage;
-  final VoidCallback? onOverview;
-  const _TrainingControlsBar({this.embedded = false, this.onPage, this.onOverview});
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<TargetViewModel>();
-    final status = vm.session.status;
-    // Отзыв 26.11: в горизонтали верхние «Пауза/Завершить» прятались под
-    // шторкой уведомлений Android — убираем их совсем, нажать всё равно
-    // нельзя. В портрете оставляем. Плюс сдвигаем строку ниже статус-бара,
-    // чтобы время не залезало под часы и батарею.
-    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    final topPad = landscape ? MediaQuery.paddingOf(context).top : 0.0;
-    final cs = Theme.of(context).colorScheme;
-
-    // Горизонталь: одна компактная строка вместо трёх — изготовка значком,
-    // крупное время по центру, справа кнопки разделов (отзыв 27.11: шапка
-    // занимала слишком много высоты).
-    if (landscape) {
-      final plan = StancePlan.forExercise(vm.exercise);
-      final stance = plan.stanceFor(vm.currentSeriesNo);
-      return Material(
-        color: cs.surfaceContainerHighest,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 2 + topPad, 4, 2),
-          child: Row(children: [
-            StanceIcon(
-              size: 26,
-              stance: stance,
-              weapon: plan.weapon,
-              color: cs.onSurfaceVariant,
-              semanticLabel: tr(StancePlan.label(stance)),
-            ),
-            Expanded(
-              child: Center(
-                child: Text(
-                  _timeLabel(vm),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: tr('Тренер'),
-              onPressed: onPage == null ? null : () => onPage!(WorkspacePage.coach),
-              icon: const Icon(Icons.chat_bubble_outline, size: 20),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: tr('Ассистент'),
-              onPressed: onPage == null ? null : () => onPage!(WorkspacePage.assistant),
-              icon: const Icon(Icons.auto_awesome_outlined, size: 20),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: tr('Разделы'),
-              onPressed: onOverview,
-              icon: const Icon(Icons.grid_view, size: 20),
-            ),
-          ]),
-        ),
-      );
-    }
-
-    return Material(
-      color: cs.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _buildActionButton(context, vm, status),
-                const SizedBox(width: 12),
-                Text(tr('Общее: {p}', {'p': _fmt(vm.elapsed)}),
-                    style: const TextStyle(fontSize: 12)),
-                const SizedBox(width: 12),
-                Text(
-                    tr('С посл. выстрела: {p}', {
-                      'p': vm.sinceLastShot == null
-                          ? '—'
-                          : _fmt(vm.sinceLastShot!)
-                    }),
-                    style: const TextStyle(fontSize: 12)),
-              ],
-            ),
-            const _CurrentSeriesLine(),
-            const _StanceLine(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Завершить и вернуть к списку. Внутри главного экрана (embedded) просто
-  /// завершаем: закрытие сделает главный экран.
-  void _finish(BuildContext context, TargetViewModel vm) {
-    if (vm.session.status == SessionStatus.finished) return;
-    vm.finish();
-    if (embedded || !context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(tr('Тренировка завершена'))));
-    Navigator.of(context).maybePop();
-  }
-
-  Widget _buildActionButton(
-      BuildContext context, TargetViewModel vm, SessionStatus status) {
-    final cs = Theme.of(context).colorScheme;
-    switch (status) {
-      case SessionStatus.notStarted:
-        return Raised3DButton(
-            dense: true,
-            label: tr('Начать'),
-            baseColor: cs.primary,
-            onTap: vm.start);
-      case SessionStatus.running:
-        return Row(mainAxisSize: MainAxisSize.min, children: [
-          Raised3DButton(
-              dense: true,
-              label: tr('Пауза'),
-              baseColor: cs.secondary,
-              onTap: vm.pause),
-          const SizedBox(width: 8),
-          Raised3DButton(
-              dense: true,
-              label: tr('Завершить'),
-              baseColor: cs.error,
-              onTap: () => _finish(context, vm)),
-        ]);
-      case SessionStatus.paused:
-        return Row(mainAxisSize: MainAxisSize.min, children: [
-          Raised3DButton(
-              dense: true,
-              label: tr('Продолжить'),
-              baseColor: cs.secondary,
-              onTap: vm.resume),
-          const SizedBox(width: 8),
-          Raised3DButton(
-              dense: true,
-              label: tr('Завершить'),
-              baseColor: cs.error,
-              onTap: () => _finish(context, vm)),
-        ]);
-      case SessionStatus.finished:
-        return Text(tr('Завершена'),
-            style: const TextStyle(fontWeight: FontWeight.bold));
-    }
-  }
-
-  /// Время в шапке горизонтали (отзыв 27.11): обратный отсчёт времени
-  /// упражнения. Если время вышло — уходим в минус, стрелять можно.
-  String _timeLabel(TargetViewModel vm) {
-    Duration? total;
-    for (final spec in vm.exercise.series) {
-      final limit = spec.timeLimit;
-      if (limit != null) total = (total ?? Duration.zero) + limit;
-    }
-    if (total == null) return _fmt(vm.elapsed);
-    final left = total - vm.elapsed;
-    return left.isNegative ? '-' : _fmt(left);
-  }
-
-  String _fmt(Duration d) {
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    final h = d.inHours;
-    return h > 0 ? '$h:$m:$s' : '$m:$s';
-  }
-}
-
-/// Строка текущей серии: «Пристрелка · осталось 12:04 · без зачёта».
-///
-/// Показывается только у упражнений со свободной структурой — там, где
-/// Индикатор текущей серии и оставшегого времени/выстрелов.
-///
-/// Показывается только если у упражнения расписана структура — серии
-/// разные и стрелку надо знать, в какой он сейчас. У обычного
-/// «60 по 10» строки нет: она сообщала бы то, что и так видно.
-///
-/// Истёкшее время — предупреждение, а не запрет: стрелять можно
-/// дальше, выстрел ничем не клеймится (решение пользователя — он мог
-/// уйти за последнюю секунду).
-class _CurrentSeriesLine extends StatelessWidget {
-  const _CurrentSeriesLine();
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<TargetViewModel>();
-    final spec = vm.currentSeriesSpec;
-    if (spec == null) return const SizedBox.shrink();
-
-    final theme = Theme.of(context);
-    // Пристрелка не занимает номер серии (отзыв 28.11).
-    final parts = <String>[
-      vm.exercise.countsSeries(vm.currentSeriesNo)
-          ? '${vm.exercise.displaySeriesNo(vm.currentSeriesNo)}. ${spec.name}'
-          : spec.name,
-    ];
-
-    final left = vm.currentSeriesTimeLeft;
-    var expired = false;
-    if (left != null) {
-      if (left.isNegative) {
-        expired = true;
-        parts.add(tr('время вышло'));
-      } else {
-        final m = left.inMinutes.remainder(60).toString().padLeft(2, '0');
-        final s = left.inSeconds.remainder(60).toString().padLeft(2, '0');
-        parts.add(tr('осталось {p}{m}:{s}',
-            {'p': left.inHours > 0 ? '${left.inHours}:' : '', 'm': m, 's': s}));
-      }
-    } else if (spec.shotCount != null) {
-      parts.add(tr('выстрел {p} из {shotCount}',
-          {'p': vm.shotsInCurrentSeries + 1, 'shotCount': spec.shotCount}));
-    }
-    if (!spec.counts) parts.add(tr('без зачёта'));
-
-    // Для режима "по готовности" показываем кнопку перехода к зачёту
-    final showCompleteSighting =
-        vm.isSightingByReadiness && !vm.sightingManuallyCompleted;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          if (expired) ...[
-            Icon(Icons.timer_off_outlined,
-                size: 14, color: theme.colorScheme.error),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            child: Text(
-              parts.join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: expired ? theme.colorScheme.error : null,
-                fontWeight: expired ? FontWeight.w600 : null,
-              ),
-            ),
-          ),
-          if (showCompleteSighting) ...[
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: () => vm.completeSightingByReadiness(),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                tr('К зачёту'),
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -2667,60 +2381,6 @@ class _SeriesColumnState extends State<_SeriesColumn> {
         // Свободная строка после последней серии (макет 30.11).
         const SizedBox(height: 24),
       ],
-    );
-  }
-}
-
-class _StanceLine extends StatelessWidget {
-  const _StanceLine();
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<TargetViewModel>();
-    final plan = StancePlan.forExercise(vm.exercise);
-    final cur = plan.stanceFor(vm.currentSeriesNo);
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    Widget icon(StanceKind s) => StanceIcon(
-          size: 20,
-          stance: s,
-          weapon: plan.weapon,
-          color: s == cur ? cs.primary : cs.onSurfaceVariant.withValues(alpha: 0.45),
-          semanticLabel: tr(StancePlan.label(s)),
-        );
-
-    if (!plan.threePositions) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Row(children: [
-          icon(cur),
-          const SizedBox(width: 4),
-          Text(tr('Изготовка: {s}', {'s': tr(StancePlan.label(cur))}),
-              style: tt.labelSmall),
-        ]),
-      );
-    }
-    final order = <StanceKind>[];
-    for (final s in plan.bySeries) {
-      if (!order.contains(s)) order.add(s);
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Row(children: [
-        for (final s in order) ...[icon(s), const SizedBox(width: 2)],
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            tr('Сейчас: {s} · порядок: {o}', {
-              's': tr(StancePlan.label(cur)),
-              'o': order.map((s) => tr(StancePlan.label(s))).join(' → '),
-            }),
-            style: tt.labelSmall,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ]),
     );
   }
 }
