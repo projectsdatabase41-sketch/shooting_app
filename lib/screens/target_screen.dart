@@ -346,7 +346,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     if (page == WorkspacePage.shots) {
       return _StatisticsSection(
         title: page.title,
-        child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
+        child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24), child: _ShotsListSection(vm: vm)),
       );
     }
     // Остальные разделы — в рамке фиксированной высоты: у ассистента,
@@ -619,77 +619,81 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   Widget _wideTraining(BuildContext context, TargetViewModel vm, BoxConstraints box) {
     final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    const headerH = 46.0;
+    const headerH = 44.0;
     final wheelH =
-        math.max(140.0, box.maxHeight - top - bottom - headerH - 14).toDouble();
-    final showSeries = box.maxWidth >= 760;
-    return Stack(children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(6, top + 4, 6, bottom + 4),
-        child: Column(children: [
-          SizedBox(height: headerH, child: _wideHeader(context, vm)),
-          const SizedBox(height: 6),
-          Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                flex: 7,
-                child: _panel(context,
-                    radius: 14,
-                    child: _TargetPage(height: wheelH, compact: true)),
-              ),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 44,
-                child: Center(
-                  child: SizedBox(
-                    height: wheelH,
-                    child: RotatedBox(
-                      quarterTurns: 1,
-                      child: SizedBox(
-                        width: wheelH,
-                        height: 44,
-                        child: const _ShotWheelBar(),
+        math.max(140.0, box.maxHeight - top - bottom - headerH - 18).toDouble();
+    final showSeries = box.maxWidth >= 700;
+    final pillsW = box.maxWidth >= 900 ? 124.0 : 104.0;
+    // Макет 30.11: мишень слева на всю высоту, справа сверху шапка, под ней
+    // колесо, список выстрелов, серии и колонка «пилюль».
+    return Padding(
+      padding: EdgeInsets.fromLTRB(6, top + 4, 6, bottom + 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          flex: 46,
+          child: _panel(context,
+              radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 54,
+          child: Column(children: [
+            SizedBox(height: headerH, child: _wideHeader(context, vm)),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(
+                  width: 40,
+                  child: Center(
+                    child: SizedBox(
+                      height: wheelH,
+                      child: RotatedBox(
+                        quarterTurns: 1,
+                        child: SizedBox(
+                          width: wheelH,
+                          height: 40,
+                          child: const _ShotWheelBar(),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                flex: 3,
-                child: _panel(
-                  context,
-                  radius: 12,
-                  // Размер текста подстраивается под ширину панели (макет
-                  // 30.11: «шрифт по ширине блока, около 90%»).
-                  child: LayoutBuilder(builder: (ctx2, c2) {
-                    final scale = (c2.maxWidth / 300 * 1.15).clamp(1.0, 1.7);
-                    return MediaQuery(
-                      data: MediaQuery.of(ctx2).copyWith(
-                        textScaler: TextScaler.linear(scale),
-                      ),
-                      child: SingleChildScrollView(
-                        reverse: true,
-                        child: _ShotsListSection(vm: vm),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-              if (showSeries) ...[
                 const SizedBox(width: 6),
-                SizedBox(
-                  width: 66,
-                  child: _panel(context, radius: 12, child: _SeriesColumn(vm: vm)),
+                Expanded(
+                  flex: 5,
+                  child: _panel(
+                    context,
+                    radius: 12,
+                    child: LayoutBuilder(builder: (ctx2, c2) {
+                      final scale = (c2.maxWidth / 280 * 1.1).clamp(1.0, 1.7);
+                      return MediaQuery(
+                        data: MediaQuery.of(ctx2).copyWith(
+                          textScaler: TextScaler.linear(scale),
+                        ),
+                        child: SingleChildScrollView(
+                          reverse: true,
+                          child: _ShotsListSection(vm: vm),
+                        ),
+                      );
+                    }),
+                  ),
                 ),
-              ],
-              const SizedBox(width: 6),
-              SizedBox(width: 124, child: _wideRail(context, vm)),
-            ]),
-          ),
-        ]),
-      ),
-    ]);
+                if (showSeries) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 66,
+                    child:
+                        _panel(context, radius: 12, child: _SeriesColumn(vm: vm)),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                SizedBox(width: pillsW, child: _wideRail(context, vm)),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
   }
 
   /// Шапка тренировки: название + изготовка слева, таймер, пауза и выход.
@@ -970,7 +974,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     data: MediaQuery.of(context).copyWith(
                       textScaler: const TextScaler.linear(1.25),
                     ),
-                    child: SingleChildScrollView(reverse: true, child: _ShotsListSection(vm: vm)),
+                    child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24), child: _ShotsListSection(vm: vm)),
                   ),
                 ),
               ),
