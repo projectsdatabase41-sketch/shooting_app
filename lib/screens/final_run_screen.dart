@@ -60,6 +60,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
 
   /// Финал не стартует сам: часы пойдут после кнопки «Начать финал».
   bool _started = false;
+  RunPhase? _lastPhase;
   late final bool _voice = FinalsPrefs.voice(widget.store.db);
   final _tracker = AnnounceTracker();
   final _phaseVoice = PhaseAnnouncer();
@@ -73,6 +74,8 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   void initState() {
     super.initState();
     c.addListener(_onChange);
+    _lastPhase = c.phase;
+    _timer = SecondTicker(c.tick)..start();
     // Гибкая озвучка (запрос 17.11): пока идёт финал, фразы диктора
     // досоздаются в фоне — к моменту объявления результата они уже на
     // устройстве, и ждать синтеза посреди серии не приходится. Уже готовые
@@ -89,6 +92,15 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
 
   void _onChange() {
     if (!mounted) return;
+    if (_lastPhase != c.phase) {
+      final leftTest = _lastPhase == RunPhase.test;
+      final leftSighting = _lastPhase == RunPhase.sighting;
+      if (leftTest || leftSighting) {
+        _sightingMarks.clear();
+      }
+      if (leftTest) _started = c.phase != RunPhase.test;
+      _lastPhase = c.phase;
+    }
     if (c.phase == RunPhase.finished && !_saved) {
       _saved = true;
       _timer?.cancel();
@@ -126,15 +138,23 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   /// «Готов»: только теперь идёт отсчёт — начинается пристрелка (5 минут), звучит «Пристрелка», затем команды.
   void _begin() {
     if (_started) return;
-    // Проба до «Готов» не идёт в пристрелку (отзыв ac4c4f27).
+    // Тестовые выстрелы не переходят в пристрелку — стираем их при
+    // приглашении (отзыв 30.11).
+    _sightingMarks.clear();
+    if (c.phase == RunPhase.test) c.invite();
     c.clearPreparationShots();
     setState(() => _started = true);
-    _timer = SecondTicker(c.tick)..start();
+    _timer ??= SecondTicker(c.tick)..start();
   }
 
   String _banner() {
+    if (c.phase == RunPhase.test) {
+      return tr('Тестовые выстрелы: попробуйте интерфейс, в зачёт не идут');
+    }
     if (!_started) return tr('Подготовка: время не идёт');
     switch (c.phase) {
+      case RunPhase.test:
+        return tr('Тестовые выстрелы');
       case RunPhase.sighting:
         return tr('Подготовка и пристрелка');
       case RunPhase.loading:
@@ -244,10 +264,13 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     );
   }
 
-  bool get _canPlace => c.phase == RunPhase.sighting || c.userCanShoot;
+  bool get _canPlace =>
+      c.phase == RunPhase.test ||
+      c.phase == RunPhase.sighting ||
+      c.userCanShoot;
 
   void _onShot(Offset mm) {
-    if (c.phase == RunPhase.sighting) {
+    if (c.phase == RunPhase.test || c.phase == RunPhase.sighting) {
       setState(() => _sightingMarks.add(mm));
     } else {
       c.submitUserShot(mm.dx, mm.dy);
@@ -255,7 +278,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   }
 
   void _undo() {
-    if (c.phase == RunPhase.sighting) {
+    if (c.phase == RunPhase.test || c.phase == RunPhase.sighting) {
       if (_sightingMarks.isNotEmpty) setState(() => _sightingMarks.removeLast());
     } else {
       c.undoUserShot();
@@ -263,7 +286,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   }
 
   List<Offset> get _myMarks =>
-      c.phase == RunPhase.sighting ? _sightingMarks : [for (final s in c.staged) Offset(s.x, s.y)];
+      (c.phase == RunPhase.test || c.phase == RunPhase.sighting)
+          ? _sightingMarks
+          : [for (final s in c.staged) Offset(s.x, s.y)];
 
   Future<bool> _confirmLeave() async {
     c.pause();
@@ -455,10 +480,13 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   /// Строка статуса и кнопки («Готов», «Промах», «Назад» и т. д.).
   /// В широкой раскладке кнопки переносятся [Wrap'ом] — ширины не хватает.
   Widget _actionRow(BuildContext context, {required bool wide}) {
+    final testing = c.phase == RunPhase.test;
     final sighting = c.phase == RunPhase.sighting;
     final marks = _myMarks;
     final status = Text(
-      sighting
+      testing
+          ? tr('Тестовые выстрелы: в зачёт не идут, при приглашении исчезнут')
+          : sighting
           ? (_started
               ? tr('Пристрелка: выстрелы не идут в зачёт')
               : tr('Освойтесь с мишенью — выстрелы не идут в зачёт. Время и команды начнутся после «Готов»'))
@@ -472,6 +500,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       overflow: TextOverflow.ellipsis,
     );
     final buttons = <Widget>[
+      if (testing) FilledButton(onPressed: _begin, child: Text(tr('Приглашение'))),
       if (sighting && !_started) FilledButton(onPressed: _begin, child: Text(tr('Готов'))),
       if (sighting && _started) TextButton(onPressed: c.skipSighting, child: Text(tr('Пропустить пристрелку'))),
       if (!c.user.active && c.phase != RunPhase.finished)
@@ -526,11 +555,18 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   /// (отзыв владельца 26.11: «кнопки что снизу … расположить слева … стиль
   /// круглых кнопок как кнопка назад»).
   Widget _wideRail(BuildContext context) {
+    final testing = c.phase == RunPhase.test;
     final sighting = c.phase == RunPhase.sighting;
     final marks = _myMarks;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (testing)
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.campaign_outlined),
+            tooltip: tr('Приглашение'),
+            onTap: _begin,
+          ),
         if (sighting && !_started)
           GlassCircleButton(
             icon: const BoldIcon(Icons.check),
@@ -1171,9 +1207,8 @@ class _BoardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = c.live;
-    // Отзыв 312aa887: мишени выводим внизу отдельной лентой, а не в каждой
-    // строке — строки ботов стали компактнее, мишени не разрывают таблицу.
+    // Запрос 30.11: на информационном табло места — по среднему результату.
+    final rows = [...c.live]..sort((a, b) => b.avg.compareTo(a.avg));
     return Column(children: [
       Expanded(
         child: ListView.builder(
@@ -1207,7 +1242,7 @@ class _BoardTargets extends StatelessWidget {
           pts.add(Offset(st.x, st.y));
         }
       }
-      if (pts.isEmpty) continue;
+      // Показываем мишень у всех участников, даже пока без пробоин.
       final ghosts = [
         for (final s in c.shots)
           if (s.who == row.c.id && s.shootOff) Offset(s.x, s.y),
@@ -1281,7 +1316,7 @@ class _BoardRow extends StatelessWidget {
           SizedBox(
             width: 34,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${row.c.place ?? (index + 1)}',
+              Text('${index + 1}',
                   style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
               if (c.startNumbers[row.c.id] != null)
                 Text('№${c.startNumbers[row.c.id]}',
@@ -1350,7 +1385,11 @@ class _MiniTarget extends StatelessWidget {
       }
       // Мишень приближается к центру, пока пробоины умещаются; сильный промах
       // уменьшает зум, чтобы пробоина осталась видна.
-      final zoom = math.min(2.5, c.face.faceRadiusMm * 0.85 / math.max(far, 1.0)).clamp(1.0, 2.5).toDouble();
+      // Автозум: приближаем мишень к кучности, но не теряем крайние пробоины
+      // (запрос 30.11 — «мишени ботов с автозумом для лучшей видимости»).
+      final zoom = math.min(4.0, c.face.faceRadiusMm * 0.62 / math.max(far, 1.0))
+          .clamp(1.0, 4.0)
+          .toDouble();
       final k = box.biggest.shortestSide / 2 * zoom / c.face.faceRadiusMm;
       return ClipRect(
         child: Stack(children: [

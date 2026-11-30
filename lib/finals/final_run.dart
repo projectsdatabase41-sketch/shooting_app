@@ -9,6 +9,10 @@ import 'bot.dart';
 import 'final_engine.dart';
 
 enum RunPhase {
+  /// До приглашения: тестовые выстрелы, чтобы привыкнуть к интерфейсу.
+  /// В пристрелку и зачёт не переходят и при приглашении исчезают.
+  test,
+
   /// 5 минут подготовки и пристрелки (в зачёт не идёт).
   sighting,
 
@@ -150,8 +154,14 @@ class FinalRunController extends ChangeNotifier {
     Set<String> otherHumans = const {},
     this.manual = false,
     this.allowGraceAfterStop = false,
+    this.startWithTest = false,
   })  : humans = {userId, ...otherHumans},
-        secondsLeft = format.sightingSeconds;
+        secondsLeft = format.sightingSeconds {
+    if (startWithTest) phase = RunPhase.test;
+  }
+
+  /// Начинать с тестовых выстрелов (реальный финал); в тестах — сразу пристрелка.
+  final bool startWithTest;
 
   /// Озвучка у всех участников / ведущий молчит (говорит главный жюри) — раздаётся гостям в снимке.
   bool voiceAll = false;
@@ -211,11 +221,24 @@ class FinalRunController extends ChangeNotifier {
   /// Название раунда для экрана.
   String get roundLabel {
     if (inShootOff) return 'shootoff';
+    if (phase == RunPhase.test) return 'test';
     if (phase == RunPhase.sighting) return 'sighting';
     if (roundIndex == 0 && format.hasOpenStage) return 'open';
     if (roundIndex < format.seriesShots.length)
       return 'series:${roundIndex + 1}';
     return 'single:${roundIndex - format.seriesShots.length + 1}';
+  }
+
+  /// Приглашение к пристрелке: тестовые выстрелы удаляются и больше не
+  /// видны, начинается отсчёт пристрелки (отзыв 30.11).
+  void invite() {
+    if (phase != RunPhase.test) return;
+    _staged.clear();
+    sightShots.clear();
+    phase = RunPhase.sighting;
+    secondsLeft = format.sightingSeconds;
+    log.add({'e': 'invite', 't': 0});
+    notifyListeners();
   }
 
   /// Отзыв ac4c4f27: выстрелы, нащёлканные ДО «Готов» (в подготовке), —
@@ -301,6 +324,8 @@ class FinalRunController extends ChangeNotifier {
       return;
     }
     switch (phase) {
+      case RunPhase.test:
+        break;
       case RunPhase.sighting:
         // Отзыв cc403ad2: на пристрелке боты НЕ работают — пристрелка только
         // для своего прицеливания, чужие пробоины на ней не нужны.
@@ -345,6 +370,8 @@ class FinalRunController extends ChangeNotifier {
     }
     if (paused) return;
     switch (phase) {
+      case RunPhase.test:
+        return;
       case RunPhase.sighting:
         _beginLoading(5);
       case RunPhase.loading:
@@ -371,6 +398,7 @@ class FinalRunController extends ChangeNotifier {
 
   /// Что сделает «Далее» сейчас (для подписи кнопки): load / start / stop / next.
   String get nextCommand => switch (phase) {
+        RunPhase.test => 'invite',
         RunPhase.sighting => 'load',
         RunPhase.loading => announcing ? 'load' : 'start',
         RunPhase.shooting => 'stop',

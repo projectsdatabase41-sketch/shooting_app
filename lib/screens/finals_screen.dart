@@ -396,6 +396,7 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       for (var i = 0; i < 7; i++) FinalCompetitor('b$i', '${_opps[i].name} (Bot)'),
     ];
     final controller = FinalRunController(
+      startWithTest: true,
       format: fmt,
       face: face,
       engine: FinalEngine(fmt, competitors),

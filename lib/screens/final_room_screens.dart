@@ -834,6 +834,7 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
       BotDifficulty.easy
     ];
     final controller = FinalRunController(
+      startWithTest: true,
       format: f,
       face: face,
       engine: FinalEngine(f, competitors.take(f.finalists).toList()),
