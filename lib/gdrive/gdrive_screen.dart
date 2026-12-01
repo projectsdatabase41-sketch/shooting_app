@@ -49,6 +49,9 @@ class _GDriveScreenState extends State<GDriveScreen> {
   @override
   void initState() {
     super.initState();
+    // Гейт до сетевых вызовов: при выключенном модуле Диска экран не должен
+    // даже пытаться читать кэш/OAuth до того, как build покажет заглушку.
+    if (!ModulesSettings.isOn(_db, AppModule.drive)) return;
     if (GDriveService.configured(_db)) {
       _load();
       // При каждом открытии модуля — быстрая сверка изменений (первый раз — полный индекс).
