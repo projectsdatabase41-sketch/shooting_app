@@ -3,7 +3,7 @@ import '../viewer/step_viewer_screen.dart';
 import 'news_screen.dart';
 import '../services/sync_status.dart';
 import 'sync_progress_screen.dart';
-import 'pdf_tools_screen.dart';
+import 'package:shooting_app/features/knowledge/screens/pdf_tools_screen.dart';
 import 'dart:async' show Timer;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';

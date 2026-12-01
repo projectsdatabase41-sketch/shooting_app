@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shooting_app/services/ai_service.dart';
 import 'package:shooting_app/services/ai_settings.dart';
-import 'package:shooting_app/services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/services/supabase_auth_service.dart';
 

@@ -1,7 +1,7 @@
 import '../services/app_lock.dart';
 import '../widgets/glass_route.dart';
 import '../logic/friendly_error.dart';
-import 'knowledge_notes_screen.dart';
+import 'package:shooting_app/features/knowledge/screens/knowledge_notes_screen.dart';
 import '../widgets/ai_gate.dart';
 import 'dart:convert';
 import 'dart:typed_data';

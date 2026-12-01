@@ -8,7 +8,7 @@ import '../models/ai_memory_summary.dart';
 import '../services/ai_memory_service.dart';
 import '../services/ai_service.dart';
 import '../logic/source_quotes.dart';
-import '../services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import '../services/web_search_service.dart';
 import '../i18n/i18n.dart';
 

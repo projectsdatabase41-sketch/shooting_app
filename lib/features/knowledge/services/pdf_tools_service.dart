@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import 'call_service.dart';
-import 'chat_auth_service.dart';
+import 'package:shooting_app/services/call_service.dart';
+import 'package:shooting_app/services/chat_auth_service.dart';
 
 /// PDF-инструменты через наш сервер звонков (iLoveAPI).
 ///

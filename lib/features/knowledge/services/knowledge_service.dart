@@ -2,15 +2,15 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../logic/ai_context.dart';
-import '../logic/text_search.dart';
-import 'ai_service.dart';
-import 'ai_settings.dart';
+import '../../../logic/ai_context.dart';
+import '../../../logic/text_search.dart';
+import 'package:shooting_app/services/ai_service.dart';
+import 'package:shooting_app/services/ai_settings.dart';
 import 'knowledge_column_discovery.dart';
-import 'local_db_service.dart';
-import 'supabase_auth_service.dart';
-import 'user_profile.dart';
-import '../i18n/i18n.dart';
+import 'package:shooting_app/services/local_db_service.dart';
+import 'package:shooting_app/services/supabase_auth_service.dart';
+import 'package:shooting_app/services/user_profile.dart';
+import '../../../i18n/i18n.dart';
 
 /// Кусок текста из базы знаний.
 class KnowledgeChunk {

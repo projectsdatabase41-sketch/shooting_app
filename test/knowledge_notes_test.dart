@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shooting_app/screens/knowledge_notes_screen.dart';
+import 'package:shooting_app/features/knowledge/screens/knowledge_notes_screen.dart';
 
 void main() {
   test('запрос списка: активные, свежие сверху, поиск по теме и описанию, фильтры', () {

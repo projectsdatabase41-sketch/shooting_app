@@ -21,7 +21,7 @@ import '../services/ai_settings.dart';
 import '../services/custom_services_repository.dart';
 import '../logic/copy_text.dart';
 import '../services/app_update_service.dart';
-import '../services/knowledge_column_discovery.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_column_discovery.dart';
 import '../services/supabase_auth_service.dart';
 import '../i18n/i18n.dart';
 import 'network_diagnostics_screen.dart';

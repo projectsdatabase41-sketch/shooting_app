@@ -1,4 +1,4 @@
-import '../services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import 'text_search.dart';
 
 /// Одна дословная цитата из книги или методички.

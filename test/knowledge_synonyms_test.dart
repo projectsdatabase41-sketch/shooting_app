@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/logic/text_search.dart';
-import 'package:shooting_app/services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 
 void main() {
   profileFilterTests();

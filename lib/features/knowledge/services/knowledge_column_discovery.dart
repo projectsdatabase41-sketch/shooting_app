@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'ai_service.dart';
-import 'local_db_service.dart';
+import 'package:shooting_app/services/ai_service.dart';
+import 'package:shooting_app/services/local_db_service.dart';
 
 /// Определяет, какая колонка подключённой таблицы содержит основной
 /// текст для поиска — решение пользователя вместо угадывания

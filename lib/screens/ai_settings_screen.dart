@@ -11,7 +11,7 @@ import 'dart:convert';
 
 import '../logic/ai_context.dart';
 import '../services/ai_service.dart';
-import '../services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import '../services/ai_settings.dart';
 import '../services/local_db_service.dart';
 import '../services/supabase_auth_service.dart';
