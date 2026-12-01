@@ -1432,7 +1432,9 @@ final sightingGroup = n < 0;
     final x = s.xMm as double;
     final y = s.yMm as double;
     final center = x == 0 && y == 0;
-    // Последний выстрел серии — крупнее в 2 раза и цветом темы (макет 28.11).
+    final idx = vm.session.shots.indexOf(s);
+    final selected = idx >= 0 && idx == vm.selectedIndex;
+    // Последний выстрел серии — крупнее на 50% и цветом темы (макет 30.11).
     final scoreStyle = last
         ? theme.textTheme.bodyMedium?.copyWith(
             fontSize: 21,
@@ -1444,24 +1446,35 @@ final sightingGroup = n < 0;
             fontWeight: FontWeight.w600,
             fontFeatures: const [FontFeature.tabularFigures()],
           );
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: last ? 1 : 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 26,
-            child: Text('${s.shotNumber}',
-                style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+    // Тап по строке выбирает выстрел — его потом можно править кнопкой
+    // «Правка» (отзыв 30.11: «выбрал выстрел, который надо поправить»).
+    return Material(
+      color: selected ? cs.primary.withValues(alpha: 0.16) : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: idx < 0 ? null : () => vm.selectIndex(idx),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: last ? 1 : 3, horizontal: 4),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 26,
+                child: Text('${s.shotNumber}',
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+              ),
+              SizedBox(
+                width: last ? 66 : 52,
+                child: Text(score.toStringAsFixed(1), style: scoreStyle),
+              ),
+              if (center)
+                Text('*', style: theme.textTheme.bodyMedium)
+              else
+                _arrow(context, x, y),
+            ],
           ),
-          SizedBox(
-            width: last ? 66 : 52,
-            child: Text(score.toStringAsFixed(1), style: scoreStyle),
-          ),
-          if (center)
-            Text('*', style: theme.textTheme.bodyMedium)
-          else
-            _arrow(context, x, y),
-        ],
+        ),
       ),
     );
   }
