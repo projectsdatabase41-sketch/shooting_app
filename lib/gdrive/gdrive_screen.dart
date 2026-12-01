@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import '../services/app_lock.dart';
 import '../widgets/glass_route.dart';
 import 'dart:async' show unawaited;
@@ -356,7 +358,14 @@ class _GDriveScreenState extends State<GDriveScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    // UI-гейт: сам GDriveService не выключаем — он нужен бэкапу чата и
+    // экспорту для ИИ (это домены Общение/ИИ, не «Диск»).
+    return ModuleGuard(module: AppModule.drive, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final top = MediaQuery.paddingOf(context).top + GlassHeader.height;
     if (!GDriveService.configured(_db)) {
