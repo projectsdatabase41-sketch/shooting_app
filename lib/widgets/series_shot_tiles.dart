@@ -105,7 +105,9 @@ class SingleShotInfo extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       AspectRatio(
         aspectRatio: 1,
-        child: LayoutBuilder(builder: (context, c) {
+        child: Stack(children: [
+          Positioned.fill(
+            child: LayoutBuilder(builder: (context, c) {
           // Отзыв 28.11: мишень центрируем, а не пробоину — зум подобран
           // так, чтобы пробоина оставалась в кадре даже при отрыве.
           const pan = Offset.zero;
@@ -123,6 +125,43 @@ class SingleShotInfo extends StatelessWidget {
             ),
           );
         }),
+          ),
+          // Значение, координаты и направление — прямо на мишени (отзыв 30.11),
+          // чтобы не искать их в тексте под ней.
+          Positioned(
+            left: 8,
+            top: 8,
+            right: 8,
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  shot.score.toStringAsFixed(1),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'x ${shot.xMm.toStringAsFixed(1)} · y ${shot.yMm.toStringAsFixed(1)}  $deg° $arrow',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+            ]),
+          ),
+        ]),
       ),
       const SizedBox(height: 16),
       Text(tr('Результат: {p}', {'p': shot.score.toStringAsFixed(1)}), style: theme.textTheme.titleMedium),
