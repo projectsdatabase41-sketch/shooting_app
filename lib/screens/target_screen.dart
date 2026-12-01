@@ -744,22 +744,10 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           ),
         ),
         const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: cs.outlineVariant),
-          ),
-          child: Text(
-            _landscapeTimeLabel(vm),
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
+        if (vm.session.status == SessionStatus.paused)
+          _Blink(child: _timePill(context, vm))
+        else
+          _timePill(context, vm),
         IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: running
@@ -796,6 +784,26 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           icon: const Icon(Icons.stop, size: 20),
         ),
       ]),
+    );
+  }
+
+  Widget _timePill(BuildContext context, TargetViewModel vm) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Text(
+        _landscapeTimeLabel(vm),
+        style: const TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 
@@ -2453,4 +2461,28 @@ class _SidePill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Мигание времени на паузе (макет 30.11: «при нажатии паузы время мигает»).
+class _Blink extends StatefulWidget {
+  final Widget child;
+  const _Blink({required this.child});
+  @override
+  State<_Blink> createState() => _BlinkState();
+}
+
+class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 600))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: Tween(begin: 0.25, end: 1.0).animate(_c), child: widget.child);
 }
