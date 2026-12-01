@@ -97,9 +97,20 @@ class AiChatScreen extends StatelessWidget {
   });
 
   @override
-  @override
   Widget build(BuildContext context) {
-    return ModuleGuard(module: AppModule.assistant, child: _content(context));
+    final gate = DbModuleGate(context.read<AppDataStore>().db);
+    // Встроенный чат в статистике/истории/тренере при выключенном модуле не
+    // показывает заглушку, а просто исчезает: иначе посреди разбора стрельбы
+    // появляется сообщение «модуль отключён» и выглядит как ошибка (отзыв
+    // DeepSeek). Заглушка остаётся на собственных маршрутах ИИ.
+    if (embedded && !gate.isEnabled(AppModule.assistant)) {
+      return const SizedBox.shrink();
+    }
+    return ModuleGuard(
+      module: AppModule.assistant,
+      gate: gate,
+      child: _content(context),
+    );
   }
 
   Widget _content(BuildContext context) {
