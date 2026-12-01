@@ -46,6 +46,15 @@ class SeriesShotRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 6),
+          // Стрелка отклонения рядом со значением, координаты остаются.
+          if (shot.xMm == 0 && shot.yMm == 0)
+            const Text('*', style: TextStyle(fontWeight: FontWeight.w700))
+          else
+            Transform.rotate(
+              angle: math.atan2(shot.xMm, -shot.yMm),
+              child: Icon(Icons.north, size: 16, color: cs.primary),
+            ),
           const Spacer(),
           Text('x-y  ${shot.xMm.toStringAsFixed(1)} - ${shot.yMm.toStringAsFixed(1)}', style: small),
           if (notes > 0) ...[

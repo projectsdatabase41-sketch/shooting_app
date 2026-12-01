@@ -18,6 +18,7 @@ import '../models/shot.dart';
 import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../painters/analytics_painters.dart';
+import '../painters/target_painter.dart';
 import '../painters/score_graph_painter.dart';
 import '../services/comments_repository.dart';
 import '../state/app_data_store.dart';
@@ -534,10 +535,63 @@ class _SeriesShotsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final shots = session.shots.where((s) => s.seriesNo == seriesNo).toList();
     final topInset = MediaQuery.paddingOf(context).top;
+    final colors = context.watch<PersonalizationViewModel>().scheme;
+    final sum = shots.fold<double>(0, (a, s) => a + s.score);
+    final avg = shots.isEmpty ? 0.0 : sum / shots.length;
+    final centers = shots.where((s) => s.score >= 10.3).length;
+    var far = 1.0;
+    for (final s in shots) {
+      far = math.max(far, math.sqrt(s.xMm * s.xMm + s.yMm * s.yMm));
+    }
+    final zoom = (face.faceRadiusMm / (far * 1.35)).clamp(1.0, 8.0).toDouble();
+    final header = <Widget>[
+      if (shots.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Мишень только с пробоинами этой серии (запрос 30.11).
+            SizedBox(
+              height: 220,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: CustomPaint(
+                  painter: TargetPainter(
+                    face: face,
+                    colors: colors,
+                    visibleShots: shots,
+                    selectedShot: null,
+                    currentSeriesNo: seriesNo,
+                    zoom: zoom,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Итоги серии — как в списке выстрелов тренировки.
+            Text(
+              '${sum.toStringAsFixed(1)} -$centers*  ·  ${tr('среднее')} ${avg.toStringAsFixed(2)}',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+            ),
+            Text(
+              tr('Выстрелов: {n} · лучший {b} · худший {w}', {
+                'n': shots.length,
+                'b': shots.map((s) => s.score).reduce(math.max).toStringAsFixed(1),
+                'w': shots.map((s) => s.score).reduce(math.min).toStringAsFixed(1),
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+          ]),
+        ),
+    ];
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
-        title: Text(tr('Серия {seriesNo}', {'seriesNo': seriesNo}),
+        title: Text(
+            context.watch<TargetViewModel>().exercise.displaySeriesLabel(seriesNo),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
       ),
       body: shots.isEmpty
@@ -548,9 +602,10 @@ class _SeriesShotsScreen extends StatelessWidget {
             )
           : ListView.builder(
               padding: EdgeInsets.only(top: topInset + GlassHeader.height),
-              itemCount: shots.length,
+              itemCount: shots.length + 1,
               itemBuilder: (context, i) {
-                final shot = shots[i];
+                if (i == 0) return Column(children: header);
+                final shot = shots[i - 1];
                 return SeriesShotRow(
                   shot: shot,
                   notes: CommentsRepository(context.read<AppDataStore>().db).forShot(session.id, shot.id).length,
