@@ -1204,7 +1204,24 @@ async function loadUrl(url, name) {
     // Отзыв владельца 26.11: адрес модели в оверлее не показываем — вместо
     // него крупная «N» и меняющиеся подсказки (см. startOverlayTips).
     showOverlay('Скачиваю файл…', '');
-    const response = await fetch(url);
+    // Отзыв 01.12: «Failed to fetch» на всех моделях. Пробуем ещё раз с
+    // обходом кэша и, если сеть совсем недоступна, говорим об этом прямо.
+    let response;
+    try {
+      response = await fetch(url, {mode: 'cors', cache: 'no-store'});
+    } catch (firstErr) {
+      if (navigator.onLine === false) {
+        throw new Error('нет подключения к интернету');
+      }
+      const retryUrl = url + (url.includes('?') ? '&' : '?') + '_retry=' + Date.now();
+      try {
+        response = await fetch(retryUrl, {cache: 'reload'});
+      } catch (_) {
+        throw new Error(
+          'сервер модели недоступен или браузер блокирует запрос (CORS/сеть). ' +
+          'Проверьте интернет и обновите страницу');
+      }
+    }
     if (!response.ok) throw new Error(`Не удалось скачать файл (HTTP ${response.status})`);
     let buffer = await response.arrayBuffer();
     // Модели каталога лежат в репозитории сжатыми (.stp.gz): ChromeDrive
