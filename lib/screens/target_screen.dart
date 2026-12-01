@@ -744,12 +744,20 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           ),
         ),
         const Spacer(),
-        Text(
-          _landscapeTimeLabel(vm),
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            fontFeatures: [FontFeature.tabularFigures()],
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Text(
+            _landscapeTimeLabel(vm),
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ),
         IconButton(
@@ -2414,12 +2422,17 @@ class _SidePill extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 18, color: cs.onSurface),
               const SizedBox(height: 2),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, height: 1.15, color: cs.onSurface),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: TextStyle(
+                        fontSize: 11, height: 1.15, color: cs.onSurface),
+                  ),
+                ),
               ),
             ]),
           ),
