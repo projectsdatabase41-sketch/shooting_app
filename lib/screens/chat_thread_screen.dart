@@ -1650,8 +1650,42 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// Картинка сжимается перед отправкой (`ChatMediaUtils.compressImage`),
   /// остальные файлы уходят как есть.
   Future<void> _attach() async {
-    final picked = await ChatMediaUtils.pickAttachment(context);
-    if (!mounted || picked == null) return;
+    final picks = await ChatMediaUtils.pickAttachments(context);
+    if (!mounted || picks.isEmpty) return;
+    if (picks.length > 1) {
+      // Несколько фото: отправляем подряд без экрана подписи, чтобы не
+      // открывать его N раз (отзыв 01.12).
+      setState(() => _sending = true);
+      var sent = 0;
+      try {
+        for (final p in picks) {
+          final bytes = ChatMediaUtils.compressImage(p.bytes);
+          if (bytes == null || bytes.length > ChatMediaUtils.maxAttachmentBytes) continue;
+          await widget.sync.sendAttachment(
+            contactId: _contact.id,
+            bytes: bytes,
+            fileName: p.name,
+            mime: ChatMediaUtils.mimeFor(p.name),
+            type: ChatMessageType.image,
+            downloadAllowed: true,
+          );
+          sent++;
+        }
+      } catch (e, st) {
+        if (mounted) {
+          DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+              'ChatThreadScreen', e, st);
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+      if (mounted && sent > 0) {
+        _scrollToEnd();
+        _reload();
+      }
+      return;
+    }
+    final picked = picks.first;
     final bytes = picked.bytes;
     if (bytes.length > ChatMediaUtils.maxAttachmentBytes) {
       // Большой файл: не отказываем, а отправляем через Google Диск (как «долгое нажатие» на скрепке).

@@ -7,6 +7,7 @@ import '../logic/scoring.dart';
 import '../models/shot.dart';
 import 'package:provider/provider.dart';
 import '../models/target_color_scheme.dart';
+import '../logic/display_profile.dart';
 import '../painters/target_painter.dart';
 import '../state/personalization_view_model.dart';
 import '../state/target_view_model.dart';
@@ -64,7 +65,16 @@ class TargetCanvas extends StatefulWidget {
   /// Рабочий стол тренировки: касание мишени ставит выстрел (лупа над пальцем, отпустил — записан),
   /// как в финале. Два пальца — зум, выстрел при этом не ставится.
   final bool addByTouch;
-  const TargetCanvas({super.key, this.tapToSelect = false, this.addByTouch = false});
+  const TargetCanvas({
+    super.key,
+    this.tapToSelect = false,
+    this.addByTouch = false,
+    this.showCornerValues = true,
+  });
+
+  /// Показывать значения по углам мишени. В тренировке их скрываем: над
+  /// мишенью уже есть шапка, и два «верха» выглядели как две шапки (отзыв 01.12).
+  final bool showCornerValues;
 
   @override
   State<TargetCanvas> createState() => _TargetCanvasState();
@@ -167,7 +177,8 @@ class _TargetCanvasState extends State<TargetCanvas> {
   /// упираясь в него. Логика постановки/перетаскивания выстрела не менялась —
   /// только вид и позиционирование лупы.
   static const double _loupePxPerStep = 4.5;
-  static const double _loupeSize = 190;
+  // На десктопе лупа крупнее (отзыв 01.12), на телефоне — прежняя.
+  double get _loupeSize => Display.isDesktopLayout ? 285 : 190;
 
   /// От пальца до центра лупы — как в финале (ShotPad._gap).
   static const double _loupeGap = 125;
@@ -488,7 +499,7 @@ class _TargetCanvasState extends State<TargetCanvas> {
                   sighting: vm.isSightingSeries,
                 ),
               ),
-              ..._buildCornerValues(vm, colors),
+              if (widget.showCornerValues) ..._buildCornerValues(vm, colors),
               // Плашка «Пристрелка» отсюда убрана: уголок теперь рисует сам
               // TargetPainter (SightingCorner) ровно по углу бланка, а плашка
               // в том же правом верхнем углу его наполовину закрывала

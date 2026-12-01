@@ -358,8 +358,6 @@ class _ActiveTargetTab extends StatefulWidget {
 }
 
 class _ActiveTargetTabState extends State<_ActiveTargetTab> {
-  bool _hadActive = false;
-  bool _poppedAfterFinish = false;
 
   @override
   Widget build(BuildContext context) {
@@ -372,15 +370,10 @@ class _ActiveTargetTabState extends State<_ActiveTargetTab> {
       // Тренировку только что завершили прямо здесь: не выбрасываем человека
       // в список тренировок, а возвращаем на главный экран (отзыв 16.11:
       // «нажал финиш, назад-назад — открываются тренировки, так не логично»).
-      if (_hadActive && !_poppedAfterFinish) {
-        _poppedAfterFinish = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) Navigator.of(context).maybePop();
-        });
-      }
+      // Отзыв 01.12: после «Стоп» этот pop вытаскивал наружу ещё одну
+      // тренировку. Просто показываем список упражнений, без навигации.
       return const ExercisesScreen();
     }
-    _hadActive = true;
     final session = active.first;
     final exercise = store.exerciseFor(session);
     if (exercise == null) {

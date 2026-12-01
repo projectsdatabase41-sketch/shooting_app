@@ -163,6 +163,55 @@ class ChatMediaUtils {
     return ChatAttachmentPick(await xfile.readAsBytes(), xfile.name);
   }
 
+  /// Несколько фото за раз (отзыв 01.12: «могу присылать только одно фото»).
+  /// Камера и файл — по одному, галерея — мультивыбор.
+  static Future<List<ChatAttachmentPick>> pickAttachments(BuildContext context) async {
+    final windows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    if (windows) {
+      final one = await _pickFile();
+      return one == null ? const [] : [one];
+    }
+    final choice = await showGlassSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt),
+            title: Text(tr('Камера')),
+            onTap: () => Navigator.pop(ctx, 0),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: Text(tr('Галерея')),
+            onTap: () => Navigator.pop(ctx, 1),
+          ),
+          ListTile(
+            leading: const Icon(Icons.insert_drive_file),
+            title: Text(tr('Файл')),
+            onTap: () => Navigator.pop(ctx, 2),
+          ),
+        ]),
+      ),
+    );
+    if (choice == null) return const [];
+    if (choice == 2) {
+      final one = await _pickFile();
+      return one == null ? const [] : [one];
+    }
+    if (choice == 0) {
+      final xfile = await AppLock.external(
+          () => ImagePicker().pickImage(source: ImageSource.camera));
+      if (xfile == null) return const [];
+      return [ChatAttachmentPick(await xfile.readAsBytes(), xfile.name)];
+    }
+    final files = await AppLock.external(() => ImagePicker().pickMultiImage());
+    final out = <ChatAttachmentPick>[];
+    for (final x in files) {
+      out.add(ChatAttachmentPick(await x.readAsBytes(), x.name));
+    }
+    return out;
+  }
+
   static Future<ChatAttachmentPick?> _pickFile() async {
     final result = await AppLock.external(() => FilePicker.platform.pickFiles(withData: true));
     final file = result?.files.first;

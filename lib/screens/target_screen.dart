@@ -631,8 +631,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
           flex: 46,
-          child: _panel(context,
-              radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: _panel(context,
+                  radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+            ),
+          ),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -827,63 +832,81 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   }
 
   /// Левая колонка: кнопки одного размера, равные промежутки.
-  /// Правая колонка подписанных «пилюль» (макет 30.11).
+  /// Правая колонка подписанных «пилюль» (макет 30.11, правки 01.12:
+  /// зум после правки, удаление — последним и через пустое место).
   Widget _wideRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
     return SingleChildScrollView(
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _SidePill(
-          icon: Icons.star_border,
-          label: tr('В избранное'),
-          onTap: () {
-            final shots = vm.session.shots;
-            if (shots.isEmpty) return;
-            final idx = vm.selectedIndex >= 0 && vm.selectedIndex < shots.length
-                ? vm.selectedIndex
-                : shots.length - 1;
-            vm.toggleFavorite(shots[idx].id);
-          },
-        ),
-        _SidePill(
-          icon: Icons.sticky_note_2_outlined,
-          label: tr('Отметка'),
-          onTap: () => panel(WorkspacePage.notes),
-        ),
-        _SidePill(
-          icon: Icons.auto_awesome_outlined,
-          label: tr('Чат с ИИ'),
-          onTap: () => panel(WorkspacePage.assistant),
-        ),
-        _SidePill(
-          icon: Icons.support_agent,
-          label: tr('Чат с тренером'),
-          onTap: () => panel(WorkspacePage.coach),
-        ),
-        _SidePill(
-          icon: Icons.center_focus_strong,
-          label: tr('Упростить'),
-          onTap: () => FocusTrainingScreen.open(context),
-        ),
-        _SidePill(
-          icon: Icons.delete_outline,
-          label: tr('Удалить'),
-          onTap: () => _confirmUndo(context, vm),
-        ),
-        if (vm.isSightingByReadiness)
-          _SidePill(
-            icon: Icons.flag_outlined,
-            label: tr('Match'),
-            onTap: vm.completeSightingByReadiness,
-          ),
-        if (vm.canEditShots)
-          _SidePill(
-            icon: vm.isEditing
-                ? Icons.remove_red_eye_outlined
-                : Icons.edit_outlined,
-            label: vm.isEditing ? tr('Просмотр') : tr('Правка'),
-            onTap: () => _toggleEditMode(vm),
-          ),
-      ]),
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SidePill(
+              icon: Icons.star_border,
+              label: tr('В избранное'),
+              onTap: () {
+                final shots = vm.session.shots;
+                if (shots.isEmpty) return;
+                final idx =
+                    vm.selectedIndex >= 0 && vm.selectedIndex < shots.length
+                        ? vm.selectedIndex
+                        : shots.length - 1;
+                vm.toggleFavorite(shots[idx].id);
+              },
+            ),
+            _SidePill(
+              icon: Icons.sticky_note_2_outlined,
+              label: tr('Отметка'),
+              onTap: () => panel(WorkspacePage.notes),
+            ),
+            _SidePill(
+              icon: Icons.auto_awesome_outlined,
+              label: tr('Чат с ИИ'),
+              onTap: () => panel(WorkspacePage.assistant),
+            ),
+            _SidePill(
+              icon: Icons.support_agent,
+              label: tr('Чат с тренером'),
+              onTap: () => panel(WorkspacePage.coach),
+            ),
+            _SidePill(
+              icon: Icons.center_focus_strong,
+              label: tr('Упростить'),
+              onTap: () => FocusTrainingScreen.open(context),
+            ),
+            if (vm.canEditShots)
+              _SidePill(
+                icon: vm.isEditing
+                    ? Icons.remove_red_eye_outlined
+                    : Icons.edit_outlined,
+                label: vm.isEditing ? tr('Просмотр') : tr('Правка'),
+                onTap: () => _toggleEditMode(vm),
+              ),
+            _SidePill(
+              icon: Icons.zoom_in,
+              label: tr('Ближе'),
+              onTap: () => vm.applyScale(1.25, 0, 0),
+            ),
+            _SidePill(
+              icon: Icons.zoom_out,
+              label: tr('Дальше'),
+              onTap: () => vm.applyScale(0.8, 0, 0),
+            ),
+            if (vm.isSightingByReadiness)
+              _SidePill(
+                icon: Icons.flag_outlined,
+                label: tr('Match'),
+                onTap: vm.completeSightingByReadiness,
+              ),
+            // Пустое место высотой с кнопку, чтобы «Удалить» не нажималось
+            // случайно (просьба 01.12).
+            const SizedBox(height: 24),
+            _SidePill(
+              icon: Icons.delete_outline,
+              label: tr('Удалить'),
+              onTap: () => _confirmUndo(context, vm),
+            ),
+          ]),
     );
   }
 
@@ -1752,7 +1775,9 @@ class _TargetPage extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: ClipRect(child: TargetCanvas(addByTouch: workspace)),
+        child: ClipRect(
+          child: TargetCanvas(addByTouch: workspace, showCornerValues: false),
+        ),
       ),
     );
     if (!workspace) {
