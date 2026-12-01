@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -354,7 +356,12 @@ class PdfToolsScreenState extends State<PdfToolsScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.pdf, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       extendBodyBehindAppBar: true,

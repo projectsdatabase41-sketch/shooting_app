@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -165,7 +167,12 @@ class _KnowledgeNotesScreenState extends State<KnowledgeNotesScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.notes, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Scaffold(
