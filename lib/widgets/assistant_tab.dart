@@ -1,3 +1,5 @@
+import '../../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -52,7 +54,12 @@ class _AssistantTabState extends State<AssistantTab> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.assistant, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final store = context.watch<AppDataStore>();
     return AppBackdrop(
       kind: 'ai',

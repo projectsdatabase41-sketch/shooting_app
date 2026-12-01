@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import '../widgets/app_backdrop.dart';
 import 'finals_voice_settings_screen.dart';
 import '../logic/friendly_error.dart';
@@ -353,7 +355,12 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.assistant, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 

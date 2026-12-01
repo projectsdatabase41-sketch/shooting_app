@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../logic/ai_context.dart';
@@ -13,7 +15,12 @@ class CoachAiChatScreen extends StatelessWidget {
   const CoachAiChatScreen({super.key});
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.assistant, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     // Свой Scaffold чата (стеклянная шапка, «Очистить»), как у спортсмена.
     return const AiChatScreen(scope: AiScope.general, coachMode: true);
   }

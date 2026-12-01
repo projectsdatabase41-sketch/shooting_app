@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import '../services/app_lock.dart';
 import '../theme/backdrop_tint.dart';
 import '../widgets/glass_route.dart';
@@ -95,7 +97,12 @@ class AiChatScreen extends StatelessWidget {
   });
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.assistant, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final store = context.read<AppDataStore>();
     // Модель разговора живёт в корне приложения и переживает закрытие
     // экрана — здесь она не создаётся, а только берётся и настраивается
