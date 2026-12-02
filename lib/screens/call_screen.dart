@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'dart:async';
 
 import '../widgets/selfie_light.dart';
@@ -313,7 +315,14 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    // Мессенджер — отдельный модуль: при выключении экраны чата и звонков
+    // показывают заглушку, данные переписки остаются на месте.
+    return ModuleGuard(module: AppModule.messenger, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final remoteVideo = s.video && s.remoteVideo && s.state == CallState.active;
     const shadow = [Shadow(blurRadius: 8, color: Colors.black54)];
     return PopScope(

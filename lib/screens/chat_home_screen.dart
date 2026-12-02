@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import '../widgets/glass_route.dart';
 import '../widgets/app_loader.dart';
 import 'avatar_crop_screen.dart';
@@ -410,7 +412,14 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    // Мессенджер — отдельный модуль: при выключении экраны чата и звонков
+    // показывают заглушку, данные переписки остаются на месте.
+    return ModuleGuard(module: AppModule.messenger, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     if (!ChatSettings.isConfigured) {
       return Scaffold(
         body: EmptyState(

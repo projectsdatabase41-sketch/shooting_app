@@ -1,5 +1,6 @@
 // Служебная карточка «запрос тренеру» в переписке должна строиться с кнопками
 // (отдельный файл: тест с экраном мессенджера плохо уживается с соседним в одном процессе).
+import 'package:shooting_app/services/modules_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +17,7 @@ void main() {
   testWidgets('переписка: служебная карточка «запрос тренеру» строится с кнопками, а не пустая', (tester) async {
     final db = LocalDbService();
     await db.open(overridePath: ':memory:');
+    ModulesSettings.set(db, AppModule.messenger, true);
     db.db.execute(
       "INSERT INTO project_settings (id, chat_user_id, chat_access_token, chat_expires_at, chat_nickname, chat_code, chat_server_url) "
       "VALUES (1, 'me', 'tok', ?, 'Я', 'AAAA-BBBB', '${ChatSettings.url}') ON CONFLICT(id) DO UPDATE SET chat_user_id='me', chat_server_url=excluded.chat_server_url, "

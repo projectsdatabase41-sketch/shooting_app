@@ -288,12 +288,15 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
       // открыт мессенджер: собеседник видит, что можно соединиться, и
       // прогревает P2P заранее (отзыв 18.11, 27).
       ChatPresence.tick(chatAuth, force: true);
-      // Новостную ленту подтягиваем в фоне при запуске: экран новостей
-      // открывается моментально и без нагрузки на RSS-источники.
-      NewsService.refresh(db: widget.db);
       Timer.periodic(const Duration(seconds: 45), (_) {
         if (chatAuth.isSignedIn) ChatPresence.tick(chatAuth, force: true);
       });
+    }
+
+    // Новости — отдельный модуль: тянем ленту в фоне только если он включён,
+    // независимо от мессенджера.
+    if (ModulesSettings.isOn(widget.db, AppModule.news)) {
+      NewsService.refresh(db: widget.db);
     }
 
     final aiSettings = AiSettings(widget.db);
