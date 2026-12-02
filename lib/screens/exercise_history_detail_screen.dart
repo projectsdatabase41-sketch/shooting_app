@@ -591,7 +591,9 @@ class _SeriesShotsScreen extends StatelessWidget {
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
         title: Text(
-            context.watch<TargetViewModel>().exercise.displaySeriesLabel(seriesNo),
+            shots.isNotEmpty && shots.every((s) => !s.counts)
+                ? tr('Пристрелка')
+                : tr('Серия {n}', {'n': seriesNo}),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
       ),
       body: shots.isEmpty

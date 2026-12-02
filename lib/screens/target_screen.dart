@@ -23,7 +23,6 @@ import '../state/app_data_store.dart';
 import '../state/target_view_model.dart';
 import '../state/workspace_view_model.dart';
 import '../widgets/analytics_panel.dart';
-import '../widgets/call_coach_button.dart';
 import '../widgets/comments_thread.dart';
 import '../widgets/finished_edit_exit_dialog.dart';
 import '../widgets/glass_pill.dart';
@@ -449,44 +448,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       child: Scaffold(
         // Отзыв владельца 26.11: в горизонтали шапку убираем (как в финале),
         // управление — круглыми кнопками слева.
-        appBar: landscape ? null : GlassHeader(
-          title: Text(vm.exercise.shownName,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
-              overflow: TextOverflow.ellipsis),
-          actions: [
-            if (vm.isFinishedAndLocked)
-              GlassCircleButton(
-                icon: const BoldIcon(Icons.lock_outline),
-                tooltip: tr('Разблокировать правку завершённой тренировки'),
-                onTap: () => _confirmUnlockFinished(context, vm),
-              ),
-            if (vm.canEditShots && !vm.face.hitMiss)
-              GlassCircleButton(
-                icon: const BoldIcon(Icons.center_focus_strong),
-                tooltip: tr('Режим концентрации'),
-                onTap: () => FocusTrainingScreen.open(context),
-              ),
-            if (vm.canEditShots)
-              GlassCircleButton(
-                icon: BoldIcon(vm.isEditing
-                    ? Icons.remove_red_eye_outlined
-                    : Icons.edit_outlined),
-                tooltip: vm.isEditing ? tr('Просмотр') : tr('Правка'),
-                onTap: () => _toggleEditMode(vm),
-              ),
-            if (vm.session.status == SessionStatus.running ||
-                vm.session.status == SessionStatus.paused)
-              CallCoachButton(db: context.read<AppDataStore>().db),
-            GlassCircleButton(
-              icon: const BoldIcon(Icons.grid_view),
-              tooltip: tr('Разделы'),
-              onTap: () => _openOverview(context),
-            ),
-          ],
-        ),
+        appBar: null,
         // Плотный фон экрана (отзыв по фото 15:27): полупрозрачные карточки
         // раздела просвечивали обои, и вся область от мишени до «Тренера»
         // выглядела сиреневой маской. Мишень и списки теперь на своём фоне.
@@ -1178,28 +1140,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     }
   }
 
-  Future<void> _confirmUnlockFinished(
-      BuildContext context, TargetViewModel vm) async {
-    final sure = await showGlassDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Разблокировать правку?')),
-        content: Text(
-          tr('Тренировка уже завершена. Можно поправить выстрелы задним числом — при выходе с экрана будет ещё раз спрошено, применить изменения или вернуть как было.'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(tr('Отмена'))),
-          FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(tr('Разблокировать'))),
-        ],
-      ),
-    );
-    if (sure == true) vm.unlockForEditingFinished();
-  }
-
   /// Выход с экрана мишени, когда завершённая тренировка была
   /// разблокирована и в ней что-то поменяли (часть 12 списка).
   Future<void> _handleFinishedEditExit(
@@ -1212,19 +1152,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     if (context.mounted) Navigator.of(context).pop();
   }
 
-  /// Обзор страниц — как список запущенных приложений в Android.
-  void _openOverview(BuildContext context) {
-    final workspace = context.read<WorkspaceViewModel>();
-    showGlassSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => ChangeNotifierProvider.value(
-        value: workspace,
-        child: _WorkspaceOverview(onSelect: _jumpTo),
-      ),
-    );
-  }
 }
 
 /// Раздел длинной страницы тренировки: заголовок и содержимое фиксированной высоты.
@@ -1377,8 +1304,16 @@ class _ShotsListSection extends StatelessWidget {
     // Группировка по сериям: в списке так видно, где кончается одна серия и
     // начинается другая, и где именно просел результат.
     final bySeries = <int, List<dynamic>>{};
+    // Выстрелы сверх задания — отдельная пометка «лишние»: в итог и статистику
+    // они не идут (отзыв 02.12).
+    final extras = <dynamic>[];
+    final totalShots = vm.exercise.totalShots;
     for (final s in shots) {
-      bySeries.putIfAbsent(s.counts ? s.seriesNo : -1, () => []).add(s);
+      if ((s.shotNumber) > totalShots) {
+        extras.add(s);
+      } else {
+        bySeries.putIfAbsent(s.counts ? s.seriesNo : -1, () => []).add(s);
+      }
     }
     final seriesNos = bySeries.keys.toList()..sort();
 
@@ -1426,6 +1361,25 @@ final sightingGroup = n < 0;
           ),
         ),
       ));
+    }
+
+    if (extras.isNotEmpty) {
+      extras.sort((a, b) => (a.shotNumber as int).compareTo(b.shotNumber as int));
+      blocks.add(Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 2),
+        child: Row(children: [
+          Text(tr('Лишние выстрелы'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700, color: cs.error)),
+          const Spacer(),
+          Text(tr('не входят в статистику'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ]),
+      ));
+      for (final s in extras) {
+        blocks.add(_row(context, s));
+      }
     }
 
     return Column(
@@ -1677,81 +1631,6 @@ class _SectionsSwitcherState extends State<_SectionsSwitcher> {
       ),
     );
   }
-}
-
-/// Обзор: порядок страниц перетаскиванием, скрытые — отдельным списком.
-class _WorkspaceOverview extends StatelessWidget {
-  final void Function(WorkspacePage) onSelect;
-
-  const _WorkspaceOverview({required this.onSelect});
-
-  @override
-  Widget build(BuildContext context) {
-    final workspace = context.watch<WorkspaceViewModel>();
-    final theme = Theme.of(context);
-
-    return FractionallySizedBox(
-      heightFactor: 0.8,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(tr('Разделы'), style: theme.textTheme.titleMedium),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              tr('Удержать и перетащить — поменять порядок разделов. Переключателем справа раздел убирается со страницы, но не удаляется. Нажатие — перейти к разделу.'),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          Expanded(
-            child: ReorderableListView(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-              onReorder: workspace.move,
-              children: [
-                for (final page in workspace.order)
-                  Card(
-                    key: ValueKey(page),
-                    child: ListTile(
-                      leading: Icon(_iconFor(page)),
-                      title: Text(page.title),
-                      subtitle: page == WorkspacePage.target
-                          ? Text(tr('закреплена наверху'))
-                          : (workspace.isHidden(page)
-                              ? Text(tr('скрыта'))
-                              : null),
-                      onTap: workspace.isHidden(page)
-                          ? null
-                          : () {
-                              Navigator.of(context).pop();
-                              onSelect(page);
-                            },
-                      trailing: Switch(
-                        value: !workspace.isHidden(page),
-                        onChanged: page.canHide
-                            ? (v) => workspace.setHidden(page, !v)
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static IconData _iconFor(WorkspacePage page) => switch (page) {
-        WorkspacePage.target => Icons.adjust,
-        WorkspacePage.statistics => Icons.insights_outlined,
-        WorkspacePage.shots => Icons.list,
-        WorkspacePage.assistant => Icons.auto_awesome_outlined,
-        WorkspacePage.notes => Icons.sticky_note_2_outlined,
-        WorkspacePage.coach => Icons.supervisor_account_outlined,
-      };
 }
 
 /// Мишень, панель правки и колесо. [height] задан на рабочем столе тренировки (мишень касанием,

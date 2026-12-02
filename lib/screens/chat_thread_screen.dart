@@ -4178,6 +4178,7 @@ class _RecordHoldState extends State<_RecordHold>
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 700));
   bool _down = false, _started = false, _locked = false;
+  bool _disposed = false;
   double _downY = 0;
   DateTime _downAt = DateTime.now();
 
@@ -4185,6 +4186,7 @@ class _RecordHoldState extends State<_RecordHold>
   void initState() {
     super.initState();
     _c.addStatusListener((s) {
+      if (_disposed) return;
       if (s == AnimationStatus.completed && _down && !_started) {
         _started = true;
         HapticFeedback.mediumImpact();
@@ -4195,12 +4197,16 @@ class _RecordHoldState extends State<_RecordHold>
 
   @override
   void dispose() {
+    _disposed = true;
+    _down = false;
     _c.dispose();
     super.dispose();
   }
 
   void _up() {
-    if (!_down) return;
+    // Отзыв 02.12: экран могли закрыть прямо во время удержания — после
+    // dispose нельзя дёргать reverse()/колбэки.
+    if (_disposed || !_down) return;
     _down = false;
     if (_started) {
       if (!_locked) widget.onEnd();

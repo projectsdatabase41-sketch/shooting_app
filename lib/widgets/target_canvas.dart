@@ -433,7 +433,12 @@ class _TargetCanvasState extends State<TargetCanvas> {
               }
             } else if (_autoAdd && _activePointers == 1) {
               _autoAdd = false;
-              if (vm.isEditing && vm.isAddingNew) vm.confirmEdit();
+              if (vm.isEditing) {
+                // Отзыв 02.12: выбор нового места в режиме правки сразу
+                // переносит выбранный выстрел, сохраняет и выключает правку.
+                _applyEditDrag(e.localPosition, vm);
+                vm.confirmEdit();
+              }
               setState(() => _finger = null);
             }
             _activePointers = math.max(0, _activePointers - 1);
