@@ -33,6 +33,7 @@ import '../widgets/athlete_coach_chat.dart';
 import '../widgets/shot_wheel.dart';
 import '../widgets/stance_icon.dart';
 import '../services/comments_repository.dart';
+import '../services/modules_settings.dart';
 import '../logic/friendly_error.dart' show friendlyErrorDevMode;
 import '../widgets/target_canvas.dart';
 import 'ai_chat_screen.dart';
@@ -823,22 +824,24 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                 vm.toggleFavorite(shots[idx].id);
               },
             ),
-            _SidePill(
-              icon: Icons.sticky_note_2_outlined,
-              label: tr('Отметка'),
-              onTap: () => panel(WorkspacePage.notes),
-            ),
+            if (_moduleOn(context, AppModule.notes))
+              _SidePill(
+                icon: Icons.sticky_note_2_outlined,
+                label: tr('Отметка'),
+                onTap: () => panel(WorkspacePage.notes),
+              ),
             if (aiModuleOn(context))
               _SidePill(
                 icon: Icons.auto_awesome_outlined,
                 label: tr('Чат с ИИ'),
                 onTap: () => panel(WorkspacePage.assistant),
               ),
-            _SidePill(
-              icon: Icons.support_agent,
-              label: tr('Чат с тренером'),
-              onTap: () => panel(WorkspacePage.coach),
-            ),
+            if (_moduleOn(context, AppModule.messenger))
+              _SidePill(
+                icon: Icons.support_agent,
+                label: tr('Чат с тренером'),
+                onTap: () => panel(WorkspacePage.coach),
+              ),
             _SidePill(
               icon: Icons.center_focus_strong,
               label: tr('Упростить'),
@@ -894,6 +897,9 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     );
     if (ok == true) vm.undoLastShot();
   }
+
+  bool _moduleOn(BuildContext context, AppModule m) =>
+      ModulesSettings.isOn(context.read<AppDataStore>().db, m);
 
   void _openSectionPanel(
       BuildContext context, TargetViewModel vm, WorkspacePage page) {
@@ -1075,11 +1081,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             onTap: () => _toggleEditMode(vm),
           ),
         const SizedBox(height: 4),
-        GlassCircleButton(
-          icon: const BoldIcon(Icons.sticky_note_2_outlined),
-          tooltip: tr('Отметка к выстрелу'),
-          onTap: () => panel(WorkspacePage.notes),
-        ),
+        if (_moduleOn(context, AppModule.notes))
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.sticky_note_2_outlined),
+            tooltip: tr('Отметка к выстрелу'),
+            onTap: () => panel(WorkspacePage.notes),
+          ),
         const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.insights_outlined),
@@ -1087,11 +1094,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           onTap: () => panel(WorkspacePage.statistics),
         ),
         const SizedBox(height: 4),
-        GlassCircleButton(
-          icon: const BoldIcon(Icons.support_agent),
-          tooltip: tr('Чат с тренером'),
-          onTap: () => panel(WorkspacePage.coach),
-        ),
+        if (_moduleOn(context, AppModule.messenger))
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.support_agent),
+            tooltip: tr('Чат с тренером'),
+            onTap: () => panel(WorkspacePage.coach),
+          ),
         const SizedBox(height: 4),
         if (aiModuleOn(context))
           GlassCircleButton(
