@@ -744,11 +744,17 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
               left: base.dx.clamp(4.0, math.max(4.0, size.width - 80)),
               top: base.dy.clamp(4.0, math.max(4.0, size.height - 80)),
               child: GestureDetector(
+                onPanStart: (_) {
+                  _sbPos ??= base;
+                },
                 onPanUpdate: (d) {
+                  final cur = _sbPos ?? base;
                   setState(() {
                     _sbPos = Offset(
-                      (base.dx + d.delta.dx).clamp(4.0, math.max(4.0, size.width - 80)),
-                      (base.dy + d.delta.dy).clamp(4.0, math.max(4.0, size.height - 80)),
+                      (cur.dx + d.delta.dx)
+                          .clamp(4.0, math.max(4.0, size.width - 80)),
+                      (cur.dy + d.delta.dy)
+                          .clamp(4.0, math.max(4.0, size.height - 80)),
                     );
                   });
                 },

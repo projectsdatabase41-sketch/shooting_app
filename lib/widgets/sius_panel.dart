@@ -377,16 +377,12 @@ class _SiusPanelState extends State<SiusPanel> {
                       // Номер последнего выстрела и его направление — как на
                       // SIUS, где над крупной оценкой стоит «60» (фото 24.11).
                       if (last != null)
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '#${last.number} '
-                            '${siusDirectionArrow(last.point)}',
-                            maxLines: 1,
-                            style: mono(theme.textTheme.labelMedium!.copyWith(
-                                color: cs.onSurfaceVariant)),
-                          ),
-                        ),
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text('#${last.number} ',
+                              style: mono(theme.textTheme.labelMedium!
+                                  .copyWith(color: cs.onSurfaceVariant))),
+                          _SiusArrow(point: last.point, size: 14),
+                        ]),
                       Expanded(
                         child: Center(
                           child: FittedBox(
@@ -478,6 +474,26 @@ class _SeriesDivider extends StatelessWidget {
 }
 
 /// Строка списка «как SIUS»: № · значение · отметка серии (P/S10).
+/// Стрелка направления вместо текстового символа — ровнее в дизайне.
+class _SiusArrow extends StatelessWidget {
+  final Offset point;
+  final double size;
+  const _SiusArrow({required this.point, this.size = 14});
+
+  @override
+  Widget build(BuildContext context) {
+    if (point.dx.abs() < 0.01 && point.dy.abs() < 0.01) {
+      return Icon(Icons.circle, size: size * 0.55,
+          color: Theme.of(context).colorScheme.onSurfaceVariant);
+    }
+    return Transform.rotate(
+      angle: math.atan2(point.dx, -point.dy),
+      child: Icon(Icons.north,
+          size: size, color: Theme.of(context).colorScheme.onSurfaceVariant),
+    );
+  }
+}
+
 class _ShotLine extends StatelessWidget {
   final SiusShotRow row;
   final String? mark;
@@ -527,12 +543,8 @@ class _ShotLine extends StatelessWidget {
             // стрелка стоит между номером и отметкой серии.
             SizedBox(
               width: 16,
-              child: Text(
-                siusDirectionArrow(row.point),
-                maxLines: 1,
-                textAlign: TextAlign.center,
-                style: mono(theme.textTheme.bodyMedium)
-                    .copyWith(color: cs.onSurfaceVariant),
+              child: Center(
+                child: _SiusArrow(point: row.point, size: 14),
               ),
             ),
             if (mark != null)
