@@ -170,7 +170,19 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
     };
   }
 
+  /// Официальные упражнения ISSF/нормативов защищены от правок: боты и
+  /// нормативы опираются на эталон (отзыв 02.12).
+  bool _blockOfficial(BuildContext context, Exercise ex) {
+    if (!ex.isOfficial) return false;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr(
+          'Официальное упражнение ISSF: изменить можно только своё. Создайте копию через «+».')),
+    ));
+    return true;
+  }
+
   Future<void> _rename(BuildContext context, Exercise ex) async {
+    if (_blockOfficial(context, ex)) return;
     final store = context.read<AppDataStore>();
     final ctl = TextEditingController(text: ex.shownName);
     final name = await showDialog<String>(
@@ -190,6 +202,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
 
   /// Объединение: все тренировки выбранного упражнения переходят в другое, выбранное — скрывается.
   Future<void> _merge(BuildContext context, Exercise ex) async {
+    if (_blockOfficial(context, ex)) return;
     final store = context.read<AppDataStore>();
     final others = [for (final e in store.activeExercises) if (e.id != ex.id) e]
       ..sort((a, b) => (a.targetFaceCode == ex.targetFaceCode ? 0 : 1).compareTo(b.targetFaceCode == ex.targetFaceCode ? 0 : 1));
@@ -225,6 +238,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
   }
 
   void _deleteExercise(BuildContext context, Exercise ex) {
+    if (_blockOfficial(context, ex)) return;
     final store = context.read<AppDataStore>();
     final messenger = ScaffoldMessenger.of(context);
     store.deleteExercise(ex.id);

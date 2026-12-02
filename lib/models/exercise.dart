@@ -24,6 +24,17 @@ class Exercise {
 
   bool get isDeleted => deletedAt != null;
 
+  /// Официальное упражнение ISSF/нормативов: его нельзя переименовывать,
+  /// сливать или удалять, чтобы боты и нормативы не теряли эталон (отзыв 02.12).
+  bool get isOfficial {
+    final n = shownName.trim().toLowerCase();
+    return n.startsWith('issf') ||
+        n.startsWith('№') ||
+        RegExp(r'^[а-яёa-z]{1,3}-?\d').hasMatch(n) && n.contains('винтовк') ||
+        n.contains('3 положения') ||
+        n.contains('пневматическая винтовка 10 м');
+  }
+
   /// Описание серий. Пустой список — упражнение старого вида, где все
   /// серии одинаковы и заданы парой totalShots/seriesSize.
   final List<SeriesSpec> series;
