@@ -901,6 +901,11 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      // Панель не должна закрываться от прокрутки содержимого и не должна
+      // просвечивать обоями (отзывы 02.12: статистика «открывается и
+      // закрывается», фиолетовый фильтр в чате тренера).
+      enableDrag: false,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (ctx) => ChangeNotifierProvider.value(
         value: vm,
         child: Padding(
