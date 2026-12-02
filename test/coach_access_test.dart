@@ -5,6 +5,7 @@
 // весь путь через имитацию PostgREST в памяти: спортсмен пушит
 // тренировку и выпускает токен, тренер тем же токеном читает дневник и
 // пишет комментарий — сеть не используется.
+import 'package:shooting_app/services/modules_settings.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -221,4 +222,47 @@ void main() {
 
     expect(await access.fetchSessions(), isEmpty);
   });
+
+  test('дневник тренера по токену работает при выключенном мессенджере', () async {
+    final fake = _FakeSupabase();
+    final client = MockClient(fake.handle);
+
+    final athleteDb = LocalDbService();
+    await athleteDb.open(overridePath: ':memory:');
+    final athleteStore = AppDataStore(athleteDb);
+    athleteStore.loadAll();
+    athleteStore.exercises = [
+      const Exercise(id: 'ex1', name: 'Тест', targetFaceCode: 'rifle_10m', totalShots: 1, seriesSize: 1),
+    ];
+    athleteStore.upsertSession(TrainingSession(
+      id: 'se1',
+      exerciseId: 'ex1',
+      targetFaceCode: 'rifle_10m',
+      status: SessionStatus.finished,
+      startedAt: DateTime.utc(2026, 9, 1, 10),
+      finishedAt: DateTime.utc(2026, 9, 1, 10, 20),
+      shots: [Shot(id: 'sh1', shotNumber: 1, seriesNo: 1, xMm: 1, yMm: 2, score: 9.5, time: DateTime.utc(2026, 9, 1, 10, 1))],
+    ));
+    final athleteAuth = SupabaseAuthService(athleteDb)..clientFactory = () => client;
+    athleteAuth.setBase(url: 'https://fake.test', anonKey: 'anon-key');
+    await athleteAuth.signIn(email: 'athlete@example.com', password: 'whatever');
+    final sync = SupabaseSyncService(athleteAuth, clientFactory: () => client);
+    await sync.push(athleteStore);
+    final token = await sync.createShareToken(athleteStore, athleteLabel: 'Вася');
+
+    final coachDb = LocalDbService();
+    await coachDb.open(overridePath: ':memory:');
+    // Мессенджер выключен: подключение по токену не должно от него зависеть.
+    ModulesSettings.set(coachDb, AppModule.messenger, false);
+    final access = CoachAccessService(coachDb)..clientFactory = () => client;
+    access.setConnection(url: 'https://fake.test', anonKey: 'anon-key', token: token);
+
+    final sessions = await access.fetchSessions();
+    expect(sessions, hasLength(1));
+    final shots = await access.fetchShots('se1');
+    expect(shots, hasLength(1));
+    await access.addComment(sessionId: 'se1', level: 'coach', text: 'Без чата');
+    expect(await access.fetchComments('se1'), hasLength(1));
+  });
+
 }

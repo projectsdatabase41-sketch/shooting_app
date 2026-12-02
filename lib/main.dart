@@ -205,6 +205,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     } else if (!_pushOffSent) {
       _pushOffSent = true;
       PushService(ChatAuthService(widget.db)).unregisterDevice();
+      // Входящий звонок — тоже «Общение»: закрываем личный канал сразу,
+      // не дожидаясь паузы приложения.
+      UserCallChannel.stop();
     }
   }
 
@@ -289,7 +292,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
       // прогревает P2P заранее (отзыв 18.11, 27).
       ChatPresence.tick(chatAuth, force: true);
       Timer.periodic(const Duration(seconds: 45), (_) {
-        if (chatAuth.isSignedIn) ChatPresence.tick(chatAuth, force: true);
+        if (chatAuth.isSignedIn &&
+            ModulesSettings.isOn(widget.db, AppModule.messenger)) {
+          ChatPresence.tick(chatAuth, force: true);
+        }
       });
     }
 
