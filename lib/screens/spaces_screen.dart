@@ -8,15 +8,15 @@ import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
 
-/// Экран «Пространства»: домены продукта (Стрельба, Общение, ИИ, Знания) и
-/// входящие в них модули. Пресеты меняют только видимость, данные остаются.
+/// Экран «Пространства»: домены продукта и входящие в них модули.
+/// Пользователь включает нужное вручную; подпись «?» объясняет возможности.
 class SpacesScreen extends StatelessWidget {
   const SpacesScreen({super.key});
 
   static String moduleTitle(AppModule m) => switch (m) {
         AppModule.messenger => tr('Мессенджер'),
         AppModule.assistant => tr('Ассистент'),
-        AppModule.services => tr('Сервисы'),
+        AppModule.services => tr('Сервисы и подключения'),
         AppModule.finals => tr('Финалы'),
         AppModule.notes => tr('Заметки'),
         AppModule.drive => tr('Google Диск'),
@@ -28,14 +28,17 @@ class SpacesScreen extends StatelessWidget {
 
   static String spaceDescription(AppSpace s) => switch (s) {
         AppSpace.shooting =>
-          tr('Тренировки, мишень и статистика — ядро приложения. Финалы и озвучка включаются отдельно.'),
+          tr('Тренировки, соревнования, спортсмены и тренеры, статистика и задания.'),
         AppSpace.communication =>
-          tr('Чат, звонки, новости. Здесь же приглашение тренера; без общения тренер подключается по токену.'),
+          tr('Подключение пользователей-читателей к вашей базе, чаты, звонки и новости.'),
         AppSpace.ai =>
-          tr('Ассистент по вашим тренировкам и памяти. Работает без остальных пространств, но полезнее с ними.'),
+          tr('ИИ получает доступ к вашим данным, помогает их анализировать и упрощает управление другими пространствами.'),
         AppSpace.knowledge =>
-          tr('Заметки, справочник, PDF, Google Диск и 3D-каталог.'),
+          tr('Заметки, справочники, PDF, Google Диск и 3D-модели.'),
       };
+
+  static const _developerDescription =
+      'Подключение своих серверов, локальных ИИ на компьютере и других внешних сервисов.';
 
   @override
   Widget build(BuildContext context) {
@@ -48,82 +51,154 @@ class SpacesScreen extends StatelessWidget {
         extendBodyBehindAppBar: true,
         appBar: GlassHeader(
           title: Text(tr('Пространства'),
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600)),
         ),
         body: AppBackdrop(
           kind: 'settings',
           child: ListView(
             padding: EdgeInsets.fromLTRB(
-                12, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 12, 24),
+                12,
+                MediaQuery.paddingOf(context).top + GlassHeader.height + 8,
+                12,
+                24),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text(
-                  tr('Включайте только то, чем пользуетесь. Выключенный раздел не показывает вкладку и не работает в фоне; данные остаются.'),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final p in SpacePreset.values)
-                  ActionChip(
-                    label: Text(tr(p.title)),
-                    tooltip: tr(p.description),
-                    onPressed: () => applySpacePreset(db, p),
-                  ),
-              ]),
-              const SizedBox(height: 12),
               for (final s in AppSpace.values) ...[
                 Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Icon(_iconFor(s), size: 20),
-                        const SizedBox(width: 8),
-                        Text(tr(s.title), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                      ]),
-                      const SizedBox(height: 4),
-                      Text(spaceDescription(s), style: theme.textTheme.bodySmall),
-                      const SizedBox(height: 6),
-                      // Встроенные возможности пространства: они уже есть и
-                      // не скрываются флагом, но должны быть видны в списке.
-                      for (final label in s.builtIn)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(children: [
-                            Icon(Icons.check_circle_outline,
-                                size: 18, color: theme.colorScheme.primary),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Icon(_iconFor(s), size: 20),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(tr(label))),
-                            Text(tr('работает'),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant)),
+                            Expanded(
+                              child: Text(tr(s.title),
+                                  style: theme.textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700)),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: tr('Что это'),
+                              icon: const Icon(Icons.help_outline, size: 20),
+                              onPressed: () => _explain(context, s),
+                            ),
                           ]),
-                        ),
-                      if (s.modules.isNotEmpty) ...[
-                        const Divider(height: 18),
-                        for (final m in s.modules)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(moduleTitle(m)),
-                          value: s == AppSpace.shooting || ModulesSettings.isOn(db, m),
-                          onChanged: s == AppSpace.shooting
-                              ? null
-                              : (v) => ModulesSettings.set(db, m, v),
-                        ),
-                      ],
-                    ]),
+                          const SizedBox(height: 2),
+                          Text(spaceDescription(s),
+                              style: theme.textTheme.bodySmall),
+                          const SizedBox(height: 6),
+                          for (final label in s.builtIn)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(children: [
+                                Icon(Icons.check_circle_outline,
+                                    size: 18,
+                                    color: theme.colorScheme.primary),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(tr(label))),
+                              ]),
+                            ),
+                          if (s.modules.isNotEmpty) ...[
+                            const Divider(height: 18),
+                            for (final m in s.modules)
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(moduleTitle(m)),
+                                value: ModulesSettings.isOn(db, m),
+                                onChanged: (v) =>
+                                    ModulesSettings.set(db, m, v),
+                              ),
+                          ],
+                        ]),
                   ),
                 ),
               ],
-              Text(
-                tr('Стрельба — ядро: её разделы нельзя выключить, но остальные пространства можно не включать.'),
-                style: theme.textTheme.bodySmall,
+              // «Разработчик» — отдельный блок, не пространство стрельбы.
+              Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          const Icon(Icons.build_outlined, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(tr('Разработчик'),
+                                style: theme.textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700)),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: tr('Что это'),
+                            icon: const Icon(Icons.help_outline, size: 20),
+                            onPressed: () => _explainDeveloper(context),
+                          ),
+                        ]),
+                        Text(tr(_developerDescription),
+                            style: theme.textTheme.bodySmall),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(moduleTitle(AppModule.services)),
+                          value: ModulesSettings.isOn(db, AppModule.services),
+                          onChanged: (v) =>
+                              ModulesSettings.set(db, AppModule.services, v),
+                        ),
+                      ]),
+                ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _explain(BuildContext context, AppSpace s) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr(s.title), style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(spaceDescription(s),
+                    style: Theme.of(ctx).textTheme.bodyMedium),
+                const SizedBox(height: 12),
+                Text(tr('Возможности:'),
+                    style: Theme.of(ctx).textTheme.titleSmall),
+                for (final label in s.builtIn)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('• ${tr(label)}',
+                        style: Theme.of(ctx).textTheme.bodySmall),
+                  ),
+              ]),
+        ),
+      ),
+    );
+  }
+
+  void _explainDeveloper(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Text(tr(_developerDescription),
+              style: Theme.of(ctx).textTheme.bodyMedium),
         ),
       ),
     );

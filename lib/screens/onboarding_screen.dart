@@ -1,4 +1,3 @@
-import '../core/module/spaces.dart';
 import '../widgets/glass_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -51,8 +50,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return (dt.isBefore(minDate) || dt.isAfter(maxDate)) ? null : dt;
   }
 
-  SpacePreset? _preset;
-
   bool get _valid => _first.text.trim().isNotEmpty && _last.text.trim().isNotEmpty && _disciplines.isNotEmpty && (_gender == 'm' || _gender == 'f') && _date != null;
 
   @override
@@ -75,9 +72,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       rank: _rank == UserProfile.ranks.first ? '' : _rank,
       region: _region.text,
     );
-    if (!widget.editing && _preset != null) {
-      applySpacePreset(widget.db, _preset!);
-    }
     widget.onDone();
   }
 
@@ -261,28 +255,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     tr('Регион (необязательно)'),
                     TextField(controller: _region, decoration: InputDecoration(hintText: tr('Например, Москва'))),
                   ),
-                  if (!widget.editing)
-                    _section(
-                      context,
-                      '7',
-                      tr('Что включить'),
-                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(
-                          tr('Можно пропустить и настроить позже. Модули не удаляют данные.'),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(spacing: 8, runSpacing: 8, children: [
-                          for (final p in SpacePreset.values)
-                            ActionChip(
-                              label: Text(tr(p.title)),
-                              tooltip: tr(p.description),
-                              onPressed: () => setState(() => _preset = p),
-                              backgroundColor: _preset == p ? theme.colorScheme.primaryContainer : null,
-                            ),
-                        ]),
-                      ]),
-                    ),
                 ],
               ),
             ),

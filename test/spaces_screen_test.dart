@@ -22,14 +22,8 @@ void main() {
 
     expect(find.text('Пространства'), findsOneWidget);
     expect(find.text('Стрельба'), findsOneWidget);
-    // Пресет «Спортсмен» выключает мессенджер.
-    await tester.tap(find.text('Спортсмен'));
-    await tester.pump();
-    expect(ModulesSettings.isOn(db, AppModule.messenger), isFalse);
-    expect(ModulesSettings.isOn(db, AppModule.notes), isTrue);
-
-    await tester.scrollUntilVisible(find.text('Знания'), 300);
-    expect(find.text('Знания'), findsOneWidget);
+    // У каждого пространства есть кнопка «?» с пояснением.
+    expect(find.byIcon(Icons.help_outline), findsWidgets);
     db.close();
   });
 }

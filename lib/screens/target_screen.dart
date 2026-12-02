@@ -345,7 +345,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     if (page == WorkspacePage.shots) {
       return _StatisticsSection(
         title: page.title,
-        child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24), child: _ShotsListSection(vm: vm)),
+        child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24, bottom: 32), child: _ShotsListSection(vm: vm)),
       );
     }
     // Остальные разделы — в рамке фиксированной высоты: у ассистента,
@@ -684,8 +684,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           visualDensity: VisualDensity.compact,
           tooltip: tr('Назад'),
           onPressed: () {
-            // Отзыв 30.11: назад ставит тренировку на паузу и выходит,
-            // вернуться можно из списка тренировок.
+            // После завершения «назад» не должен возвращать во вторую копию
+            // тренировки: уходим сразу на главный экран (отзыв 02.12).
+            if (vm.session.status == SessionStatus.finished) {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              return;
+            }
             vm.pause();
             Navigator.of(context).maybePop();
           },
@@ -746,7 +750,8 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           tooltip: tr('Завершить тренировку'),
           onPressed: () {
             vm.finish();
-            Navigator.of(context).maybePop();
+            // Не оставляем под этим экраном ещё одну живую копию тренировки.
+            Navigator.of(context).popUntil((r) => r.isFirst);
           },
           icon: const Icon(Icons.stop, size: 20),
         ),
@@ -975,33 +980,14 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     data: MediaQuery.of(context).copyWith(
                       textScaler: const TextScaler.linear(1.25),
                     ),
-                    child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24), child: _ShotsListSection(vm: vm)),
+                    child: SingleChildScrollView(reverse: true, padding: const EdgeInsets.only(top: 24, bottom: 32), child: _ShotsListSection(vm: vm)),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               Expanded(
                 flex: 3,
-                child: Column(children: [
-                  SizedBox(
-                    height: 26,
-                    child: Center(
-                      child: Text(
-                        _landscapeTimeLabel(vm),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: _panel(context,
-                        radius: 12, child: _SeriesColumn(vm: vm)),
-                  ),
-                ]),
+                child: _panel(context, radius: 12, child: _SeriesColumn(vm: vm)),
               ),
               const SizedBox(width: 4),
               SizedBox(width: railW, child: _portraitRail(context, vm)),
@@ -1371,10 +1357,6 @@ final sightingGroup = n < 0;
           Text(tr('Лишние выстрелы'),
               style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w700, color: cs.error)),
-          const Spacer(),
-          Text(tr('не входят в статистику'),
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: cs.onSurfaceVariant)),
         ]),
       ));
       for (final s in extras) {
@@ -1386,11 +1368,11 @@ final sightingGroup = n < 0;
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...blocks,
-        // Отзыв 27.11: во время пристрелки «Итого 0.0 / 0» только путало —
-        // пока нет зачётных выстрелов, итог не показываем.
-        if (totalWhole > 0 || totalTenths > 0)
+        // Итог — только когда появились все зачётные серии: иначе в конце
+        // упражнения он «прыгал» (отзыв 02.12).
+        if ((totalWhole > 0 || totalTenths > 0) && _allSeriesPresent())
           Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.fromLTRB(28, 10, 16, 0),
             child: Row(
               children: [
                 Text(
@@ -1410,6 +1392,23 @@ final sightingGroup = n < 0;
   }
 
   /// Одна строка: номер, результат, стрелка направления от центра.
+  /// Все зачётные серии уже есть (для показа итога).
+  bool _allSeriesPresent() {
+    final specs = vm.exercise.series.where((x) => x.counts).length;
+    final expected = specs > 0
+        ? specs
+        : (vm.exercise.seriesSize > 0
+            ? (vm.exercise.totalShots / vm.exercise.seriesSize).ceil()
+            : 0);
+    if (expected <= 0) return true;
+    final have = vm.session.shots
+        .where((s) => s.counts)
+        .map((s) => s.seriesNo)
+        .toSet()
+        .length;
+    return have >= expected;
+  }
+
   Widget _row(BuildContext context, dynamic s, {bool last = false}) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;

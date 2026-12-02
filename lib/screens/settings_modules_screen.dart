@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
-import '../core/module/spaces.dart';
 import '../services/modules_settings.dart';
 import '../state/app_data_store.dart';
 import '../state/home_tabs_view_model.dart';
@@ -103,16 +102,6 @@ class _SettingsModulesScreenState extends State<SettingsModulesScreen> {
     v ? tabs.show(id) : tabs.hide(id);
   }
 
-  /// Пресет пространств: включает нужные модули и возвращает их вкладки на
-  /// главный экран. Данные выключенных модулей не удаляются.
-  void _applyPreset(SpacePreset preset, AppDataStore store) {
-    applySpacePreset(store.db, preset);
-    for (final id in tabs.order) {
-      final m = _moduleOf(id);
-      if (m != null && ModulesSettings.isOn(store.db, m)) tabs.show(id);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppDataStore>();
@@ -204,28 +193,6 @@ class _SettingsModulesScreenState extends State<SettingsModulesScreen> {
                           onTap: () => tabs.tileMaxPx = e.$2,
                         ),
                     ]),
-                  ]),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tr('Пресеты'), style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (final p in SpacePreset.values)
-                        ActionChip(
-                          label: Text(tr(p.title)),
-                          tooltip: tr(p.description),
-                          onPressed: () => _applyPreset(p, store),
-                        ),
-                    ]),
-                    const SizedBox(height: 4),
-                    Text(
-                      tr('Пресет меняет только видимость модулей. Данные выключенных разделов остаются.'),
-                      style: theme.textTheme.bodySmall,
-                    ),
                   ]),
                 ),
               ),
