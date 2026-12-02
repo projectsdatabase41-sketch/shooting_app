@@ -12,6 +12,7 @@ import '../i18n/i18n.dart';
 import '../logic/ai_context.dart';
 import '../logic/session_logic.dart';
 import '../logic/shot_analytics.dart';
+import '../logic/series_layout.dart';
 import '../models/exercise.dart';
 import '../models/exercise_detail_block.dart';
 import '../models/shot.dart';
@@ -359,6 +360,7 @@ class _DetailBodyState extends State<_DetailBody> {
       case ExerciseDetailBlock.statistics:
         return _StatisticsBlock(
           session: context.watch<TargetViewModel>().session,
+          exercise: widget.exercise,
           face: widget.face,
           // На широком экране «Результат по сериям» не показываем —
           // вместо него список выстрелов справа от мишени (отзыв
@@ -674,6 +676,7 @@ class _SingleShotScreen extends StatelessWidget {
 
 class _StatisticsBlock extends StatelessWidget {
   final TrainingSession session;
+  final Exercise exercise;
   final TargetFace face;
 
   /// На широкой раскладке блок «Результат по сериям» не показывается —
@@ -681,21 +684,27 @@ class _StatisticsBlock extends StatelessWidget {
   /// 23.11, п. 5).
   final bool showSeries;
 
-  const _StatisticsBlock({required this.session, required this.face, required this.showSeries});
+  const _StatisticsBlock(
+      {required this.session,
+      required this.exercise,
+      required this.face,
+      required this.showSeries});
 
   @override
   Widget build(BuildContext context) {
+    // Статистика только по зачётным сериям: «лишние» выстрелы сюда не идут.
+    final counted = layoutExercise(exercise, session.shots).countingShots.toList();
     return _HistoryAnalyticsPanel(
-      shots: session.countingShots,
+      shots: counted,
       face: face,
       showSeries: showSeries,
-      dynamics: session.countingShots.isEmpty
+      dynamics: counted.isEmpty
           ? null
           : [
               AnalyticsDynamics(
                 title: tr('Динамика выстрелов'),
                 subtitle: '',
-                points: session.countingShots,
+                points: counted,
                 maxY: 10.9,
               ),
             ],
