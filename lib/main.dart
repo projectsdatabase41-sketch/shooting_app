@@ -157,6 +157,11 @@ class _DbOpenFailedApp extends StatelessWidget {
                     tr('Попробуйте перезагрузить страницу. Если не поможет — очистите данные сайта в настройках браузера.'),
                     textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => main(),
+                    child: Text(tr('Повторить')),
+                  ),
                 ],
               ),
             ),
