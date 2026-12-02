@@ -44,6 +44,7 @@ import 'exercises_screen.dart';
 import 'finals_screen.dart';
 import 'service_tile_screen.dart';
 import 'settings_screen.dart';
+import 'settings_services_screen.dart';
 import 'statistics_screen.dart';
 import 'target_screen.dart';
 import 'voice_module_screen.dart';
@@ -180,6 +181,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!on(AppModule.viewer)) 'viewer',
       if (!on(AppModule.news)) 'news',
       if (!on(AppModule.pdf)) 'pdf',
+      if (!on(AppModule.services)) 'services',
       if (!on(AppModule.notes)) 'notes',
       if (!on(AppModule.voice)) voiceTabId,
       // Финалы — только в режиме разработчика и при включённом модуле.
@@ -335,6 +337,7 @@ class _HomeShellState extends State<HomeShell> {
       'viewer' => const StepViewerScreen(),
       'news' => const NewsScreen(),
       'pdf' => const PdfToolsScreen(),
+      'services' => SettingsServicesScreen(repo: _services),
       // Экран модуля озвучки: движок (пакет/ИИ/TTS) и скачивание пакетов.
       voiceTabId => VoiceModuleScreen(db: store.db),
       'messenger' => ChatHomeScreen(
