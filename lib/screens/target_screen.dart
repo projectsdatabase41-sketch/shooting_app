@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import '../logic/ai_context.dart';
 import '../logic/stance_plan.dart';
 import '../logic/display_profile.dart';
+import '../logic/series_layout.dart';
 import '../logic/shot_photo_detection.dart';
 import '../models/exercise.dart';
 import '../models/comment.dart';
@@ -1287,52 +1288,34 @@ class _ShotsListSection extends StatelessWidget {
       );
     }
 
-    // Группировка по сериям: в списке так видно, где кончается одна серия и
-    // начинается другая, и где именно просел результат.
-    final bySeries = <int, List<dynamic>>{};
-    // Выстрелы сверх задания — отдельная пометка «лишние»: в итог и статистику
-    // они не идут (отзыв 02.12).
-    final extras = <dynamic>[];
-    final totalShots = vm.exercise.totalShots;
-    for (final s in shots) {
-      if ((s.shotNumber) > totalShots) {
-        extras.add(s);
-      } else {
-        bySeries.putIfAbsent(s.counts ? s.seriesNo : -1, () => []).add(s);
-      }
-    }
-    final seriesNos = bySeries.keys.toList()..sort();
-
+    // Раскладка считается по зачётным выстрелам: пристрелка не занимает
+    // серию и не съедает лимит, лишние — только сверх суммы серий.
+    final layout = layoutExercise(vm.exercise, shots);
     var totalTenths = 0.0;
     var totalWhole = 0;
     final blocks = <Widget>[];
-    for (final n in seriesNos) {
-      final rows = bySeries[n]!..sort((a, b) => (a.shotNumber as int).compareTo(b.shotNumber as int));
+
+    void addSeriesBlock(String title, List<dynamic> rows, {bool sighting = false}) {
+      if (rows.isEmpty) return;
       var sum = 0.0;
       var whole = 0;
       for (final s in rows) {
         sum += (s.score as double);
         whole += (s.score as double).floor();
       }
-            // Центральные выстрелы (x=0, y=0): их количество идёт в итог серии
-      // как «104.5 -5*» — направление к ним не относится (28.11).
-      // «Центральные» — не ниже порога десятых (уточнение 28.11).
-      final centers = rows.where((s) => (s.score as double) >= _centralScore).length;
-final sightingGroup = n < 0;
-      if (!sightingGroup) {
+      final centers =
+          rows.where((s) => (s.score as double) >= _centralScore).length;
+      if (!sighting) {
         totalTenths += sum;
         totalWhole += whole;
       }
       blocks.add(Padding(
         padding: const EdgeInsets.only(top: 10, bottom: 2),
-        child: Row(
-          children: [
-            Text(
-              sightingGroup ? tr('Пристрелка') : vm.exercise.displaySeriesLabel(n),
-              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
+        child: Row(children: [
+          Text(title,
+              style: theme.textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+        ]),
       ));
       for (var i = 0; i < rows.length; i++) {
         blocks.add(_row(context, rows[i], last: i == rows.length - 1));
@@ -1343,14 +1326,19 @@ final sightingGroup = n < 0;
           '${sum.toStringAsFixed(1)} -$centers*',
           style: theme.textTheme.labelMedium?.copyWith(
             fontWeight: FontWeight.w700,
-            color: sightingGroup ? cs.onSurfaceVariant : cs.primary,
+            color: sighting ? cs.onSurfaceVariant : cs.primary,
           ),
         ),
       ));
     }
 
-    if (extras.isNotEmpty) {
-      extras.sort((a, b) => (a.shotNumber as int).compareTo(b.shotNumber as int));
+    final showSighting = !((vm.currentSeriesSpec?.counts ?? true) ||
+        vm.sightingManuallyCompleted);
+    if (showSighting) addSeriesBlock(tr('Пристрелка'), layout.sighting, sighting: true);
+    for (var i = 0; i < layout.series.length; i++) {
+      addSeriesBlock(tr('Серия {n}', {'n': i + 1}), layout.series[i]);
+    }
+    if (layout.extra.isNotEmpty) {
       blocks.add(Padding(
         padding: const EdgeInsets.only(top: 10, bottom: 2),
         child: Row(children: [
@@ -1359,7 +1347,7 @@ final sightingGroup = n < 0;
                   fontWeight: FontWeight.w700, color: cs.error)),
         ]),
       ));
-      for (final s in extras) {
+      for (final s in layout.extra) {
         blocks.add(_row(context, s));
       }
     }
@@ -1370,7 +1358,7 @@ final sightingGroup = n < 0;
         ...blocks,
         // Итог — только когда появились все зачётные серии: иначе в конце
         // упражнения он «прыгал» (отзыв 02.12).
-        if ((totalWhole > 0 || totalTenths > 0) && _allSeriesPresent())
+        if ((totalWhole > 0 || totalTenths > 0) && layout.allSeriesPresent)
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 10, 16, 0),
             child: Row(
@@ -1392,23 +1380,6 @@ final sightingGroup = n < 0;
   }
 
   /// Одна строка: номер, результат, стрелка направления от центра.
-  /// Все зачётные серии уже есть (для показа итога).
-  bool _allSeriesPresent() {
-    final specs = vm.exercise.series.where((x) => x.counts).length;
-    final expected = specs > 0
-        ? specs
-        : (vm.exercise.seriesSize > 0
-            ? (vm.exercise.totalShots / vm.exercise.seriesSize).ceil()
-            : 0);
-    if (expected <= 0) return true;
-    final have = vm.session.shots
-        .where((s) => s.counts)
-        .map((s) => s.seriesNo)
-        .toSet()
-        .length;
-    return have >= expected;
-  }
-
   Widget _row(BuildContext context, dynamic s, {bool last = false}) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -1444,7 +1415,8 @@ final sightingGroup = n < 0;
             children: [
               SizedBox(
                 width: 26,
-                child: Text('${s.shotNumber}',
+                child: Text(
+                '${s.counts ? vm.session.countingShots.indexOf(s) + 1 : s.shotNumber}',
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
