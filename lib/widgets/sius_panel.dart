@@ -499,44 +499,51 @@ class _ShotLine extends StatelessWidget {
     return Container(
       color: highlighted ? cs.primary.withValues(alpha: 0.12) : null,
       padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text('${row.number}',
+      // На узком экране строка SIUS бывает шире колонки (отзыв 02.12:
+      // белый экран истории): масштабируем всю строку, а не переполняем Row.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 30,
+              child: Text('${row.number}',
+                  maxLines: 1,
+                  style: mono(theme.textTheme.bodySmall)
+                      .copyWith(color: cs.onSurfaceVariant)),
+            ),
+            SizedBox(
+              width: 56,
+              child: Text(
+                formatScore(row.score, face),
                 maxLines: 1,
-                style: mono(theme.textTheme.bodySmall)
-                    .copyWith(color: cs.onSurfaceVariant)),
-          ),
-          SizedBox(
-            width: 56,
-            child: Text(
-              formatScore(row.score, face),
-              maxLines: 1,
-              style: mono(theme.textTheme.bodyMedium)
-                  .copyWith(fontWeight: FontWeight.w700),
+                style: mono(theme.textTheme.bodyMedium)
+                    .copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
-          // Смещение от центра — как на SIUS (фото 24.11, отзыв f6cc163e):
-          // стрелка стоит между номером и отметкой серии.
-          SizedBox(
-            width: 16,
-            child: Text(
-              siusDirectionArrow(row.point),
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              style: mono(theme.textTheme.bodyMedium)
-                  .copyWith(color: cs.onSurfaceVariant),
+            // Смещение от центра — как на SIUS (фото 24.11, отзыв f6cc163e):
+            // стрелка стоит между номером и отметкой серии.
+            SizedBox(
+              width: 16,
+              child: Text(
+                siusDirectionArrow(row.point),
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                style: mono(theme.textTheme.bodyMedium)
+                    .copyWith(color: cs.onSurfaceVariant),
+              ),
             ),
-          ),
-          if (mark != null)
-            Text(
-              mark!,
-              maxLines: 1,
-              style: mono(theme.textTheme.labelMedium)
-                  .copyWith(fontWeight: FontWeight.w700, color: cs.primary),
-            ),
-        ],
+            if (mark != null)
+              Text(
+                mark!,
+                maxLines: 1,
+                style: mono(theme.textTheme.labelMedium)
+                    .copyWith(fontWeight: FontWeight.w700, color: cs.primary),
+              ),
+          ],
+        ),
       ),
     );
   }
