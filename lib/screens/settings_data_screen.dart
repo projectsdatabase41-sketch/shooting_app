@@ -17,8 +17,6 @@ import '../services/supabase_service.dart' show SupabaseSyncService, NotSignedIn
 import '../state/app_data_store.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/section_header.dart';
-import 'export_screen.dart';
-import 'import_screen.dart';
 import 'settings_screen.dart' show AccountTile, addCoachViaMessenger;
 import '../i18n/i18n.dart';
 
@@ -54,34 +52,11 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
         padding: EdgeInsets.fromLTRB(0, topInset + GlassHeader.height, 0, 32),
         children: [
           ListTile(
-            leading: const Icon(Icons.file_download_outlined),
-            title: Text(tr('Импорт тренировок')),
-            subtitle: Text(tr('Загрузка тренировок из файлов')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ImportScreen())),
-          ),
-          ListTile(
-            leading: const Icon(Icons.auto_awesome_outlined),
-            title: Text(tr('Импорт через ИИ-ассистента')),
-            subtitle: Text(tr('Для любых других форматов: ИИ приведёт файл к нужному виду')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _showImportDialog(context),
-          ),
-          ListTile(
             leading: const Icon(Icons.fact_check_outlined),
             title: Text(tr('Проверка базы')),
             subtitle: Text(tr('Всё ли создано в вашей базе')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbCheckScreen())),
-          ),
-          ListTile(
-            leading: const Icon(Icons.ios_share_outlined),
-            title: Text(tr('Экспорт тренировок')),
-            subtitle: Text(tr('Резервная копия в файл')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ExportScreen()),
-            ),
           ),
           const Divider(height: 24),
           // Подключение своей базы Supabase — здесь же, где синхронизация.
@@ -191,38 +166,6 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
 /// пользователя). Каждая кнопка — ссылка на веб-чат сервиса; на
 /// телефоне с установленным приложением ОС сама предложит открыть его
 /// вместо браузера.
-void _showImportDialog(BuildContext context) {
-  const links = {
-    'ChatGPT': 'https://chat.openai.com',
-    'Claude': 'https://claude.ai',
-    'Qwen': 'https://chat.qwen.ai',
-  };
-  showGlassDialog(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(tr('Импорт через ИИ-ассистента')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final entry in links.entries) ...[
-            OutlinedButton(
-              onPressed: () => launchUrl(Uri.parse(entry.value),
-                  mode: LaunchMode.externalApplication),
-              child: Text(entry.key),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Закрыть'))),
-      ],
-    ),
-  );
-}
 
 class ShareTokensSection extends StatefulWidget {
   const ShareTokensSection({super.key});

@@ -1,3 +1,4 @@
+import '../widgets/training_transfer_sheet.dart';
 import '../logic/friendly_error.dart';
 import '../services/starter_exercises.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.settings_outlined),
+            tooltip: tr('Импорт и экспорт тренировок'),
+            onTap: () => showTrainingTransferSheet(context),
+          ),
           GlassCircleButton(
             icon: const BoldIcon(Icons.add),
             tooltip: tr('Новое упражнение'),
