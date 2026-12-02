@@ -1,3 +1,4 @@
+import '../services/modules_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
@@ -12,6 +13,27 @@ import '../widgets/glass_pill.dart';
 class ScreenButtonsSettingsScreen extends StatelessWidget {
   final LocalDbService db;
   const ScreenButtonsSettingsScreen({super.key, required this.db});
+
+  /// Модуль, которому принадлежит плитка: кнопки выключенных пространств
+  /// не должны попадать в список веера (отзыв 02.12).
+  AppModule? _moduleOf(String id) => switch (id) {
+        'assistant' => AppModule.assistant,
+        'messenger' => AppModule.messenger,
+        'finals' => AppModule.finals,
+        'notes' => AppModule.notes,
+        'drive' => AppModule.drive,
+        'viewer' => AppModule.viewer,
+        'news' => AppModule.news,
+        'pdf' => AppModule.pdf,
+        'voice' => AppModule.voice,
+        _ => null,
+      };
+
+  bool _enabled(String id, dynamic db) {
+    final m = _moduleOf(id);
+    if (m == null) return true;
+    return ModulesSettings.isOn(db, m);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +89,8 @@ class ScreenButtonsSettingsScreen extends StatelessWidget {
             valueListenable: ScreenButtons.tabs,
             builder: (_, chosen, __) => Column(children: [
               for (final id in ScreenButtons.candidates)
-                if (!ScreenButtons.suppressed.contains(id))
+                if (!ScreenButtons.suppressed.contains(id) &&
+                    _enabled(id, db))
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: Icon(homeTabSpecs[id]!.icon),

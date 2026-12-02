@@ -266,7 +266,11 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     AiService.proxyProvider = () async {
       // Включён по умолчанию (ключи в приложении больше не нужны), выключить
       // можно явным `ai.proxy: false` в конфиге — без выпуска версии.
-      if (RemoteConfig.aiProxyDisabled || !chatAuth.isSignedIn) return null;
+      if (RemoteConfig.aiProxyDisabled ||
+          !ModulesSettings.isOn(widget.db, AppModule.assistant) ||
+          !chatAuth.isSignedIn) {
+        return null;
+      }
       final token = await chatAuth.ensureFreshToken();
       if (token == null) return null;
       return (url: CallService.url, token: token);

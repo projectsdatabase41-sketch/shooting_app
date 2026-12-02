@@ -80,6 +80,30 @@ class FanLayout {
               p.dy <= rect.bottom + 0.01;
         });
 
+    // Много кнопок — два ряда дугой: один ряд не помещается на телефоне
+    // (отзыв 02.12: «делать веер в 2 ряда»). Позиции прижимаем к экрану.
+    if (count > 5) {
+      const rows = 2;
+      final per = (count / rows).ceil();
+      final baseR = math.min(200.0, screen.width * 0.38);
+      final out = <Offset>[];
+      for (var i = 0; i < count; i++) {
+        final row = i ~/ per;
+        final idx = i % per;
+        final deg = 20.0 + (140.0 - 20.0) * (per <= 1 ? 0.5 : idx / (per - 1));
+        final a = deg * math.pi / 180;
+        final r = baseR + row * (itemSize + 14);
+        final x = (mirror ? 1 : -1) * r * math.sin(a);
+        final y = -r * math.cos(a);
+        final p = center + Offset(x, y);
+        out.add(Offset(
+          p.dx.clamp(rect.left, rect.right),
+          p.dy.clamp(rect.top, rect.bottom),
+        ) - center);
+      }
+      return out;
+    }
+
     // Вертикальный список: пункты ровным столбиком над кнопкой, а если сверху
     // места нет — под ней (отзыв 16.11: «пусть будет лучше вертикальный список
     // над этим плюсиком»). Дуга остаётся для экранной кнопки.
