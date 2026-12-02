@@ -338,6 +338,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   final Set<String> _seenCalls = {};
 
   void _openIncomingCall(Map<String, dynamic> data, {required bool accepted}) {
+    // Гейт до создания CallSession/WebRTC: при выключенном «Общении» даже
+    // запоздавший push не должен поднимать звонок и просить камеру/микрофон.
+    if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
     final nav = navigatorKey.currentState;
     final auth = ChatAuthService(widget.db);
     if (nav == null || !auth.isSignedIn) return;
@@ -404,6 +407,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   }
 
   Future<void> _openChatFromPush(PushChatTarget target) async {
+    // Старое уведомление из шторки после выключения модуля не должно создавать
+    // ChatSyncService и ходить в chat_* (отзыв DeepSeek).
+    if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
     final nav = navigatorKey.currentState;
     if (nav == null) return;
     final auth = ChatAuthService(widget.db);
