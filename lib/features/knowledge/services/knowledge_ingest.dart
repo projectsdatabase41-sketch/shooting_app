@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 
+import '../../../services/local_db_service.dart';
 import '../../../services/supabase_auth_service.dart';
+import 'knowledge_local.dart';
 
 /// Документ базы знаний ИИ.
 class KnowledgeDoc {
@@ -32,8 +34,9 @@ class KnowledgeDoc {
 /// Извлечение текста, нарезка на чанки и загрузка в Supabase (FTS RAG).
 class KnowledgeIngest {
   final SupabaseAuthService auth;
+  final LocalDbService? db;
   final http.Client Function() clientFactory;
-  KnowledgeIngest(this.auth, {http.Client Function()? clientFactory})
+  KnowledgeIngest(this.auth, {this.db, http.Client Function()? clientFactory})
       : clientFactory = clientFactory ?? http.Client.new;
 
   /// PDF → текст (pdfrx). Сканы без текстового слоя дадут пустой текст —
@@ -96,8 +99,19 @@ class KnowledgeIngest {
   }
 
   Future<List<KnowledgeDoc>> list({int limit = 50}) async {
+    final local = db == null
+        ? const <KnowledgeDoc>[]
+        : [
+            for (final r in LocalKnowledge.documents(db!))
+              KnowledgeDoc(
+                id: '${r['id']}',
+                title: '${r['title']}',
+                fileName: r['fileName'] as String?,
+                createdAt: DateTime.tryParse('${r['created_at'] ?? ''}'),
+              ),
+          ];
     final h = _headers(auth.isSignedIn ? await auth.ensureFreshToken() : null);
-    if (h == null) return const [];
+    if (h == null) return local;
     final client = clientFactory();
     try {
       final res = await client.get(
@@ -105,17 +119,25 @@ class KnowledgeIngest {
             '${auth.url}/rest/v1/knowledge_documents?select=*&order=created_at.desc&limit=$limit'),
         headers: h,
       ).timeout(const Duration(seconds: 25));
-      if (res.statusCode >= 300) return const [];
+      if (res.statusCode >= 300) return local;
       final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List;
-      return [for (final r in rows) KnowledgeDoc.fromJson(r as Map<String, dynamic>)];
+      return [
+        for (final r in rows) KnowledgeDoc.fromJson(r as Map<String, dynamic>),
+        ...local,
+      ];
     } catch (_) {
-      return const [];
+      return local;
     } finally {
       client.close();
     }
   }
 
   Future<void> delete(String id) async {
+    if (db != null && id.startsWith('local-')) {
+      LocalKnowledge.delete(db!, id);
+      return;
+    }
+    if (db != null) LocalKnowledge.delete(db!, id);
     final h = _headers(auth.isSignedIn ? await auth.ensureFreshToken() : null);
     if (h == null) return;
     final client = clientFactory();
@@ -136,11 +158,14 @@ class KnowledgeIngest {
   }) async {
     final token = auth.isSignedIn ? await auth.ensureFreshToken() : null;
     final h = _headers(token);
-    if (h == null) throw StateError('Сначала подключите личную базу Supabase');
     final text = await extract(fileName: fileName, bytes: bytes);
     final chunks = chunk(text);
     if (chunks.isEmpty) {
       throw StateError('В документе не найден текст (скан без OCR?)');
+    }
+    if (h == null) {
+      if (db == null) throw StateError('Сначала подключите личную базу Supabase');
+      return _localDoc(fileName, chunks);
     }
     final client = clientFactory();
     try {
@@ -178,8 +203,27 @@ class KnowledgeIngest {
         }
       }
       return doc;
+    } catch (_) {
+      if (db == null) rethrow;
+      // Облачные RAG-таблицы ещё не созданы — сохраняем локально.
+      return _localDoc(fileName, chunks);
     } finally {
       client.close();
     }
+  }
+
+  KnowledgeDoc _localDoc(String fileName, List<String> chunks) {
+    final id = LocalKnowledge.addDocument(
+      db!,
+      title: fileName,
+      fileName: fileName,
+      chunks: chunks,
+    );
+    return KnowledgeDoc(
+      id: id,
+      title: fileName,
+      fileName: fileName,
+      createdAt: DateTime.now(),
+    );
   }
 }

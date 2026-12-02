@@ -7,6 +7,7 @@ import '../../../logic/text_search.dart';
 import 'package:shooting_app/services/ai_service.dart';
 import 'package:shooting_app/services/ai_settings.dart';
 import 'knowledge_column_discovery.dart';
+import 'knowledge_local.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/services/supabase_auth_service.dart';
 import 'package:shooting_app/services/user_profile.dart';
@@ -546,9 +547,9 @@ class KnowledgeService {
             }),
           )
           .timeout(const Duration(seconds: 20));
-      if (res.statusCode >= 300) return const [];
+      if (res.statusCode >= 300) return _localRag(question);
       final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List;
-      return [
+      final hits = [
         for (final r in rows)
           KnowledgeChunk(
             table: 'knowledge_chunks',
@@ -559,11 +560,29 @@ class KnowledgeService {
             text: '${(r as Map)['content'] ?? ''}',
           ),
       ];
+      return hits.isEmpty ? _localRag(question) : hits;
     } catch (_) {
-      return const [];
+      return _localRag(question);
     } finally {
       client.close();
     }
+  }
+
+  /// Локальный запасной поиск: документы, сохранённые на устройстве, пока
+  /// облачные RAG-таблицы не созданы.
+  List<KnowledgeChunk> _localRag(String question) {
+    final hits = LocalKnowledge.search(db, question);
+    return [
+      for (final h in hits)
+        KnowledgeChunk(
+          table: 'ai_knowledge_local',
+          tableLabel: tr('База знаний ИИ'),
+          tableDescription: tr('Документы, сохранённые на устройстве'),
+          source: 'local',
+          heading: h['title'] ?? tr('Документ'),
+          text: h['content'] ?? '',
+        ),
+    ];
   }
 
   static final _pistolRe = RegExp(r'пистолет|револьвер|pistol', caseSensitive: false);

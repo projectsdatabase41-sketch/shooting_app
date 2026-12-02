@@ -33,7 +33,7 @@ class _AiKnowledgeScreenState extends State<AiKnowledgeScreen> {
     super.initState();
     final db = context.read<AppDataStore>().db;
     _auth = SupabaseAuthService(db);
-    _ingest = KnowledgeIngest(_auth);
+    _ingest = KnowledgeIngest(_auth, db: db);
     _reload();
   }
 
