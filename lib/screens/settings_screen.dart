@@ -36,7 +36,6 @@ import 'ai_settings_screen.dart';
 import 'settings_appearance_screen.dart';
 import 'settings_data_screen.dart';
 import 'onboarding_screen.dart';
-import 'settings_modules_screen.dart';
 import 'spaces_screen.dart';
 import 'settings_services_screen.dart';
 import '../models/chat_contact.dart';
@@ -145,16 +144,7 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(tr('Стрельба, общение, ИИ, знания — включайте нужное')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SpacesScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: Text(tr('Вкладки и порядок')),
-            subtitle: Text(tr('Что показывать на главном экране и в каком порядке')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => SettingsModulesScreen(tabs: homeTabs, specs: specs)),
+              MaterialPageRoute(builder: (_) => SpacesScreen(tabs: homeTabs, specs: specs)),
             ),
           ),
           if (ModulesSettings.isOn(store.db, AppModule.services))

@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import '../core/module/spaces.dart';
 import '../i18n/i18n.dart';
 import '../services/modules_settings.dart';
+import '../state/home_tabs_view_model.dart';
+import '../widgets/home_tabs_bar.dart';
+import 'settings_modules_screen.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -11,7 +14,9 @@ import '../widgets/glass_pill.dart';
 /// Экран «Пространства»: домены продукта и входящие в них модули.
 /// Пользователь включает нужное вручную; подпись «?» объясняет возможности.
 class SpacesScreen extends StatelessWidget {
-  const SpacesScreen({super.key});
+  final HomeTabsViewModel? tabs;
+  final Map<String, HomeTabSpec>? specs;
+  const SpacesScreen({super.key, this.tabs, this.specs});
 
   static String moduleTitle(AppModule m) => switch (m) {
         AppModule.messenger => tr('Мессенджер'),
@@ -103,7 +108,10 @@ class SpacesScreen extends StatelessWidget {
                             ),
                           if (s.modules.isNotEmpty) ...[
                             const Divider(height: 18),
+                            // Озвучка финалов живёт в настройках финала,
+                            // отдельной кнопкой (отзыв 02.12).
                             for (final m in s.modules)
+                              if (m != AppModule.voice)
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 dense: true,
@@ -153,6 +161,20 @@ class SpacesScreen extends StatelessWidget {
                       ]),
                 ),
               ),
+              if (tabs != null && specs != null)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: const Icon(Icons.apps_outlined),
+                    title: Text(tr('Отображение кнопок на главном экране')),
+                    subtitle: Text(tr('Какие плитки видны и в каком порядке')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => SettingsModulesScreen(
+                          tabs: tabs!, specs: specs!),
+                    )),
+                  ),
+                ),
             ],
           ),
         ),

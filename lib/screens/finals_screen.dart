@@ -26,6 +26,7 @@ import '../finals/champions_service.dart';
 import '../services/chat_auth_service.dart';
 import '../services/ai_service.dart';
 import '../services/ai_settings.dart';
+import '../services/modules_settings.dart';
 import '../finals/finals_session_service.dart';
 import '../services/local_db_service.dart';
 import '../services/user_profile.dart';
@@ -768,6 +769,16 @@ stp — сколько выстрелов до пика формы (1–30), dis
                       FinalsPrefs.setVoiceAll(store.db, v);
                     },
                   ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Модуль озвучки финалов')),
+                  subtitle: Text(tr('Включает голосовые пакеты и озвучку в финалах')),
+                  value: ModulesSettings.isOn(store.db, AppModule.voice),
+                  onChanged: (v) {
+                    ModulesSettings.set(store.db, AppModule.voice, v);
+                    setState(() {});
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.record_voice_over_outlined),

@@ -9,7 +9,6 @@ import '../state/home_tabs_view_model.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/settings_draft_scope.dart';
 import '../widgets/home_tabs_bar.dart';
-import 'spaces_screen.dart';
 import 'voice_settings_screen.dart';
 
 /// «Модули»: все рабочие пространства приложения в одном списке. Режимов
@@ -164,13 +163,6 @@ class _SettingsModulesScreenState extends State<SettingsModulesScreen> {
           appBar: GlassHeader(
             title: Text(tr('Вкладки и порядок'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             actions: [
-              IconButton(
-                tooltip: tr('Пространства'),
-                icon: const Icon(Icons.workspaces_outline),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SpacesScreen()),
-                ),
-              ),
               Builder(builder: (ctx) => SettingsDraftScope.confirmButton(ctx, tooltip: tr('Сохранить'))),
             ],
           ),
