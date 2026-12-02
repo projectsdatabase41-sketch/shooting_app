@@ -451,21 +451,11 @@ class _HomeTileGridState extends State<HomeTileGrid> {
   List<String> _preview = const [];
 
   List<String> _previewOrder(List<String> ids) {
-    final dragging = _dragging;
-    final hover = _hoverIndex;
-    if (dragging == null || hover == null) return ids;
-    final from = ids.indexOf(dragging);
-    if (from < 0) return ids;
-    // hover — МЕСТО (ячейка сетки) под пальцем, а не плитка: ячейки неподвижны, поэтому расступающиеся плитки
-    // не «дёргаются» (раньше под пальцем оказывалась уже другая плитка, и предпросмотр прыгал туда-сюда).
-    var target = hover;
-    if (target < 0) target = 0;
-    if (target >= ids.length) target = ids.length - 1;
-    if (target == from) return ids;
-    final list = [...ids];
-    final item = list.removeAt(from);
-    list.insert(target, item);
-    return list;
+    // Отзыв 02.12: предпросмотр «расступающихся» плиток дёргался под пальцем
+    // (DragTarget менялся, как только плитка уезжала). Пока тянем — сетка
+    // неподвижна, порядок применяется на отпускании: стабильность важнее
+    // анимации.
+    return ids;
   }
 
   /// Плитки не в `GridView` (решение пользователя: "более плавная
