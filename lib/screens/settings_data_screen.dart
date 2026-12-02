@@ -10,7 +10,6 @@ import '../services/sync_status.dart';
 import '../services/coach_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../logic/copy_text.dart';
 import '../services/supabase_auth_service.dart';
 import '../services/supabase_service.dart' show SupabaseSyncService, NotSignedInException;
