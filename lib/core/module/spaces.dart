@@ -13,6 +13,31 @@ enum AppSpace {
   final String title;
   const AppSpace(this.title);
 
+  /// Возможности пространства, которые уже встроены в приложение и не
+  /// выключаются отдельным флагом (тренировки — ядро). Показываются в
+  /// пространстве как «работает», чтобы было видно, из чего оно состоит.
+  List<String> get builtIn => switch (this) {
+        AppSpace.shooting => const [
+            'Тренировки и мишень',
+            'Упражнения',
+            'Статистика и разбор',
+            'Спортсмены и тренер',
+            'Задания и дневник',
+          ],
+        AppSpace.communication => const [
+            'Чаты и группы',
+            'Звонки и видеозвонки',
+            'Приглашение тренера по токену',
+          ],
+        AppSpace.ai => const [
+            'Ассистент по тренировкам',
+            'Память и сводки',
+          ],
+        AppSpace.knowledge => const [
+            'Справочник и книги',
+          ],
+      };
+
   List<AppModule> get modules => switch (this) {
         AppSpace.shooting => const [AppModule.finals, AppModule.voice],
         AppSpace.communication => const [AppModule.messenger, AppModule.news],

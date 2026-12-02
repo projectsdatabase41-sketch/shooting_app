@@ -82,17 +82,28 @@ class SpacesScreen extends StatelessWidget {
                         Icon(_iconFor(s), size: 20),
                         const SizedBox(width: 8),
                         Text(tr(s.title), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                        const Spacer(),
-                        if (s == AppSpace.shooting)
-                          Chip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(tr('ядро'), style: const TextStyle(fontSize: 11)),
-                          ),
                       ]),
                       const SizedBox(height: 4),
                       Text(spaceDescription(s), style: theme.textTheme.bodySmall),
                       const SizedBox(height: 6),
-                      for (final m in s.modules)
+                      // Встроенные возможности пространства: они уже есть и
+                      // не скрываются флагом, но должны быть видны в списке.
+                      for (final label in s.builtIn)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(children: [
+                            Icon(Icons.check_circle_outline,
+                                size: 18, color: theme.colorScheme.primary),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(tr(label))),
+                            Text(tr('работает'),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant)),
+                          ]),
+                        ),
+                      if (s.modules.isNotEmpty) ...[
+                        const Divider(height: 18),
+                        for (final m in s.modules)
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
@@ -102,6 +113,7 @@ class SpacesScreen extends StatelessWidget {
                               ? null
                               : (v) => ModulesSettings.set(db, m, v),
                         ),
+                      ],
                     ]),
                   ),
                 ),

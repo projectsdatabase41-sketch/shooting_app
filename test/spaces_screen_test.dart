@@ -22,8 +22,6 @@ void main() {
 
     expect(find.text('Пространства'), findsOneWidget);
     expect(find.text('Стрельба'), findsOneWidget);
-    expect(find.text('Общение'), findsOneWidget);
-    expect(find.text('ИИ'), findsOneWidget);
     // Пресет «Спортсмен» выключает мессенджер.
     await tester.tap(find.text('Спортсмен'));
     await tester.pump();

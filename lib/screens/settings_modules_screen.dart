@@ -173,7 +173,7 @@ class _SettingsModulesScreenState extends State<SettingsModulesScreen> {
           child: Scaffold(
           extendBodyBehindAppBar: true,
           appBar: GlassHeader(
-            title: Text(tr('Модули'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            title: Text(tr('Вкладки и порядок'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             actions: [
               IconButton(
                 tooltip: tr('Пространства'),
