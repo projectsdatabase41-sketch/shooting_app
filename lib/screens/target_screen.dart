@@ -584,12 +584,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     const headerH = 44.0;
     final wheelH =
-        math.max(140.0, box.maxHeight - top - bottom - headerH - 18).toDouble();
+        math.max(140.0, box.maxHeight - top - bottom - headerH - 8).toDouble();
     final showSeries = box.maxWidth >= 700;
     final pillsW = box.maxWidth >= 900 ? 124.0 : 104.0;
     // Макет 30.11: мишень слева на всю высоту, справа сверху шапка, под ней
     // колесо, список выстрелов, серии и колонка «пилюль».
-    return Padding(
+    return Stack(children: [
+      Padding(
       padding: EdgeInsets.fromLTRB(6, top + 4, 6, bottom + 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
@@ -602,7 +603,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 3),
         Expanded(
           flex: 54,
           child: Column(children: [
@@ -626,7 +627,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   flex: 5,
                   child: _panel(
@@ -661,7 +662,44 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           ]),
         ),
       ]),
-    );
+      ),
+      // Пауза и стоп — отдельные круглые кнопки у правого края, как в
+      // мессенджере (отзыв 02.12), а не внутри шапки.
+      Positioned(
+        top: top + 2,
+        right: 6,
+        child: Row(children: [
+          GlassCircleButton(
+            icon: BoldIcon(vm.session.status == SessionStatus.running
+                ? Icons.pause
+                : Icons.play_arrow),
+            tooltip: vm.session.status == SessionStatus.running
+                ? tr('Пауза')
+                : tr('Продолжить'),
+            onTap: vm.session.status == SessionStatus.finished
+                ? null
+                : () {
+                    if (vm.session.status == SessionStatus.notStarted) {
+                      vm.start();
+                    } else if (vm.session.status == SessionStatus.running) {
+                      vm.pause();
+                    } else {
+                      vm.resume();
+                    }
+                  },
+          ),
+          const SizedBox(width: 4),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.stop),
+            tooltip: tr('Завершить тренировку'),
+            onTap: () {
+              vm.finish();
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            },
+          ),
+        ]),
+      ),
+    ]);
   }
 
   /// Шапка тренировки: название + изготовка слева, таймер, пауза и выход.
@@ -669,9 +707,8 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     final cs = Theme.of(context).colorScheme;
     final plan = StancePlan.forExercise(vm.exercise);
     final stance = plan.stanceFor(vm.currentSeriesNo);
-    final running = vm.session.status == SessionStatus.running;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.fromLTRB(4, 0, 108, 0),
       decoration: BoxDecoration(
         color: cs.surface,
         borderRadius: BorderRadius.circular(12),
@@ -720,42 +757,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           _Blink(child: _timePill(context, vm))
         else
           _timePill(context, vm),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: running
-              ? tr('Пауза')
-              : (vm.session.status == SessionStatus.notStarted
-                  ? tr('Начать')
-                  : tr('Продолжить')),
-          onPressed: vm.session.status == SessionStatus.finished
-              ? null
-              : () {
-                  if (vm.session.status == SessionStatus.notStarted) {
-                    vm.start();
-                  } else if (running) {
-                    vm.pause();
-                  } else {
-                    vm.resume();
-                  }
-                },
-          icon: Icon(
-              running
-                  ? Icons.pause
-                  : (vm.session.status == SessionStatus.notStarted
-                      ? Icons.play_arrow
-                      : Icons.play_arrow),
-              size: 20),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: tr('Завершить тренировку'),
-          onPressed: () {
-            vm.finish();
-            // Не оставляем под этим экраном ещё одну живую копию тренировки.
-            Navigator.of(context).popUntil((r) => r.isFirst);
-          },
-          icon: const Icon(Icons.stop, size: 20),
-        ),
       ]),
     );
   }
@@ -961,11 +962,16 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         child: Column(children: [
           SizedBox(height: headerH, child: _wideHeader(context, vm)),
           const SizedBox(height: 6),
-          SizedBox(
-            height: targetH,
-            child: _panel(context,
-                radius: 14,
-                child: _TargetPage(height: targetH, compact: true)),
+          Center(
+            child: SizedBox(
+              height: targetH,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: _panel(context,
+                    radius: 14,
+                    child: _TargetPage(height: targetH, compact: true)),
+              ),
+            ),
           ),
           const SizedBox(height: 4),
           SizedBox(height: 32, child: const _ShotWheelBar()),
