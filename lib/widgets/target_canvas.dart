@@ -375,7 +375,18 @@ class _TargetCanvasState extends State<TargetCanvas> {
             _activePointers++;
             _syncMultiTouch(vm);
             if (!widget.addByTouch) return;
-            if (_activePointers == 1 && !vm.isEditing && vm.canEditShots && !vm.face.hitMiss) {
+            if (_activePointers == 1 && vm.isEditing) {
+              // Правка существующего выстрела: касание и перетаскивание
+              // двигают черновик, отпускание сохраняет (раньше pointerDown
+              // игнорировался и правка «не работала» — отзыв 02.12).
+              _autoAdd = true;
+              _downPos = _lastPos = e.localPosition;
+              _applyEditDrag(e.localPosition, vm);
+              _trackFinger(e.localPosition);
+            } else if (_activePointers == 1 &&
+                !vm.isEditing &&
+                vm.canEditShots &&
+                !vm.face.hitMiss) {
               if (!vm.canAddShotNow) {
                 showPauseAddHint(context);
                 return;

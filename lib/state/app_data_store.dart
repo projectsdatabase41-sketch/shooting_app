@@ -493,10 +493,23 @@ class AppDataStore extends ChangeNotifier {
             : DateTime.parse(r['finished_at'] as String),
         shots: shotRows.map(_shotFromRow).toList(),
         trash: trashRows.map(_shotFromRow).toList(),
+        pauseIntervals: _pauseFromJson(r['pause_intervals']),
         syncedToCloud: r['synced_to_cloud'] == 1,
         extra: extraFromJson(r['extra']),
       );
     }).toList();
+  }
+
+  List<PauseInterval> _pauseFromJson(dynamic raw) {
+    try {
+      final list = raw == null ? const [] : jsonDecode('$raw') as List;
+      return [
+        for (final p in list)
+          PauseInterval.fromJson((p as Map).cast<String, dynamic>()),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   Shot _shotFromRow(Map<String, dynamic> r) => Shot(
@@ -571,8 +584,10 @@ class AppDataStore extends ChangeNotifier {
       db.db.execute(
         'INSERT INTO training_sessions (id, exercise_id, target_face_code, status, started_at, finished_at, pause_intervals, synced_to_cloud, extra) '
         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
-        'ON CONFLICT(id) DO UPDATE SET status=excluded.status, started_at=excluded.started_at, '
-        'finished_at=excluded.finished_at, pause_intervals=excluded.pause_intervals, '
+        'ON CONFLICT(id) DO UPDATE SET exercise_id=excluded.exercise_id, '
+        'target_face_code=excluded.target_face_code, status=excluded.status, '
+        'started_at=excluded.started_at, finished_at=excluded.finished_at, '
+        'pause_intervals=excluded.pause_intervals, '
         'synced_to_cloud=excluded.synced_to_cloud, extra=excluded.extra',
         [
           session.id,
@@ -581,7 +596,7 @@ class AppDataStore extends ChangeNotifier {
           session.status.name,
           session.startedAt?.toIso8601String(),
           session.finishedAt?.toIso8601String(),
-          '[]',
+          jsonEncode([for (final p in session.pauseIntervals) p.toJson()]),
           session.syncedToCloud ? 1 : 0,
           session.extra == null ? null : jsonEncode(session.extra),
         ],

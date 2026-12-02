@@ -828,11 +828,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
               label: tr('Отметка'),
               onTap: () => panel(WorkspacePage.notes),
             ),
-            _SidePill(
-              icon: Icons.auto_awesome_outlined,
-              label: tr('Чат с ИИ'),
-              onTap: () => panel(WorkspacePage.assistant),
-            ),
+            if (aiModuleOn(context))
+              _SidePill(
+                icon: Icons.auto_awesome_outlined,
+                label: tr('Чат с ИИ'),
+                onTap: () => panel(WorkspacePage.assistant),
+              ),
             _SidePill(
               icon: Icons.support_agent,
               label: tr('Чат с тренером'),
@@ -1002,6 +1003,40 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           ),
         ]),
       ),
+      Positioned(
+        top: top + 2,
+        right: 6,
+        child: Row(children: [
+          GlassCircleButton(
+            icon: BoldIcon(vm.session.status == SessionStatus.running
+                ? Icons.pause
+                : Icons.play_arrow),
+            tooltip: vm.session.status == SessionStatus.running
+                ? tr('Пауза')
+                : tr('Продолжить'),
+            onTap: vm.session.status == SessionStatus.finished
+                ? null
+                : () {
+                    if (vm.session.status == SessionStatus.notStarted) {
+                      vm.start();
+                    } else if (vm.session.status == SessionStatus.running) {
+                      vm.pause();
+                    } else {
+                      vm.resume();
+                    }
+                  },
+          ),
+          const SizedBox(width: 4),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.stop),
+            tooltip: tr('Завершить тренировку'),
+            onTap: () {
+              vm.finish();
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            },
+          ),
+        ]),
+      ),
     ]);
   }
 
@@ -1053,11 +1088,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           onTap: () => panel(WorkspacePage.coach),
         ),
         const SizedBox(height: 4),
-        GlassCircleButton(
-          icon: const BoldIcon(Icons.auto_awesome_outlined),
-          tooltip: tr('Чат с ИИ'),
-          onTap: () => panel(WorkspacePage.assistant),
-        ),
+        if (aiModuleOn(context))
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.auto_awesome_outlined),
+            tooltip: tr('Чат с ИИ'),
+            onTap: () => panel(WorkspacePage.assistant),
+          ),
         const SizedBox(height: 4),
         GlassCircleButton(
           icon: const BoldIcon(Icons.center_focus_strong),

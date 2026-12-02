@@ -365,6 +365,12 @@ class _ActiveTargetTabState extends State<_ActiveTargetTab> {
 
   @override
   Widget build(BuildContext context) {
+    // Пока сверху открыт другой экран (в т.ч. тренировка из истории), встроенная
+    // вкладка не должна держать второй TargetViewModel: два экземпляра писали
+    // одну сессию и теряли выстрелы (отзыв 02.12).
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return const ExercisesScreen();
+    }
     final store = context.watch<AppDataStore>();
     final active = store.sessions.where(
       (s) =>

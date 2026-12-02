@@ -49,6 +49,7 @@ class WhatsNew {
       showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         isScrollControlled: true,
         builder: (ctx) => SafeArea(
           child: Padding(
