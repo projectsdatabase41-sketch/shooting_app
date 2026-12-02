@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/logic/source_quotes.dart';
-import 'package:shooting_app/services/knowledge_service.dart';
+import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 
 KnowledgeChunk _c(String table, String source, String heading, String text) =>
     KnowledgeChunk(table: table, tableLabel: table, source: source, heading: heading, text: text);
