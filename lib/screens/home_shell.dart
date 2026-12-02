@@ -24,6 +24,7 @@ import '../services/chat_auth_service.dart';
 import '../services/chat_background_poll.dart';
 import '../services/coach_access_service.dart';
 import '../services/modules_settings.dart';
+import '../services/whats_new.dart';
 import '../state/app_data_store.dart';
 import '../state/home_tabs_view_model.dart';
 import '../state/personalization_view_model.dart';
@@ -79,6 +80,9 @@ class _HomeShellState extends State<HomeShell> {
     _services.addListener(_onServicesChanged);
     _personalization.addListener(_onServicesChanged);
     _onServicesChanged(); // сервисы, добавленные в прошлой сессии
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WhatsNew.maybeShow(context, db);
+    });
     _chatPoll = ChatBackgroundPoll(db, shouldPoll: () {
       if (!ModulesSettings.isOn(db, AppModule.messenger) || ChatHomeScreen.isOpen) return false;
       return true;
