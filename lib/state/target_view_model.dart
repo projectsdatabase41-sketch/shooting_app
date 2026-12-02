@@ -66,8 +66,15 @@ class TargetViewModel extends ChangeNotifier {
 
   /// Выстрелы ПОСЛЕ выбранного не отображаются ("они ещё не
   /// произошли") — ключевой принцип навигации (раздел 5 ТЗ).
-  List<Shot> get visibleShots =>
-      _selectedIndex < 0 ? const [] : session.shots.sublist(0, _selectedIndex + 1);
+  List<Shot> get visibleShots {
+    if (_selectedIndex < 0) return const [];
+    final list = session.shots.sublist(0, _selectedIndex + 1);
+    // После «Матч» пристрелка скрывается и с мишени, не только из списка
+    // (отзыв 02.12): на мишени остаются только зачётные.
+    final hideSighting = sightingManuallyCompleted ||
+        (currentSeriesSpec?.counts ?? false);
+    return hideSighting ? list.where((s) => s.counts).toList() : list;
+  }
 
   Shot? get selectedShot =>
       _selectedIndex >= 0 && _selectedIndex < session.shots.length
