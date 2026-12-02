@@ -513,7 +513,57 @@ class KnowledgeService {
         if (seen.add(c.text)) results.add(c);
       }
     }
+    // RAG-база ИИ: документы пользователя (PDF/DOCX), загруженные в Supabase.
+    // Ошибки/отсутствие таблиц не ломают обычный поиск по notes.
+    final rag = await _ragChunks(trimmed);
+    if (rag.isNotEmpty) {
+      final seen = {for (final c in results) c.text};
+      for (final c in rag) {
+        if (seen.add(c.text)) results.add(c);
+      }
+    }
     return results;
+  }
+
+  /// Поиск по загруженным документам через FTS-функцию Supabase.
+  Future<List<KnowledgeChunk>> _ragChunks(String question) async {
+    final auth = personalAuth;
+    if (auth == null || !auth.hasBase) return const [];
+    final token = auth.isSignedIn ? await auth.ensureFreshToken() : null;
+    final client = http.Client();
+    try {
+      final res = await client
+          .post(
+            Uri.parse('${auth.url}/rest/v1/rpc/match_knowledge_chunks'),
+            headers: {
+              'apikey': auth.anonKey,
+              'Authorization': 'Bearer ${token ?? auth.anonKey}',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'query_text': question,
+              'match_limit': 5,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode >= 300) return const [];
+      final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+      return [
+        for (final r in rows)
+          KnowledgeChunk(
+            table: 'knowledge_chunks',
+            tableLabel: tr('База знаний ИИ'),
+            tableDescription: tr('Загруженные пользователем документы'),
+            source: 'knowledge_documents',
+            heading: tr('Фрагмент документа'),
+            text: '${(r as Map)['content'] ?? ''}',
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    } finally {
+      client.close();
+    }
   }
 
   static final _pistolRe = RegExp(r'пистолет|револьвер|pistol', caseSensitive: false);

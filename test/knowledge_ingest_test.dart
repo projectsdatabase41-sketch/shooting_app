@@ -11,7 +11,7 @@ Uint8List _docx(String text) {
   final content = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>$text</w:t></w:r></w:p></w:body></w:document>';
   final bytes = utf8.encode(content);
   archive.addFile(ArchiveFile('word/document.xml', bytes.length, bytes));
-  return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
 void main() {
