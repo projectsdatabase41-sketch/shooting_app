@@ -13,6 +13,7 @@ import 'dart:convert';
 
 import '../logic/ai_context.dart';
 import '../services/ai_service.dart';
+import 'package:shooting_app/features/knowledge/screens/ai_knowledge_screen.dart';
 import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import '../services/ai_settings.dart';
 import '../services/local_db_service.dart';
@@ -539,6 +540,14 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             subtitle: Text(tr('Что он помнит о прошлых разговорах: смотреть и стирать')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiMemoryScreen())),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(tr('База знаний ИИ')),
+            subtitle: Text(tr('PDF и DOCX: загрузить книги и документы для ответов ассистента')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiKnowledgeScreen())),
           ),
           ]),
           if (_tab == AiSettingsTab.memory) _card([
