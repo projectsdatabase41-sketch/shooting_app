@@ -2285,7 +2285,7 @@ class _SeriesColumnState extends State<_SeriesColumn> {
               '${sums[n]!.toStringAsFixed(1)} -${centers[n] ?? 0}*',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 color: n == active ? cs.primary : cs.onSurfaceVariant,
