@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:shooting_app/core/module/spaces.dart';
 import 'package:shooting_app/screens/spaces_screen.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/services/modules_settings.dart';

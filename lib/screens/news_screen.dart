@@ -1,3 +1,5 @@
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -378,7 +380,12 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    return ModuleGuard(module: AppModule.news, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final all = NewsService.items;
     // Фильтрация — только по уже загруженному списку, без сетевых запросов
