@@ -65,4 +65,4 @@
 - [x] Фаза 2 ModuleGate (единая точка ModuleGate.isOn/isOnContext)
 - [x] Фаза 3 Перенос фич (voice, viewer, gdrive, tasks, import, finals, чат-сервисы и экраны)
 - [~] Фаза 4 God-файлы и дубли (target_screen 2405→1210; общий StatisticsSelection)
-- [~] Фаза 5 Мелочи (лимит хранения сделан; detached-сессии не подтвердились)
+- [~] Фаза 5 Мелочи (лимит хранения + push-гейты; detached-сессии не подтвердились)
