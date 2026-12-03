@@ -32,6 +32,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late final _first = TextEditingController(text: UserProfile.firstNameOf(widget.db));
   late final _last = TextEditingController(text: UserProfile.lastNameOf(widget.db));
   late final _region = TextEditingController(text: UserProfile.regionOf(widget.db));
+  late final _job = TextEditingController(text: UserProfile.jobTitleOf(widget.db));
+  late final _company = TextEditingController(text: UserProfile.companyOf(widget.db));
   late final _dateCtl = TextEditingController(text: _date == null ? '' : _fmt(_date!));
 
   static final DateTime maxDate = DateTime(DateTime.now().year - 6, DateTime.now().month, DateTime.now().day);
@@ -57,6 +59,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _first.dispose();
     _last.dispose();
     _region.dispose();
+    _job.dispose();
+    _company.dispose();
     _dateCtl.dispose();
     super.dispose();
   }
@@ -71,6 +75,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       birthDate: _date!,
       rank: _rank == UserProfile.ranks.first ? '' : _rank,
       region: _region.text,
+      jobTitle: _job.text,
+      company: _company.text,
     );
     widget.onDone();
   }
@@ -248,7 +254,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onChanged: (v) => setState(() => _rank = v ?? _rank),
                     ),
                   ),
-                  // 5. Регион.
+                  // 5. Работа — необязательно, под будущие модули.
+                  _section(
+                    context,
+                    '5',
+                    tr('Работа (необязательно)'),
+                    Column(children: [
+                      TextField(
+                        controller: _job,
+                        decoration: InputDecoration(
+                            hintText: tr('Должность'),
+                            helperText: tr('Пригодится модулям профессий и специальностей')),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _company,
+                        decoration: InputDecoration(hintText: tr('Компания или организация')),
+                      ),
+                    ]),
+                  ),
+                  // 6. Регион.
                   _section(
                     context,
                     '6',

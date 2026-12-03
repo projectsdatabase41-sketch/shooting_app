@@ -50,6 +50,8 @@ class UserProfile {
   static const _kDate = 'profile_birth_date';
   static const _kRank = 'profile_rank';
   static const _kRegion = 'profile_region';
+  static const _kJob = 'profile_job_title';
+  static const _kCompany = 'profile_company';
   static const _kDone = 'profile_done';
   static const _kSyncOffered = 'profile_sync_offered';
 
@@ -115,6 +117,11 @@ class UserProfile {
   }
   static String regionOf(LocalDbService db) => _read(db, _kRegion);
 
+  /// Должность и компания — необязательные поля под будущие модули
+  /// (профессии/специальности), не влияют на упражнения.
+  static String jobTitleOf(LocalDbService db) => _read(db, _kJob);
+  static String companyOf(LocalDbService db) => _read(db, _kCompany);
+
   /// Сохраняет анкету. Обязательны вид стрельбы, пол и год рождения.
   static void save(
     LocalDbService db, {
@@ -125,6 +132,8 @@ class UserProfile {
     required DateTime birthDate,
     String rank = '',
     String region = '',
+    String jobTitle = '',
+    String company = '',
   }) {
     assert(disciplines.isNotEmpty && (gender == 'm' || gender == 'f'));
     final oldName = VoicePacks.ownName(db);
@@ -136,6 +145,8 @@ class UserProfile {
     _write(db, _kYear, '${birthDate.year}');
     _write(db, _kRank, rank);
     _write(db, _kRegion, region.trim());
+    _write(db, _kJob, jobTitle.trim());
+    _write(db, _kCompany, company.trim());
     _write(db, _kDone, '1');
     // Своё имя сохранено или изменено — диктор финалов заранее озвучивает фразы с ним (в фоне).
     VoicePacks.onProfileChanged(db, oldName: oldName);
