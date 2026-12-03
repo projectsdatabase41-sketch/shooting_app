@@ -674,7 +674,7 @@ class _SingleShotScreen extends StatelessWidget {
   }
 }
 
-class _StatisticsBlock extends StatelessWidget {
+class _StatisticsBlock extends StatefulWidget {
   final TrainingSession session;
   final Exercise exercise;
   final TargetFace face;
@@ -691,24 +691,64 @@ class _StatisticsBlock extends StatelessWidget {
       required this.showSeries});
 
   @override
+  State<_StatisticsBlock> createState() => _StatisticsBlockState();
+}
+
+class _StatisticsBlockState extends State<_StatisticsBlock> {
+  bool _withSighting = false;
+  bool _withExtras = false;
+
+  @override
   Widget build(BuildContext context) {
-    // Статистика только по зачётным сериям: «лишние» выстрелы сюда не идут.
-    final counted = layoutExercise(exercise, session.shots).countingShots.toList();
-    return _HistoryAnalyticsPanel(
-      shots: counted,
-      face: face,
-      showSeries: showSeries,
-      dynamics: counted.isEmpty
-          ? null
-          : [
-              AnalyticsDynamics(
-                title: tr('Динамика выстрелов'),
-                subtitle: '',
-                points: counted,
-                maxY: 10.9,
-              ),
-            ],
-    );
+    final layout = layoutExercise(widget.exercise, widget.session.shots);
+    final counting = layout.countingShots.toList();
+    final sighting = layout.sighting;
+    final extra = layout.extra;
+
+    final selected = <Shot>[
+      if (_withSighting) ...sighting,
+      ...counting,
+      if (_withExtras) ...extra,
+    ];
+    final labels = <String>[
+      if (_withSighting)
+        for (var i = 0; i < sighting.length; i++) '${i + 1}/',
+      for (var i = 0; i < counting.length; i++) '${i + 1}',
+      if (_withExtras)
+        for (var i = 0; i < extra.length; i++) '/${i + 1}',
+    ];
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _HistoryAnalyticsPanel(
+        shots: selected,
+        face: widget.face,
+        showSeries: widget.showSeries,
+        dynamics: selected.isEmpty
+            ? null
+            : [
+                AnalyticsDynamics(
+                  title: tr('Динамика выстрелов'),
+                  subtitle: '',
+                  points: selected,
+                  xLabels: labels,
+                  maxY: 10.9,
+                ),
+              ],
+      ),
+      const SizedBox(height: 8),
+      Wrap(spacing: 12, children: [
+        FilterChip(
+          label: Text(tr('С пристрелкой')),
+          selected: _withSighting,
+          onSelected: (v) => setState(() => _withSighting = v),
+        ),
+        FilterChip(
+          label: Text(tr('С лишними')),
+          selected: _withExtras,
+          onSelected: (v) => setState(() => _withExtras = v),
+        ),
+      ]),
+    ]);
   }
 }
 
