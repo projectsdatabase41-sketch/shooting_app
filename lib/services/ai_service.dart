@@ -102,7 +102,7 @@ class AiService {
   static const Duration _timeout = Duration(seconds: 45);
 
   /// Список бесплатных моделей с сервера — для экрана настроек.
-  Future<List<String>> fetchFreeModels() async {
+  Future<List<String>> fetchFreeModels({bool freeOnly = true}) async {
     // Через прокси ключей у приложения нет, а список моделей берётся из
     // настроек: нечего и спрашивать у OpenRouter напрямую.
     if (await proxyProvider?.call() != null) return settings.models;
@@ -129,7 +129,8 @@ class AiService {
         // Только текстовые чат-модели: музыкальные (lyria), модерация (safety) и прочие с нетекстовым выходом ассистенту не годятся.
         final out = (m['architecture'] is Map) ? (m['architecture'] as Map)['output_modalities'] : null;
         final textOnly = out is! List || (out.contains('text') && out.every((e) => e == 'text'));
-        if (prompt == 0 && completion == 0 && textOnly && !id.contains('safety')) {
+        final isFree = prompt == 0 && completion == 0;
+        if ((!freeOnly || isFree) && textOnly && !id.contains('safety')) {
           free.add(id);
           created[id] = m['created'] is num ? m['created'] as num : 0;
         }

@@ -218,7 +218,6 @@ class AiSettings {
     // тянет: уходят в рассуждение и упираются в лимит токенов. Держим
     // хвостом на случай, если верхние разом откажут: на «привет» и
     // «что умеешь» они отвечают нормально. ---
-    'nvidia/nemotron-3-super-120b-a12b:free',
     'cohere/north-mini-code:free',
     'liquid/lfm-2.5-2.6b:free',
     'nvidia/nemotron-3.5-lightning:free',

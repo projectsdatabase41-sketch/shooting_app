@@ -177,7 +177,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       _message = null;
     });
     try {
-      final list = await AiService(_settings).fetchFreeModels();
+      final list = await AiService(_settings)
+          .fetchFreeModels(freeOnly: !_ownKey);
       setState(() => _available = list);
     } catch (e) {
       setState(() => _message = friendlyError(e));
@@ -248,7 +249,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
     });
     try {
       final service = AiService(_settings);
-      final free = await service.fetchFreeModels();
+      final free = await service.fetchFreeModels(freeOnly: !_ownKey);
       if (free.isEmpty) throw AiException(tr('Бесплатных моделей сейчас нет'));
       // Без опроса ИИ: берём самые свежие бесплатные модели (список уже отсортирован по дате выхода).
       final ranked = free.take(8).toList();
