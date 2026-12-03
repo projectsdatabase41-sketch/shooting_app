@@ -64,5 +64,5 @@
 - [x] Фаза 1.3 URL обновления
 - [x] Фаза 2 ModuleGate (единая точка ModuleGate.isOn/isOnContext)
 - [x] Фаза 3 Перенос фич (voice, viewer, gdrive, tasks, import, finals, чат-сервисы и экраны)
-- [~] Фаза 4 God-файлы и дубли (target_screen 2405→1210; общий StatisticsSelection)
-- [~] Фаза 5 Мелочи (лимит хранения + push-гейты; detached-сессии не подтвердились)
+- [x] Фаза 4 God-файлы и дубли (target_screen 2405→1210; chat_thread 4300→3489; общие StatisticsSelection и HistoryTargetBlock)
+- [x] Фаза 5 Мелочи (лимит хранения + push-гейты + тесты; detached-сессии не подтвердились)
