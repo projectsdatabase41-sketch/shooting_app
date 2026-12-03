@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
@@ -46,6 +49,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       appBar: AppBar(
         title: Text(tr('Отчёт по тренировке')),
         actions: [
+          IconButton(
+            tooltip: tr('Сохранить PDF'),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: () => _pdf(layout),
+          ),
           IconButton(
             tooltip: tr('Скопировать отчёт'),
             icon: const Icon(Icons.copy_all_outlined),
@@ -178,6 +186,59 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       }),
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
     );
+  }
+
+  Future<void> _pdf(layout) async {
+    final base = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
+    final bold = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Roboto-bold.ttf'));
+    final doc = pw.Document();
+    final counting = layout.countingShots.toList();
+    final total = counting.fold<double>(0, (a, s) => a + s.score);
+    final avg = counting.isEmpty ? 0.0 : total / counting.length;
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      theme: pw.ThemeData.withFont(base: base, bold: bold),
+      build: (ctx) => [
+        pw.Header(level: 0, text: widget.exercise.label),
+        pw.Text(
+            tr('Итог: {p} · среднее {a}', {
+              'p': total.toStringAsFixed(1),
+              'a': avg.toStringAsFixed(2),
+            }),
+            style: const pw.TextStyle(fontSize: 14)),
+        pw.SizedBox(height: 12),
+        for (var i = 0; i < layout.series.length; i++) ...[
+          pw.Text(
+              tr('Серия {n}', {'n': i + 1}),
+              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+          for (final sh in layout.series[i])
+            pw.Text(
+                tr('№{n} · {s} · X {x} · Y {y} мм', {
+                  'n': sh.shotNumber,
+                  's': sh.score.toStringAsFixed(1),
+                  'x': sh.xMm.toStringAsFixed(1),
+                  'y': sh.yMm.toStringAsFixed(1),
+                }),
+                style: const pw.TextStyle(fontSize: 10)),
+          pw.SizedBox(height: 8),
+        ],
+        if (layout.sighting.isNotEmpty) ...[
+          pw.Text(tr('Пристрелка'),
+              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+          for (final sh in layout.sighting)
+            pw.Text(
+                tr('P{n} · {s}', {
+                  'n': sh.shotNumber,
+                  's': sh.score.toStringAsFixed(1),
+                }),
+                style: const pw.TextStyle(fontSize: 10)),
+        ],
+      ],
+    ));
+    await Printing.sharePdf(
+        bytes: await doc.save(), filename: 'nexus-report.pdf');
   }
 
   Future<void> _copy(layout) async {
