@@ -1270,7 +1270,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       await widget.sync.retry(m);
     } catch (e, st) {
       if (mounted) {
-        DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+        DemoMode.reportError(context, tr('Не удалось отправить: {e}', {'e': friendlyError(e)}),
             'ChatThreadScreen', e, st);
       }
     } finally {
@@ -1701,7 +1701,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         }
       } catch (e, st) {
         if (mounted) {
-          DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+          DemoMode.reportError(context, tr('Не удалось отправить: {e}', {'e': friendlyError(e)}),
               'ChatThreadScreen', e, st);
         }
       } finally {
@@ -1767,7 +1767,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _scrollToEnd();
     } catch (e, st) {
       if (mounted) {
-        DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+        DemoMode.reportError(context, tr('Не удалось отправить: {e}', {'e': friendlyError(e)}),
             'ChatThreadScreen', e, st);
       }
     } finally {
@@ -2131,7 +2131,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _scrollToEnd();
     } catch (e, st) {
       if (mounted) {
-        DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+        DemoMode.reportError(context, tr('Не удалось отправить: {e}', {'e': friendlyError(e)}),
             'ChatThreadScreen', e, st);
       }
     } finally {
@@ -2425,7 +2425,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _scrollToEnd();
     } catch (e, st) {
       if (mounted) {
-        DemoMode.reportError(context, tr('Ошибка отправки сообщения'),
+        DemoMode.reportError(context, tr('Не удалось отправить: {e}', {'e': friendlyError(e)}),
             'ChatThreadScreen', e, st);
       }
     } finally {
