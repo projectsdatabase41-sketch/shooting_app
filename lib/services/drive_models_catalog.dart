@@ -153,6 +153,7 @@ class DriveModelsCatalog {
             ? '${m['previewAsset']}'
             : null,
         order: m['order'] is num ? (m['order'] as num).toInt() : 0,
+        sharedPreview: m['sharedPreview'] == true,
       ));
     }
     return parsed;
@@ -187,6 +188,10 @@ class DriveCatalogModel {
 
   final int order;
 
+  /// Превью совпадает с другими моделями (общая картинка сборки) — на
+  /// карточке показываем пометку, чтобы не путать модели.
+  final bool sharedPreview;
+
   const DriveCatalogModel({
     required this.id,
     required this.name,
@@ -196,6 +201,7 @@ class DriveCatalogModel {
     this.previewId,
     this.previewAsset,
     this.order = 0,
+    this.sharedPreview = false,
   });
 
   /// Есть ли чем показать картинку: вложенный ассет или ссылка Drive.

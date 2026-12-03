@@ -369,23 +369,41 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
               // Сначала вложенное в приложение превью (наш рендер модели —
               // картинки видны сразу и без сети), затем картинка с Drive,
               // иначе заглушка с иконкой.
-              child: m.previewAsset != null && m.previewAsset!.isNotEmpty
-                  ? Image.asset(
-                      m.previewAsset!,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                      errorBuilder: (_, __, ___) => _previewPlaceholder(cs),
-                    )
-                  : m.hasPreview
-                      ? Image.network(
-                          DriveModelsCatalog.previewUrl(m.previewId!),
-                          fit: BoxFit.cover,
-                          filterQuality: FilterQuality.medium,
-                          // Превью не догрузилось — та же заглушка, что без
-                          // превью: сетка не «мигает» чужими картинками.
-                          errorBuilder: (_, __, ___) => _previewPlaceholder(cs),
-                        )
-                      : _previewPlaceholder(cs),
+              child: Stack(fit: StackFit.expand, children: [
+                if (m.previewAsset != null && m.previewAsset!.isNotEmpty)
+                  Image.asset(
+                    m.previewAsset!,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => _previewPlaceholder(cs),
+                  )
+                else if (m.hasPreview)
+                  Image.network(
+                    DriveModelsCatalog.previewUrl(m.previewId!),
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => _previewPlaceholder(cs),
+                  )
+                else
+                  _previewPlaceholder(cs),
+                if (m.sharedPreview)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cs.surface.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        child: Text(tr('общее превью'),
+                            style: theme.textTheme.labelSmall),
+                      ),
+                    ),
+                  ),
+              ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
