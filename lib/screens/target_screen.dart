@@ -608,10 +608,15 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         Expanded(
           flex: 46,
           child: Center(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: _panel(context,
-                  radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+            // Отзыв 03.12: на Windows-горизонте мишень была огромной —
+            // ограничиваем квадрат долей высоты окна.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.82),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: _panel(context,
+                    radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+              ),
             ),
           ),
         ),
