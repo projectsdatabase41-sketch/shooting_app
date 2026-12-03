@@ -24,7 +24,9 @@ import '../services/chat_auth_service.dart';
 import '../services/chat_background_poll.dart';
 import '../services/coach_access_service.dart';
 import '../core/module/module_gate.dart';
+import '../core/module/spaces.dart';
 import '../services/modules_settings.dart';
+import '../services/space_settings.dart';
 import '../services/whats_new.dart';
 import '../state/app_data_store.dart';
 import '../state/home_tabs_view_model.dart';
@@ -170,7 +172,26 @@ class _HomeShellState extends State<HomeShell> {
     bool on(AppModule m) => ModuleGate.isOn(db, m);
     final noAthletes = CoachAccessService(db).listAthletes().isEmpty;
     AiContext.notesEnabled = on(AppModule.notes);
+    final off = {
+      for (final sp in AppSpace.values)
+        if (!SpaceSettings.isOn(db, sp)) sp
+    };
     return {
+      if (off.contains(AppSpace.shooting)) ...{
+        'exercises',
+        'statistics',
+        'tasks',
+        'athletes',
+      },
+      if (off.contains(AppSpace.communication)) ...{'messenger', 'news'},
+      if (off.contains(AppSpace.ai)) 'assistant',
+      if (off.contains(AppSpace.knowledge)) ...{
+        'notes',
+        'drive',
+        'pdf',
+        'viewer',
+        'services',
+      },
       if (!store.isAthlete) 'exercises',
       if (!store.isCoach) 'athletes',
       // Статистика и задания: свои — у спортсмена, спортсменов — у тренера;
@@ -203,7 +224,7 @@ class _HomeShellState extends State<HomeShell> {
     return AnimatedBuilder(
       // И сервисы тоже: переименование не меняет набор вкладок (id те же),
       // а подпись плитки должна обновиться сразу.
-      animation: Listenable.merge([tabs, _services, ModulesSettings.revision]),
+      animation: Listenable.merge([tabs, _services, ModulesSettings.revision, SpaceSettings.revision]),
       builder: (context, _) {
         tabs.suppressed = _suppressedTabs(store);
         // Главный экран — один рабочий стол из плиток (страничного режима с

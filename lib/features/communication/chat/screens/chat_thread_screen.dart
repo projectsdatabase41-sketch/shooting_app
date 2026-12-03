@@ -222,13 +222,28 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
               mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            PhotoStack(
-              images: providers,
-              sending: mine &&
-                  group.any((m) => m.status == ChatMessageStatus.sending),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => PhotoGalleryScreen(images: providers))),
-            ),
+            Stack(children: [
+              PhotoStack(
+                images: providers,
+                sending: mine &&
+                    group.any((m) => m.status == ChatMessageStatus.sending),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => PhotoGalleryScreen(images: providers))),
+              ),
+              // Невидимое поле слева от фото: долгое нажатие выделяет
+              // сообщение для удаления, не мешая открыть галерею (отзыв 03.12).
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 36,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: () => _toggleSelect(last.id),
+                  onTap: _selecting ? () => _toggleSelect(last.id) : null,
+                ),
+              ),
+            ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
               child: Text(DateFormat('HH:mm').format(last.createdAt.toLocal()),

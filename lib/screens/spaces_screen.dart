@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/module/spaces.dart';
 import '../i18n/i18n.dart';
 import '../services/modules_settings.dart';
+import '../services/space_settings.dart';
 import '../state/home_tabs_view_model.dart';
 import '../widgets/home_tabs_bar.dart';
 import 'settings_modules_screen.dart';
@@ -51,7 +52,7 @@ class SpacesScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final db = store.db;
     return AnimatedBuilder(
-      animation: ModulesSettings.revision,
+      animation: Listenable.merge([ModulesSettings.revision, SpaceSettings.revision]),
       builder: (context, _) => Scaffold(
         extendBodyBehindAppBar: true,
         appBar: GlassHeader(
@@ -95,7 +96,7 @@ class SpacesScreen extends StatelessWidget {
                           Text(spaceDescription(s),
                               style: theme.textTheme.bodySmall),
                           const SizedBox(height: 6),
-                          for (final label in s.builtIn)
+                          if (SpaceSettings.isOn(db, s)) for (final label in s.builtIn)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Row(children: [
@@ -106,7 +107,7 @@ class SpacesScreen extends StatelessWidget {
                                 Expanded(child: Text(tr(label))),
                               ]),
                             ),
-                          if (s.modules.isNotEmpty) ...[
+                          if (SpaceSettings.isOn(db, s) && s.modules.isNotEmpty) ...[
                             const Divider(height: 18),
                             // Озвучка финалов живёт в настройках финала,
                             // отдельной кнопкой (отзыв 02.12).
@@ -207,6 +208,20 @@ class SpacesScreen extends StatelessWidget {
                     child: Text('• ${tr(label)}',
                         style: Theme.of(ctx).textTheme.bodySmall),
                   ),
+                const SizedBox(height: 12),
+                Text(tr('Можно подключить:'),
+                    style: Theme.of(ctx).textTheme.titleSmall),
+                for (final m in s.modules)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('• ${moduleTitle(m)}',
+                        style: Theme.of(ctx).textTheme.bodySmall),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  tr('Выключение пространства скрывает его вкладки и кнопки, но не удаляет данные. Отдельные кнопки можно скрыть в «Отображении кнопок на главном экране».'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
               ]),
         ),
       ),

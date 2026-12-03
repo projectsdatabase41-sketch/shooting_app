@@ -454,7 +454,12 @@ class _TargetBlock extends StatelessWidget {
       children: [
         SizedBox(
           height: faceRadiusHeight,
-          child: const ClipRect(child: TargetCanvas(tapToSelect: true)),
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: const ClipRect(child: TargetCanvas(tapToSelect: true)),
+            ),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
