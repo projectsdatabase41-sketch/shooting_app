@@ -1,3 +1,4 @@
+import '../widgets/statistics_selection.dart';
 import '../widgets/app_loader.dart';
 import '../widgets/stats_blocks.dart';
 import '../widgets/ai_gate.dart';
@@ -369,7 +370,7 @@ class _CoachStatisticsScreenState extends State<CoachStatisticsScreen> {
     return _sessions.first.id;
   }
 
-  _Selection _resolveSelection() {
+  StatisticsSelection _resolveSelection() {
     switch (_scope) {
       case _Scope.all:
         return _sessionsSelection(_sessions,
@@ -396,7 +397,7 @@ class _CoachStatisticsScreenState extends State<CoachStatisticsScreen> {
         final shots = _seriesNo == null
             ? all
             : all.where((s) => s.seriesNo == _seriesNo).toList();
-        return _Selection(
+        return StatisticsSelection(
           shots: shots,
           face: face,
           showSeries: _seriesNo == null,
@@ -424,7 +425,7 @@ class _CoachStatisticsScreenState extends State<CoachStatisticsScreen> {
   /// листается тапом внутри `AnalyticsPanel`.
   ///
   /// [sessions] — новые сначала (как их отдаёт `_load`).
-  _Selection _sessionsSelection(List<TrainingSession> sessions,
+  StatisticsSelection _sessionsSelection(List<TrainingSession> sessions,
       {required String title, required String subtitle}) {
     final shots = [for (final s in sessions) ...s.countingShots];
     final faceCodes = sessions.map((s) => s.targetFaceCode).toSet();
@@ -456,7 +457,7 @@ class _CoachStatisticsScreenState extends State<CoachStatisticsScreen> {
         t.startedAt == null ? '—' : labelFormat.format(t.startedAt!)
     ];
 
-    return _Selection(
+    return StatisticsSelection(
       shots: shots,
       face: face,
       showSeries: false,
@@ -554,18 +555,3 @@ class _CoachStatisticsScreenState extends State<CoachStatisticsScreen> {
   }
 }
 
-class _Selection {
-  final List<Shot> shots;
-  final TargetFace face;
-  final List<AnalyticsDynamics>? dynamics;
-  final bool showSeries;
-  final String? mixedFacesNote;
-
-  const _Selection({
-    required this.shots,
-    required this.face,
-    this.dynamics,
-    this.showSeries = true,
-    this.mixedFacesNote,
-  });
-}

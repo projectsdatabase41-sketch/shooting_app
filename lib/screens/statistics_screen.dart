@@ -1,3 +1,4 @@
+import '../widgets/statistics_selection.dart';
 import 'package:flutter/material.dart';
 import '../widgets/stats_blocks.dart';
 import '../widgets/ai_gate.dart';
@@ -305,7 +306,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   /// Собирает выстрелы и подписи выбранного среза.
-  _Selection _resolveSelection(AppDataStore store, List<TrainingSession> sessions) {
+  StatisticsSelection _resolveSelection(AppDataStore store, List<TrainingSession> sessions) {
     switch (_scope) {
       case _Scope.all:
         return _sessionsSelection(
@@ -331,7 +332,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         final face = TargetFace.byCode(session.targetFaceCode);
         final all = session.countingShots;
         final shots = _seriesNo == null ? all : all.where((s) => s.seriesNo == _seriesNo).toList();
-        return _Selection(
+        return StatisticsSelection(
           shots: shots,
           face: face,
           showSeries: _seriesNo == null,
@@ -356,7 +357,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   /// Срез из нескольких тренировок: выстрелы всех тренировок вместе,
   /// динамика — сумма за каждую тренировку.
-  _Selection _sessionsSelection(
+  StatisticsSelection _sessionsSelection(
     List<TrainingSession> sessions, {
     required String title,
     required String subtitle,
@@ -396,7 +397,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         t.startedAt == null ? '—' : labelFormat.format(t.startedAt!),
     ];
 
-    return _Selection(
+    return StatisticsSelection(
       shots: shots,
       face: face,
       showSeries: false,
@@ -543,18 +544,3 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 }
 
-class _Selection {
-  final List<Shot> shots;
-  final TargetFace face;
-  final List<AnalyticsDynamics>? dynamics;
-  final bool showSeries;
-  final String? mixedFacesNote;
-
-  const _Selection({
-    required this.shots,
-    required this.face,
-    this.dynamics,
-    this.showSeries = true,
-    this.mixedFacesNote,
-  });
-}
