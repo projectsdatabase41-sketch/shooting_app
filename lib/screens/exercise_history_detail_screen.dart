@@ -1,3 +1,4 @@
+import 'history_report_screen.dart';
 import '../widgets/history_target_block.dart';
 import 'dart:math' as math;
 
@@ -338,6 +339,17 @@ class _DetailBodyState extends State<_DetailBody> {
           tooltip: tr('Редактировать'),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => TargetScreen(session: widget.session, exercise: widget.exercise),
+          )),
+        ),
+        GlassCircleButton(
+          icon: const BoldIcon(Icons.description_outlined),
+          tooltip: tr('Отчёт по тренировке'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => HistoryReportScreen(
+              session: widget.session,
+              exercise: widget.exercise,
+              face: widget.face,
+            ),
           )),
         ),
         GlassCircleButton(
