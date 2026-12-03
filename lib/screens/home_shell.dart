@@ -23,6 +23,7 @@ import '../services/custom_services_repository.dart';
 import '../services/chat_auth_service.dart';
 import '../services/chat_background_poll.dart';
 import '../services/coach_access_service.dart';
+import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import '../services/whats_new.dart';
 import '../state/app_data_store.dart';
@@ -166,7 +167,7 @@ class _HomeShellState extends State<HomeShell> {
   /// нечего показывать в статистике и заданиях) и т. п.
   Set<String> _suppressedTabs(AppDataStore store) {
     final db = store.db;
-    bool on(AppModule m) => ModulesSettings.isOn(db, m);
+    bool on(AppModule m) => ModuleGate.isOn(db, m);
     final noAthletes = CoachAccessService(db).listAthletes().isEmpty;
     AiContext.notesEnabled = on(AppModule.notes);
     return {

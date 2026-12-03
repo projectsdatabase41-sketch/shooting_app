@@ -10,6 +10,15 @@ import '../../state/app_data_store.dart';
 /// модули не зависели от статического `ModulesSettings`.
 abstract class ModuleGate {
   bool isEnabled(AppModule module);
+
+  /// Единственная точка проверки для UI и фоновых обработчиков.
+  /// Новые кнопки/экраны должны спрашивать здесь, а не звать
+  /// `ModulesSettings` напрямую — иначе появляются «забытые» кнопки.
+  static bool isOn(LocalDbService db, AppModule module) =>
+      ModulesSettings.isOn(db, module);
+
+  static bool isOnContext(BuildContext context, AppModule module) =>
+      isOn(context.read<AppDataStore>().db, module);
 }
 
 /// Гейт по флагам в локальной базе (настройки модулей).

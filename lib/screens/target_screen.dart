@@ -33,6 +33,7 @@ import '../widgets/athlete_coach_chat.dart';
 import '../widgets/shot_wheel.dart';
 import '../widgets/stance_icon.dart';
 import '../services/comments_repository.dart';
+import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import '../logic/friendly_error.dart' show friendlyErrorDevMode;
 import '../widgets/target_canvas.dart';
@@ -899,7 +900,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   }
 
   bool _moduleOn(BuildContext context, AppModule m) =>
-      ModulesSettings.isOn(context.read<AppDataStore>().db, m);
+      ModuleGate.isOnContext(context, m);
 
   void _openSectionPanel(
       BuildContext context, TargetViewModel vm, WorkspacePage page) {
