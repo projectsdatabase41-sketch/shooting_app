@@ -1,3 +1,4 @@
+import '../widgets/history_target_block.dart';
 import '../widgets/series_shot_tiles.dart';
 import '../widgets/glass_route.dart';
 import '../widgets/app_loader.dart';
@@ -23,8 +24,6 @@ import '../state/target_view_model.dart';
 import '../widgets/analytics_panel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/glass_pill.dart';
-import '../widgets/shot_wheel.dart';
-import '../widgets/target_canvas.dart';
 import 'ai_chat_screen.dart';
 import '../i18n/i18n.dart';
 
@@ -217,7 +216,7 @@ class _DetailBody extends StatelessWidget {
   Widget _buildBlock(BuildContext context, ExerciseDetailBlock block) {
     switch (block) {
       case ExerciseDetailBlock.target:
-        return const _TargetBlock();
+        return HistoryTargetBlock(height: MediaQuery.sizeOf(context).width * 0.98, padVertical: 4);
       case ExerciseDetailBlock.series:
         return _SeriesBlock(session: session, face: face, comments: comments);
       case ExerciseDetailBlock.statistics:
@@ -292,49 +291,6 @@ class _BlockSettingsSheet extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _TargetBlock extends StatelessWidget {
-  const _TargetBlock();
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<TargetViewModel>();
-    final total = vm.session.shots.length;
-    // 98% ширины экрана, квадрат (решение пользователя) — раньше высота
-    // была задана отдельно от ширины (0.3 высоты экрана), из-за чего
-    // мишень оказывалась мельче, чем у спортсмена на рабочем столе, и
-    // зум внутри такой маленькой рамки выглядел как "зум в окне", а не
-    // как настоящее увеличение мишени.
-    final side = MediaQuery.sizeOf(context).width * 0.98;
-    return Column(
-      children: [
-        Center(
-          child: SizedBox(
-              width: side,
-              height: side,
-              child: const ClipRect(child: TargetCanvas(tapToSelect: true))),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: FractionallySizedBox(
-            widthFactor: 0.9,
-            // Вдвое тоньше, чем на рабочем столе тренировки (решение
-            // пользователя) — здесь колесо только листает уже
-            // записанные выстрелы, а не главный элемент экрана.
-            child: ShotWheel(
-              value: vm.selectedIndex < 0 ? 0 : vm.selectedIndex,
-              minValue: 0,
-              maxValue: total == 0 ? 0 : total - 1,
-              enabled: total > 1,
-              onChanged: vm.selectIndex,
-              height: 26,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

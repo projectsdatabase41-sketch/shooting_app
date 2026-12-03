@@ -1,3 +1,4 @@
+import '../widgets/history_target_block.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -31,10 +32,8 @@ import '../widgets/analytics_panel.dart' show AnalyticsDynamics;
 import '../widgets/comments_thread.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/section_header.dart';
-import '../widgets/shot_wheel.dart';
 import '../widgets/sius_panel.dart';
 import '../widgets/stats_blocks.dart';
-import '../widgets/target_canvas.dart';
 import 'ai_chat_screen.dart';
 import 'target_screen.dart';
 
@@ -283,7 +282,7 @@ class _DetailBodyState extends State<_DetailBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TargetBlock(faceRadiusHeight: targetCanvasHeight),
+                  HistoryTargetBlock(height: targetCanvasHeight),
                   const SizedBox(height: 12),
                   _SeriesBlock(session: session, face: widget.face),
                 ],
@@ -353,7 +352,7 @@ class _DetailBodyState extends State<_DetailBody> {
   Widget _buildBlock(BuildContext context, ExerciseDetailBlock block, {required bool showSeriesBlock}) {
     switch (block) {
       case ExerciseDetailBlock.target:
-        return _TargetBlock(faceRadiusHeight: MediaQuery.sizeOf(context).height * 0.3);
+        return HistoryTargetBlock(height: MediaQuery.sizeOf(context).height * 0.3);
       case ExerciseDetailBlock.series:
         return _SeriesBlock(session: context.watch<TargetViewModel>().session, face: widget.face);
       case ExerciseDetailBlock.statistics:
@@ -441,48 +440,6 @@ class _BlockSettingsSheet extends StatelessWidget {
 /// Блок "Мишень" — та же мишень+колесо, что на рабочем столе тренировки
 /// (`TargetCanvas`/`ShotWheel`), только в половину высоты и без панели
 /// добавления выстрела: здесь только листают уже записанные.
-class _TargetBlock extends StatelessWidget {
-  final double faceRadiusHeight;
-  const _TargetBlock({required this.faceRadiusHeight});
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = context.watch<TargetViewModel>();
-    final total = vm.session.shots.length;
-    return Column(
-      children: [
-        SizedBox(
-          height: faceRadiusHeight,
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: const ClipRect(child: TargetCanvas(tapToSelect: true)),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: FractionallySizedBox(
-            widthFactor: 0.9,
-            // Вдвое тоньше, как и у тренера в точно таком же экране
-            // просмотра (coach_exercise_detail_screen.dart) — здесь
-            // колесо только листает уже записанные выстрелы, а не
-            // главный элемент экрана, как на рабочем столе тренировки.
-            child: ShotWheel(
-              value: vm.selectedIndex < 0 ? 0 : vm.selectedIndex,
-              minValue: 0,
-              maxValue: total == 0 ? 0 : total - 1,
-              enabled: total > 1,
-              onChanged: vm.selectIndex,
-              height: 26,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _SeriesBlock extends StatelessWidget {
   final TrainingSession session;
   final TargetFace face;
