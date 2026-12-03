@@ -607,9 +607,10 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
           flex: 46,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             // Отзыв 03.12: на Windows-горизонте мишень была огромной —
-            // ограничиваем квадрат долей высоты окна.
+            // ограничиваем квадрат долей высоты окна и держим у верха.
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: box.maxHeight * 0.82),
               child: AspectRatio(

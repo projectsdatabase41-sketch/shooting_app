@@ -459,7 +459,7 @@ class _SeriesBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stats = ShotAnalytics(session.shots, face).seriesStats;
+    final stats = ShotAnalytics(session.countingShots, face).seriesStats;
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
