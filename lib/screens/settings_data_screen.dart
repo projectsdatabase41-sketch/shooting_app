@@ -58,6 +58,63 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbCheckScreen())),
           ),
           const Divider(height: 24),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SectionHeader(title: tr('Хранение на устройстве')),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: Text(tr('Хранить тренировок')),
+            subtitle: Text(tr(
+                'Старые синхронизированные тренировки сверх лимита удаляются с устройства. В облаке они остаются.')),
+            trailing: DropdownButton<int>(
+              value: store.storageKeepCount,
+              items: const [
+                DropdownMenuItem(value: 50, child: Text('50')),
+                DropdownMenuItem(value: 100, child: Text('100')),
+                DropdownMenuItem(value: 200, child: Text('200')),
+                DropdownMenuItem(value: 500, child: Text('500')),
+                DropdownMenuItem(value: 1000000, child: Text('все')),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                store.setStorageKeepCount(v);
+                setState(() {});
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.cleaning_services_outlined),
+              label: Text(tr('Применить лимит сейчас')),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(tr('Удалить старые тренировки?')),
+                    content: Text(tr(
+                        'С устройства будут удалены синхронизированные тренировки старше лимита. Активные и ещё не отправленные в облако не трогаются. Сначала сделайте экспорт, если не уверены.')),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: Text(tr('Отмена'))),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text(tr('Удалить'))),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+                final removed = store.enforceStorageLimit();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(tr('Удалено тренировок: {n}', {'n': removed}))));
+                setState(() {});
+              },
+            ),
+          ),
+          const Divider(height: 24),
           // Подключение своей базы Supabase — здесь же, где синхронизация.
           const AccountTile(),
           Padding(

@@ -657,6 +657,43 @@ class AppDataStore extends ChangeNotifier {
     );
   }
 
+  /// Лимит хранения (аудит DeepSeek): старые синхронизированные тренировки
+  /// сверх [storageKeepCount] удаляются с устройства. Несинхронизированные и
+  /// активные не трогаем — их потеря недопустима. Возвращает число удалённых.
+  int enforceStorageLimit() {
+    if (storageKeepCount >= keepAll) return 0;
+    final sorted = [...sessions]
+      ..sort((a, b) => (b.startedAt ?? DateTime(0))
+          .compareTo(a.startedAt ?? DateTime(0)));
+    var kept = 0;
+    var removed = 0;
+    for (final session in sorted) {
+      final active = session.status == SessionStatus.running ||
+          session.status == SessionStatus.paused;
+      if (active || !session.syncedToCloud) {
+        kept++;
+        continue;
+      }
+      if (kept < storageKeepCount) {
+        kept++;
+        continue;
+      }
+      db.db.execute('DELETE FROM shots WHERE session_id = ?', [session.id]);
+      db.db.execute(
+          'DELETE FROM training_sessions WHERE id = ?', [session.id]);
+      removed++;
+    }
+    if (removed > 0) _loadSessions();
+    notifyListeners();
+    return removed;
+  }
+
+  void setStorageKeepCount(int value) {
+    storageKeepCount = value;
+    saveSettings();
+    notifyListeners();
+  }
+
   /// Тренировка-призрак: если она уже была где-то персистентно
   /// зафиксирована (не должна была быть, но на всякий случай) — удаляет.
   void discardGhost(String sessionId) {
