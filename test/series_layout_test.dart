@@ -35,6 +35,29 @@ void main() {
     expect(layout.extra, isEmpty);
   });
 
+  test('61-й выстрел не попадает в шестую серию и в её сумму', () {
+    final shots = [
+      for (var i = 1; i <= 5; i++) _shot(i, counts: false),
+      for (var i = 6; i <= 65; i++) _shot(i),
+      _shot(66),
+    ];
+    final layout = layoutSeries(
+      [
+        const SeriesSpec(name: 'Пристрелка', shotCount: 5, counts: false),
+        for (var i = 1; i <= 6; i++)
+          const SeriesSpec(name: 'Серия', shotCount: 10),
+      ],
+      shots,
+      seriesSize: 10,
+      totalShots: 60,
+    );
+    expect(layout.series, hasLength(6));
+    expect(layout.series.every((s) => s.length == 10), isTrue);
+    expect(layout.extra, hasLength(1));
+    final sum = layout.series[5].fold<double>(0, (a, s) => a + s.score);
+    expect(sum, 100.0);
+  });
+
   test('лишние — только сверх суммы зачётных серий', () {
     final shots = [
       for (var i = 1; i <= 6; i++) _shot(i, counts: false),
