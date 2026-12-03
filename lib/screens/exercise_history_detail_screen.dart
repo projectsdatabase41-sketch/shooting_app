@@ -731,57 +731,103 @@ class _ShotsListBlock extends StatelessWidget {
     final cs = theme.colorScheme;
     final vm = context.watch<TargetViewModel>();
     final session = vm.session;
-    final shots = [...session.shots]..sort((x, y) => x.shotNumber.compareTo(y.shotNumber));
+    final shots = [...session.shots]
+      ..sort((x, y) => x.shotNumber.compareTo(y.shotNumber));
     final numbers = theme.textTheme.bodySmall?.copyWith(
       color: cs.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final layout = layoutExercise(vm.exercise, session.shots);
+    final sums = [
+      for (var i = 0; i < layout.series.length; i++)
+        (
+          i + 1,
+          layout.series[i].fold<double>(0, (a, s) => a + s.score),
+        ),
+    ];
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(tr('Выстрелы'), style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            if (shots.isEmpty)
-              Padding(padding: const EdgeInsets.all(16), child: Text(tr('Выстрелов нет')))
-            else
-              for (final shot in shots)
-                ListTile(
-                  dense: true,
-                  title: Text(
-                    // «№ · значение» — как просил владелец (п. 5 отзыва).
-                    '${shot.shotNumber} · ${shot.score.toStringAsFixed(1)}',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                    child: Text(tr('Выстрелы'),
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (shot.isFavorite) Icon(Icons.star, size: 16, color: cs.tertiary),
-                      // Координаты в мм — только у реальных пробоин:
-                      // у синтетических точек нули не печатаем.
-                      if (shot.xMm != 0 || shot.yMm != 0) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          tr('{x} / {y} мм', {'x': _signed(shot.xMm), 'y': _signed(shot.yMm)}),
-                          style: numbers,
+                  if (shots.isEmpty)
+                    Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(tr('Выстрелов нет')))
+                  else
+                    for (final shot in shots)
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          '${shot.shotNumber} · ${shot.score.toStringAsFixed(1)}',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ],
-                    ],
-                  ),
-                  onTap: () {
-                    // Одновременно показываем выстрел на мишени слева.
-                    vm.selectIndex(session.shots.indexOf(shot));
-                    _ShotActionSheet.show(context, shot, onChanged: onChanged);
-                  },
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (shot.isFavorite)
+                              Icon(Icons.star, size: 16, color: cs.tertiary),
+                            if (shot.xMm != 0 || shot.yMm != 0) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                tr('{x} / {y} мм',
+                                    {'x': _signed(shot.xMm), 'y': _signed(shot.yMm)}),
+                                style: numbers,
+                              ),
+                            ],
+                          ],
+                        ),
+                        onTap: () {
+                          vm.selectIndex(session.shots.indexOf(shot));
+                          _ShotActionSheet.show(context, shot,
+                              onChanged: onChanged);
+                        },
+                      ),
+                ],
+              ),
+            ),
+            // Суммы серий столбиком справа (отзыв 03.12, п. 1/7): вместо
+            // значения последнего выстрела. Без символа Σ.
+            if (sums.isNotEmpty && MediaQuery.sizeOf(context).width > 600)
+              Container(
+                width: 74,
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(top: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(tr('Серии'),
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 4),
+                    for (final s in sums)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${s.$1}  ${s.$2.toStringAsFixed(1)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ),
       ),
