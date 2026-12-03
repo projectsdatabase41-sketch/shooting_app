@@ -105,13 +105,30 @@ Future<void> main() async {
     return;
   }
   // Секреты (токены, ключи) шифруются ключом из защищённого хранилища системы.
-  await SecretBox.init();
+  // Если хранилище недоступно (Linux без libsecret, сбой Keystore) — работаем
+  // без секретов, а не падаем на старте (аудит DeepSeek).
+  try {
+    await SecretBox.init();
+  } catch (e, st) {
+    DemoMode.sendError('SecretBox.init', e, st);
+  }
   BackdropTint.load(db);
   TileStyle.isGlass(db); // «стекло» плиток сообщаем теме до первого кадра
   SecretBox.migrate(db);
   RemoteConfig.loadCached(db);
   // Обновление приложения: кнопка «Обновить» в уведомлении; проверка раз в сутки (в фоне, не мешает запуску).
   updateActionHandler = (url, sha) {
+    // Аудит DeepSeek: URL приходит из push — не ставим APK с произвольного
+    // хоста. Только https и релизы нашего репозитория на github.com.
+    final uri = Uri.tryParse(url);
+    final allowed = uri != null &&
+        uri.scheme == 'https' &&
+        uri.host == 'github.com' &&
+        uri.path.contains('/releases/');
+    if (!allowed) {
+      DemoMode.sendError('update.rejected', StateError('URL: \$url'), StackTrace.current);
+      return;
+    }
     AppUpdateService.downloadAndInstall(AppUpdateInfo(downloadUrl: url, sha: sha), onProgress: (_) {}).catchError((_) {});
   };
   Future<void> dailyUpdateCheck() => AppUpdateService
@@ -178,6 +195,46 @@ class _DbOpenFailedApp extends StatelessWidget {
   }
 }
 
+class _StartupFailedApp extends StatelessWidget {
+  final Object error;
+  static bool _retrying = false;
+  const _StartupFailedApp({required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.error_outline, size: 48),
+                const SizedBox(height: 16),
+                Text(tr('Не удалось запустить приложение'), textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                Text('$error', textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _retrying
+                      ? null
+                      : () {
+                          _retrying = true;
+                          main();
+                        },
+                  child: Text(tr('Повторить')),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ShootingApp extends StatefulWidget {
   final LocalDbService db;
 
@@ -231,9 +288,12 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     }
   }
 
+  Object? _startupError;
+
   @override
   void initState() {
     super.initState();
+    try {
     WidgetsBinding.instance.addObserver(this);
     DemoMode.load(widget.db);
     VoiceSettings.load(widget.db);
@@ -355,6 +415,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
             _store.exerciseFor(s)?.label ?? tr('без упражнения'),
       ),
     );
+    } catch (e, st) {
+      _startupError = e;
+      DemoMode.sendError('initState', e, st);
+    }
   }
 
   @override
@@ -511,6 +575,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_startupError != null) {
+      return _StartupFailedApp(error: _startupError!);
+    }
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AppDataStore>.value(value: _store),
