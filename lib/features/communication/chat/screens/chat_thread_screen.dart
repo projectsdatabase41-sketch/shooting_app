@@ -1251,6 +1251,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   }
 
   Future<void> _retry(ChatMessage m) async {
+    // Без входа сервис бросает «Сначала войдите в чат» — это не ошибка
+    // отправки, а отсутствие сессии (отзыв 03.12).
+    if (!widget.auth.isSignedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Сначала войдите в чат — без входа повторная отправка недоступна'))));
+      return;
+    }
     // Файл крупнее лимита облака повторно через облако не отправить.
     if (m.attachmentLocalPath != null &&
         (m.attachmentSize ?? 0) > ChatMediaUtils.maxDriveBytes) {
