@@ -43,6 +43,8 @@ class TargetViewModel extends ChangeNotifier {
     this.detached = false,
   }) {
     _selectedIndex = session.shots.isEmpty ? -1 : session.shots.length - 1;
+    // Этап «пристрелка завершена» переживает закрытие приложения (отзыв 03.12).
+    _sightingManuallyCompleted = session.extra?['sightingDone'] == true;
     // Упражнения без расписанных серий (созданные до 16.11, импорт) раньше
     // начинались сразу с зачётной мишени — отзыв 17.11: «где пристрелочная
     // мишень?». Пристрелку дописываем только новой тренировке, и один раз:
@@ -356,6 +358,10 @@ class TargetViewModel extends ChangeNotifier {
     final i = _readinessIndex;
     if (i == null || _sightingManuallyCompleted) return;
     _sightingManuallyCompleted = true;
+    session = session.copyWith(extra: {
+      ...?session.extra,
+      'sightingDone': true,
+    });
     final done = session.shots.where((s) => s.seriesNo == i + 1).length;
     final specs = [...exercise.series];
     specs[i] = specs[i].copyWith(shotCount: done < 1 ? 1 : done, clearTimeLimit: true);

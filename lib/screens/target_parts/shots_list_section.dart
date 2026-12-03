@@ -52,7 +52,7 @@ class _ShotsListSection extends StatelessWidget {
         ]),
       ));
       for (var i = 0; i < rows.length; i++) {
-        blocks.add(_row(context, rows[i], last: i == rows.length - 1));
+        blocks.add(_row(context, rows[i], last: i == rows.length - 1, sighting: sighting));
       }
       blocks.add(Padding(
         padding: const EdgeInsets.only(left: 28, top: 1, bottom: 6),
@@ -82,7 +82,7 @@ class _ShotsListSection extends StatelessWidget {
         ]),
       ));
       for (final s in layout.extra) {
-        blocks.add(_row(context, s));
+        blocks.add(_row(context, s, extra: true));
       }
     }
 
@@ -114,7 +114,8 @@ class _ShotsListSection extends StatelessWidget {
   }
 
   /// Одна строка: номер, результат, стрелка направления от центра.
-  Widget _row(BuildContext context, dynamic s, {bool last = false}) {
+  Widget _row(BuildContext context, dynamic s,
+      {bool last = false, bool sighting = false, bool extra = false}) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final score = (s.score as double);
@@ -150,7 +151,11 @@ class _ShotsListSection extends StatelessWidget {
               SizedBox(
                 width: 26,
                 child: Text(
-                '${s.counts ? vm.session.countingShots.indexOf(s) + 1 : s.shotNumber}',
+                sighting
+                    ? 'P${s.shotNumber}'
+                    : extra
+                        ? '/${s.shotNumber}'
+                        : '${vm.session.countingShots.indexOf(s) + 1}',
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
