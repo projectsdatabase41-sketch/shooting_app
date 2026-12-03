@@ -481,7 +481,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             // дешевле, чем разбираться по ошибке в чате.
             const SizedBox(height: 12),
             Text(
-              tr('В этой сборке встроенного ключа нет: ИИ работает через сервер после входа в мессенджер, иначе переключитесь на «Свой ключ» и вставьте свой.'),
+              tr('Бесплатные модели работают через сервер без входа в мессенджер. Можно также переключиться на «Свой ключ» и вставить свой.'),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.error,
                   ),

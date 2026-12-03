@@ -105,7 +105,9 @@ class AiService {
   Future<List<String>> fetchFreeModels({bool freeOnly = true}) async {
     // Через прокси ключей у приложения нет, а список моделей берётся из
     // настроек: нечего и спрашивать у OpenRouter напрямую.
-    if (await proxyProvider?.call() != null) return settings.models;
+    if (!settings.hasOwnKey && await proxyProvider?.call() != null) {
+      return settings.models;
+    }
     final res = await _client
         .get(Uri.parse('$_base/models'), headers: _headers())
         .timeout(_timeout);

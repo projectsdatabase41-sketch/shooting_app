@@ -1,3 +1,4 @@
+import '../features/miniapps/mini_apps_screen.dart';
 import '../widgets/glass_route.dart';
 import '../widgets/app_backdrop.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,15 @@ class SettingsServicesScreen extends StatelessWidget {
           extendBodyBehindAppBar: true,
           appBar: GlassHeader(
             title: Text(tr('Сервисы'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            actions: [
+              IconButton(
+                tooltip: tr('Мини-приложения'),
+                icon: const Icon(Icons.widgets_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MiniAppsScreen()),
+                ),
+              ),
+            ],
           ),
           floatingActionButton: FloatingActionButton(
             tooltip: tr('Добавить сервис'),

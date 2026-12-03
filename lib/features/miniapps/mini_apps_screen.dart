@@ -1,0 +1,403 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../i18n/i18n.dart';
+import '../../services/screen_buttons.dart';
+import '../../state/app_data_store.dart';
+import 'mini_app_models.dart';
+import 'mini_apps_repository.dart';
+
+class MiniAppsScreen extends StatefulWidget {
+  const MiniAppsScreen({super.key});
+
+  @override
+  State<MiniAppsScreen> createState() => _MiniAppsScreenState();
+}
+
+class _MiniAppsScreenState extends State<MiniAppsScreen> {
+  late MiniAppsRepository _repo;
+  List<MiniApp> _apps = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _repo = MiniAppsRepository(context.read<AppDataStore>().db);
+    _apps = _repo.list();
+  }
+
+  Future<void> _edit([MiniApp? app]) async {
+    final res = await Navigator.of(context).push<MiniApp>(MaterialPageRoute(
+      builder: (_) => MiniAppEditorScreen(app: app),
+    ));
+    if (res == null) return;
+    _repo.save(res);
+    setState(() => _apps = _repo.list());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('Мини-приложения')),
+        actions: [
+          IconButton(
+            tooltip: tr('Создать'),
+            icon: const Icon(Icons.add),
+            onPressed: () => _edit(),
+          ),
+        ],
+      ),
+      body: _apps.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  tr('Соберите своё мини-приложение из блоков: текст, таймер, чек-лист, кнопки.'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: _apps.length,
+              itemBuilder: (context, i) {
+                final app = _apps[i];
+                return Card(
+                  child: ListTile(
+                    title: Text(app.name),
+                    subtitle: Text(tr('Блоков: {n}', {'n': app.blocks.length})),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => MiniAppRunScreen(app: app),
+                    )),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (v) {
+                        if (v == 'edit') {
+                          _edit(app);
+                        } else if (v == 'delete') {
+                          _repo.delete(app.id);
+                          setState(() => _apps = _repo.list());
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                            value: 'edit', child: Text(tr('Редактировать'))),
+                        PopupMenuItem(
+                            value: 'delete', child: Text(tr('Удалить'))),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class MiniAppEditorScreen extends StatefulWidget {
+  final MiniApp? app;
+  const MiniAppEditorScreen({super.key, this.app});
+
+  @override
+  State<MiniAppEditorScreen> createState() => _MiniAppEditorScreenState();
+}
+
+class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
+  late final TextEditingController _name =
+      TextEditingController(text: widget.app?.name ?? '');
+  late List<MiniBlock> _blocks = [...?widget.app?.blocks];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addBlock() async {
+    final type = await showModalBottomSheet<MiniBlockType>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final t in MiniBlockType.values)
+            if (t != MiniBlockType.divider)
+              ListTile(
+                title: Text(_typeName(t)),
+                onTap: () => Navigator.pop(ctx, t),
+              ),
+        ]),
+      ),
+    );
+    if (type == null) return;
+    MiniBlock block;
+    switch (type) {
+      case MiniBlockType.timer:
+        block = const MiniBlock(type: MiniBlockType.timer, seconds: 60);
+      case MiniBlockType.checklist:
+        block = const MiniBlock(type: MiniBlockType.checklist, items: ['']);
+      case MiniBlockType.button:
+        block = const MiniBlock(type: MiniBlockType.button, text: '');
+      case _:
+        block = MiniBlock(type: type, text: '');
+    }
+    _blocks.add(block);
+    setState(() {});
+    _editBlock(_blocks.length - 1);
+  }
+
+  Future<void> _editBlock(int i) async {
+    final b = _blocks[i];
+    final text = TextEditingController(text: b.text);
+    final seconds = TextEditingController(text: '${b.seconds}');
+    final items = TextEditingController(text: b.items.join('\n'));
+    final tab = TextEditingController(text: b.tabId);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_typeName(b.type)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (b.type == MiniBlockType.text || b.type == MiniBlockType.heading)
+              TextField(controller: text, decoration: const InputDecoration(labelText: 'Текст')),
+            if (b.type == MiniBlockType.button) ...[
+              TextField(controller: text, decoration: const InputDecoration(labelText: 'Подпись кнопки')),
+              TextField(controller: tab, decoration: const InputDecoration(labelText: 'Раздел (id вкладки, необязательно)')),
+            ],
+            if (b.type == MiniBlockType.timer)
+              TextField(controller: seconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Секунд')),
+            if (b.type == MiniBlockType.checklist)
+              TextField(controller: items, maxLines: 5, decoration: const InputDecoration(labelText: 'Пункты, каждый с новой строки')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Готово'))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      setState(() {
+        _blocks[i] = b.copyWith(
+          text: text.text,
+          seconds: int.tryParse(seconds.text) ?? b.seconds,
+          items: b.type == MiniBlockType.checklist
+              ? [for (final l in items.text.split('\n')) if (l.trim().isNotEmpty) l.trim()]
+              : b.items,
+          tabId: tab.text.trim(),
+        );
+      });
+    }
+    text.dispose();
+    seconds.dispose();
+    items.dispose();
+    tab.dispose();
+  }
+
+  String _typeName(MiniBlockType t) => switch (t) {
+        MiniBlockType.text => tr('Текст'),
+        MiniBlockType.heading => tr('Заголовок'),
+        MiniBlockType.timer => tr('Таймер'),
+        MiniBlockType.checklist => tr('Чек-лист'),
+        MiniBlockType.button => tr('Кнопка'),
+        MiniBlockType.divider => tr('Разделитель'),
+      };
+
+  void _save() {
+    if (_name.text.trim().isEmpty) return;
+    final app = MiniApp(
+      id: widget.app?.id ?? 'mini-${DateTime.now().microsecondsSinceEpoch}',
+      name: _name.text.trim(),
+      blocks: _blocks,
+    );
+    Navigator.pop(context, app);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('Конструктор')),
+        actions: [
+          IconButton(
+              tooltip: tr('Сохранить'),
+              icon: const Icon(Icons.check),
+              onPressed: _save),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _name,
+            decoration: InputDecoration(labelText: tr('Название')),
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < _blocks.length; i++)
+            Card(
+              child: ListTile(
+                title: Text(_typeName(_blocks[i].type)),
+                subtitle: Text(
+                  _blocks[i].type == MiniBlockType.timer
+                      ? '${_blocks[i].seconds} c'
+                      : _blocks[i].type == MiniBlockType.checklist
+                          ? _blocks[i].items.join(', ')
+                          : _blocks[i].text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _editBlock(i),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_upward),
+                    onPressed: i == 0
+                        ? null
+                        : () => setState(() {
+                              final b = _blocks.removeAt(i);
+                              _blocks.insert(i - 1, b);
+                            }),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.arrow_downward),
+                    onPressed: i == _blocks.length - 1
+                        ? null
+                        : () => setState(() {
+                              final b = _blocks.removeAt(i);
+                              _blocks.insert(i + 1, b);
+                            }),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => setState(() => _blocks.removeAt(i)),
+                  ),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.add),
+            label: Text(tr('Добавить блок')),
+            onPressed: _addBlock,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MiniAppRunScreen extends StatefulWidget {
+  final MiniApp app;
+  const MiniAppRunScreen({super.key, required this.app});
+
+  @override
+  State<MiniAppRunScreen> createState() => _MiniAppRunScreenState();
+}
+
+class _MiniAppRunScreenState extends State<MiniAppRunScreen> {
+  final Map<int, int> _left = {};
+  final Map<String, bool> _checked = {};
+  final Map<int, Timer> _timers = {};
+
+  @override
+  void dispose() {
+    for (final t in _timers.values) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+
+  void _toggleTimer(int i, int seconds) {
+    if (_timers[i] != null) {
+      _timers[i]!.cancel();
+      _timers.remove(i);
+      setState(() {});
+      return;
+    }
+    _left[i] = seconds;
+    _timers[i] = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      setState(() {
+        final v = (_left[i] ?? 1) - 1;
+        _left[i] = v;
+        if (v <= 0) {
+          t.cancel();
+          _timers.remove(i);
+        }
+      });
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.app.name)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (var i = 0; i < widget.app.blocks.length; i++)
+            _block(theme, i, widget.app.blocks[i]),
+        ],
+      ),
+    );
+  }
+
+  Widget _block(ThemeData theme, int i, MiniBlock b) {
+    switch (b.type) {
+      case MiniBlockType.heading:
+        return Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Text(b.text,
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+        );
+      case MiniBlockType.text:
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(b.text, style: theme.textTheme.bodyLarge),
+        );
+      case MiniBlockType.divider:
+        return const Divider();
+      case MiniBlockType.timer:
+        final left = _left[i] ?? b.seconds;
+        return Card(
+          child: ListTile(
+            title: Text('${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+                style: theme.textTheme.headlineSmall),
+            subtitle: Text(tr('Таймер')),
+            trailing: IconButton(
+              icon: Icon(_timers[i] == null
+                  ? Icons.play_arrow
+                  : Icons.pause),
+              onPressed: () => _toggleTimer(i, b.seconds),
+            ),
+          ),
+        );
+      case MiniBlockType.checklist:
+        return Card(
+          child: Column(children: [
+            for (var k = 0; k < b.items.length; k++)
+              CheckboxListTile(
+                value: _checked['$i-$k'] == true,
+                title: Text(b.items[k]),
+                onChanged: (v) => setState(() => _checked['$i-$k'] = v ?? false),
+              ),
+          ]),
+        );
+      case MiniBlockType.button:
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FilledButton(
+            onPressed: b.tabId.isEmpty
+                ? null
+                : () {
+                    ScreenButtons.openTab?.call(b.tabId);
+                    Navigator.of(context).maybePop();
+                  },
+            child: Text(b.text.isEmpty ? tr('Открыть') : b.text),
+          ),
+        );
+    }
+  }
+}

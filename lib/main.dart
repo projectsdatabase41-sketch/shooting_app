@@ -348,15 +348,16 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     // в приложении их больше нет. Флаг — в config/chat-config.json (`ai.proxy`),
     // чтобы выключить прокси без выпуска новой версии.
     AiService.proxyProvider = () async {
-      // Включён по умолчанию (ключи в приложении больше не нужны), выключить
-      // можно явным `ai.proxy: false` в конфиге — без выпуска версии.
+      // Ключи бесплатных моделей подарены приложению и живут в воркере,
+      // поэтому ассистент работает и без входа в мессенджер (отзыв 03.12).
       if (RemoteConfig.aiProxyDisabled ||
-          !ModulesSettings.isOn(widget.db, AppModule.assistant) ||
-          !chatAuth.isSignedIn) {
+          !ModulesSettings.isOn(widget.db, AppModule.assistant)) {
         return null;
       }
-      final token = await chatAuth.ensureFreshToken();
-      if (token == null) return null;
+      // Для вошедших токен всё равно передаём — воркер может ужесточить
+      // лимиты позже; сейчас авторизация на /ai не требуется.
+      final token =
+          chatAuth.isSignedIn ? await chatAuth.ensureFreshToken() ?? '' : '';
       return (url: CallService.url, token: token);
     };
     // Поиск в интернете через наш сервер: ключи Tavily в секретах воркера,
