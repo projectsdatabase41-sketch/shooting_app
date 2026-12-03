@@ -412,6 +412,21 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                           ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
+                  // Отзыв 03.12: «деталь 1/2» и одинаковые картинки не дают
+                  // понять, что это за модель. Показываем папку/файл, чтобы
+                  // отличать похожие детали даже при совпадающем превью.
+                  if (m.path.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      m.path,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
