@@ -19,7 +19,8 @@ class WebSearchService {
   /// пробуем следующую.
   static const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
-  bool get configured => settings.geminiKey.isNotEmpty;
+  bool get configured =>
+      settings.tavilyKey.isNotEmpty || settings.geminiKey.isNotEmpty;
 
   /// Поиск через наш сервер (Tavily): ключи живут в секретах воркера, поэтому
   /// работает без своего ключа Gemini. Возвращает адрес воркера и токен
@@ -77,6 +78,65 @@ class WebSearchService {
     }
   }
 
+  /// Прямой поиск через Tavily по своему ключу (отзыв 03.12): без сервера
+  /// и без ключа Gemini.
+  Future<({String text, List<({String title, String url})> sources})?>
+      _searchTavily(String query, {bool structured = false}) async {
+    final key = settings.tavilyKey;
+    if (key.isEmpty) return null;
+    final client = clientFactory();
+    try {
+      final res = await client
+          .post(
+            Uri.parse('https://api.tavily.com/search'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'api_key': key,
+              'query': query,
+              'max_results': 5,
+              'include_answer': true,
+              'search_depth': 'basic',
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is! Map) return null;
+      final answer = '${data['answer'] ?? ''}'.trim();
+      final results = (data['results'] as List? ?? const [])
+          .whereType<Map>()
+          .map((r) => (
+                title: '${r['title'] ?? ''}'.trim(),
+                url: '${r['url'] ?? ''}'.trim(),
+                content:
+                    '${r['content'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim(),
+              ))
+          .where((r) => r.url.isNotEmpty)
+          .toList();
+      if (answer.isEmpty && results.isEmpty) return null;
+      final buf = StringBuffer();
+      if (answer.isNotEmpty) buf.writeln(answer);
+      if (structured) {
+        for (final r in results.take(4)) {
+          if (r.content.isEmpty) continue;
+          buf.writeln('• ${r.title.isEmpty ? r.url : r.title}: '
+              '${_shorten(r.content, 220)}');
+        }
+      }
+      return (
+        text: buf.toString().trim(),
+        sources: [
+          for (final r in results)
+            (title: r.title.isEmpty ? r.url : r.title, url: r.url)
+        ],
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   static String _shorten(String s, int max) => s.length <= max ? s : '${s.substring(0, max - 1)}…';
 
   Future<({String text, List<({String title, String url})> sources})> search(
@@ -84,6 +144,10 @@ class WebSearchService {
       {bool structured = false}) async {
     // Сначала сервер: он умеет искать без ключа пользователя и уже отдаёт
     // отфильтрованный короткий ответ (Tavily + кэш на сутки в R2).
+    if (settings.searchProvider == 'tavily') {
+      final own = await _searchTavily(query, structured: structured);
+      if (own != null) return own;
+    }
     final server = await serverProvider?.call();
     if (server != null) {
       final viaServer = await _searchServer(server, query, structured: structured);

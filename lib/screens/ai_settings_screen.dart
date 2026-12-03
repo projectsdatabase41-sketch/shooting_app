@@ -502,11 +502,34 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           SectionHeader(
             title: tr('Поиск в интернете'),
             subtitle: tr(
-                'Ответ из Google прямо в чате: вставьте бесплатный ключ Gemini (aistudio.google.com → Get API key)'),
+                'Провайдер поиска: Gemini (ключ Google) или свой Tavily. Ключ хранится в защищённом хранилище.'),
           ),
           const SizedBox(height: 12),
-          // Пока ключа нет — рядом маленький ярлычок со стрелкой: открывает сайт,
-          // где ключ выдают, чтобы не искать.
+          DropdownButtonFormField<String>(
+            initialValue: _settings.searchProvider,
+            decoration: InputDecoration(labelText: tr('Провайдер поиска')),
+            items: const [
+              DropdownMenuItem(value: 'gemini', child: Text('Gemini')),
+              DropdownMenuItem(value: 'tavily', child: Text('Tavily')),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              _settings.searchProvider = v;
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            initialValue: _settings.tavilyKey,
+            obscureText: true,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Tavily API Key',
+              helperText: tr('Бесплатный ключ: tavily.com'),
+            ),
+            onChanged: (v) => _settings.tavilyKey = v,
+          ),
+          const SizedBox(height: 12),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _geminiKey,
             builder: (context, v, _) => TextField(

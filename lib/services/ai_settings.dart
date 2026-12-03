@@ -62,6 +62,8 @@ class AiSettings {
   static const String keyModelPriority = 'ai_model_priority';
   static const String keyBaseInstructions = 'ai_base_instructions';
   static const String keyGeminiKey = 'ai_gemini_key';
+  static const String keyTavilyKey = 'ai_tavily_key';
+  static const String keySearchProvider = 'ai_search_provider';
   static const String keyThinkingMode = 'ai_thinking_mode';
   static const String keyChatMode = 'ai_chat_mode';
 
@@ -124,6 +126,14 @@ class AiSettings {
   /// Ключ Google Gemini для поиска в интернете (aistudio.google.com).
   String get geminiKey => _read(keyGeminiKey);
   set geminiKey(String v) => _write(keyGeminiKey, v.trim());
+
+  /// Провайдер поиска в интернете: `gemini` (по умолчанию) или `tavily`.
+  String get searchProvider => _read(keySearchProvider, fallback: 'gemini');
+  set searchProvider(String v) => _write(keySearchProvider, v.trim());
+
+  /// Свой ключ Tavily (альтернатива Gemini).
+  String get tavilyKey => _read(keyTavilyKey);
+  set tavilyKey(String v) => _write(keyTavilyKey, v.trim());
 
   String get baseInstructionsOverride => _read(keyBaseInstructions);
   set baseInstructionsOverride(String v) => _write(keyBaseInstructions, v);
