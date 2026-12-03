@@ -161,7 +161,8 @@ class SessionLogic {
   ) {
     final specs = exercise.series;
     if (specs.isEmpty) {
-      return ((shotNumber - 1) ~/ exercise.seriesSize) + 1;
+      final size = exercise.seriesSize <= 0 ? 1 : exercise.seriesSize;
+      return ((shotNumber - 1) ~/ size) + 1;
     }
 
     var index = 0; // номер серии, с нуля

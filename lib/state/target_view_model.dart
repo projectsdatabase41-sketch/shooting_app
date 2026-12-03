@@ -71,8 +71,11 @@ class TargetViewModel extends ChangeNotifier {
     final list = session.shots.sublist(0, _selectedIndex + 1);
     // После «Матч» пристрелка скрывается и с мишени, не только из списка
     // (отзыв 02.12): на мишени остаются только зачётные.
-    final hideSighting = sightingManuallyCompleted ||
-        (currentSeriesSpec?.counts ?? false);
+    final inCounting = currentSeriesSpec?.counts == true;
+    // Если зачётных выстрелов нет, показываем всё, иначе после удаления
+    // зачётных мишень оставалась пустой (аудит DeepSeek).
+    final hideSighting =
+        inCounting || (sightingManuallyCompleted && session.countingShots.isNotEmpty);
     return hideSighting ? list.where((s) => s.counts).toList() : list;
   }
 
@@ -813,7 +816,10 @@ class TargetViewModel extends ChangeNotifier {
 
   // ---- Персист / lifecycle ----
 
+  bool _disposed = false;
+
   void _persist() {
+    if (_disposed) return;
     _refreshTimersNow();
     if (unlockedForEdit) _dirtySinceUnlock = true;
     if (detached) {
@@ -841,6 +847,7 @@ class TargetViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     disposeSession();
     // Защита от повисшего резолвера: если экран закрылся КАКИМ-ТО ещё

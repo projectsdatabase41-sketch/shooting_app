@@ -130,6 +130,7 @@ Future<void> main() async {
 /// понятно, что пошло не так, и что попробовать.
 class _DbOpenFailedApp extends StatelessWidget {
   final Object error;
+  static bool _retrying = false;
   const _DbOpenFailedApp({required this.error});
 
   @override
@@ -159,7 +160,12 @@ class _DbOpenFailedApp extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: () => main(),
+                    onPressed: _retrying
+                        ? null
+                        : () {
+                            _retrying = true;
+                            main();
+                          },
                     child: Text(tr('Повторить')),
                   ),
                 ],
@@ -202,11 +208,20 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   String? _appliedLocale;
 
   bool _pushOffSent = false;
+  bool _pushInitialized = false;
 
   void _syncPushWithModule() {
     final on = ModulesSettings.isOn(widget.db, AppModule.messenger);
     if (on) {
       _pushOffSent = false;
+      if (!_pushInitialized && mounted) {
+        final auth = ChatAuthService(widget.db);
+        if (auth.isSignedIn) {
+          _pushInitialized = true;
+          PushService(auth).init();
+          _listenForCalls();
+        }
+      }
     } else if (!_pushOffSent) {
       _pushOffSent = true;
       PushService(ChatAuthService(widget.db)).unregisterDevice();
@@ -257,7 +272,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     pushChatTapHandler = _openChatFromPush;
     // Push заданий открывает само задание (у тренера — группу с ним).
     pushTaskTapHandler = _openTaskFromPush;
-    _registerTaskPush();
+    unawaited(_registerTaskPush().catchError((e, st) {
+      DemoMode.sendError('taskPush', e, st);
+    }));
     incomingCallHandler = _openIncomingCall;
     _listenForCalls();
     incomingCallEndHandler = (callId) {
@@ -284,7 +301,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     // поэтому работает без своего ключа Gemini. Свой ключ Gemini, если он
     // введён, остаётся запасным путём.
     WebSearchService.serverProvider = () async {
-      if (!chatAuth.isSignedIn) return null;
+      if (!ModulesSettings.isOn(widget.db, AppModule.assistant) ||
+          !chatAuth.isSignedIn) {
+        return null;
+      }
       final token = await chatAuth.ensureFreshToken();
       if (token == null) return null;
       return (url: CallService.url, token: token);
@@ -292,6 +312,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     if (chatAuth.isSignedIn &&
         ModulesSettings.isOn(widget.db, AppModule.messenger)) {
       PushService(chatAuth).init();
+      _pushInitialized = true;
       // Заранее тянем ICE-серверы (STUN/TURN): к моменту открытия чата
       // список уже в кэше, и P2P стартует без лишнего запроса. Отзыв 18.11:
       // «до минуты до соединения» — часть этого времени уходила на /ice.
@@ -363,8 +384,8 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     if (!accepted && !_seenCalls.add('${data['call_id']}')) return;
     final busy = CallSession.current;
     if (busy != null) {
-      if (busy.callId == data['call_id'])
-        return; // тот же звонок (push + уведомление)
+      if (busy.callId == data['call_id']) return; // тот же звонок
+      if (!_seenCalls.add('${data['call_id']}')) return;
       // Уже разговариваем — второму звонящему «занято».
       CallSession.incoming(auth,
               callId: '${data['call_id']}',
@@ -467,7 +488,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
       _listenForCalls();
       return;
     }
-    if (state == AppLifecycleState.paused) UserCallChannel.stop(); // в фоне звонок придёт push-ом
+    if (state == AppLifecycleState.paused) {
+      UserCallChannel.stop(); // в фоне звонок придёт push-ом
+      _seenCalls.clear();
+    }
     widget.db.flush();
   }
 

@@ -574,7 +574,7 @@ class AppDataStore extends ChangeNotifier {
   /// завершении/уходе с экрана, а также restore из корзины и т.д.).
   /// "Тренировка-призрак" (B.6) — пустая сессия не сохраняется вовсе.
   void upsertSession(TrainingSession session) {
-    if (session.shots.isEmpty) {
+    if (session.shots.isEmpty && session.trash.isEmpty) {
       // "Тренировка-призрак" (B.6) — активных выстрелов нет, сессия не
       // сохраняется вовсе, даже если в корзине что-то есть.
       return;
@@ -743,7 +743,7 @@ class AppDataStore extends ChangeNotifier {
           session.status.name,
           session.startedAt?.toIso8601String(),
           session.finishedAt?.toIso8601String(),
-          '[]',
+          jsonEncode([for (final p in session.pauseIntervals) p.toJson()]),
           session.extra == null ? null : jsonEncode(session.extra),
         ],
       );
