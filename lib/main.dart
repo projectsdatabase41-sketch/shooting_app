@@ -37,6 +37,8 @@ import 'services/firebase_settings.dart';import 'package:shooting_app/features/k
 import 'services/local_db_service.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/modules_settings.dart';
+import 'core/module/spaces.dart';
+import 'services/space_settings.dart';
 import 'services/share_receiver.dart';
 import 'services/user_profile.dart';
 import 'services/news_service.dart';
@@ -438,6 +440,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   final Set<String> _seenCalls = {};
 
   void _openIncomingCall(Map<String, dynamic> data, {required bool accepted}) {
+    if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
     // Гейт до создания CallSession/WebRTC: при выключенном «Общении» даже
     // запоздавший push не должен поднимать звонок и просить камеру/микрофон.
     if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
@@ -479,6 +482,8 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   }
 
   Future<void> _openTaskFromPush(String taskId) async {
+    // Задания — часть пространства «Стрельба»: выключено — push игнорируем.
+    if (!SpaceSettings.isOn(widget.db, AppSpace.shooting)) return;
     final nav = navigatorKey.currentState;
     if (nav == null) return;
     if (_store.isCoach && !_store.isAthlete) {
@@ -507,6 +512,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   }
 
   Future<void> _openChatFromPush(PushChatTarget target) async {
+    if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
     // Старое уведомление из шторки после выключения модуля не должно создавать
     // ChatSyncService и ходить в chat_* (отзыв DeepSeek).
     if (!ModulesSettings.isOn(widget.db, AppModule.messenger)) return;
