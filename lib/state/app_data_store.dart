@@ -601,12 +601,25 @@ class AppDataStore extends ChangeNotifier {
           session.extra == null ? null : jsonEncode(session.extra),
         ],
       );
-      db.db.execute('DELETE FROM shots WHERE session_id = ?', [session.id]);
+      // Точечная запись вместо DELETE + вставки всех выстрелов (аудит
+      // DeepSeek): меньше окно транзакции и нет O(N) на каждый выстрел.
+      final before = {
+        for (final r in db.db.select(
+            'SELECT id FROM shots WHERE session_id = ?', [session.id]))
+          '${r['id']}'
+      };
       for (final shot in session.shots) {
         _insertShot(session.id, shot, trashed: false);
       }
       for (final shot in session.trash) {
         _insertShot(session.id, shot, trashed: true);
+      }
+      final keep = {
+        for (final s in session.shots) s.id,
+        for (final s in session.trash) s.id,
+      };
+      for (final id in before.difference(keep)) {
+        db.db.execute('DELETE FROM shots WHERE id = ?', [id]);
       }
       db.db.execute('COMMIT');
     } catch (_) {
@@ -624,7 +637,7 @@ class AppDataStore extends ChangeNotifier {
 
   void _insertShot(String sessionId, Shot shot, {required bool trashed}) {
     db.db.execute(
-      'INSERT INTO shots (id, session_id, shot_number, series_no, x_mm, y_mm, score, time, is_favorite, is_manually_edited, is_trashed, extra, counts) '
+      'INSERT OR REPLACE INTO shots (id, session_id, shot_number, series_no, x_mm, y_mm, score, time, is_favorite, is_manually_edited, is_trashed, extra, counts) '
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         shot.id,
