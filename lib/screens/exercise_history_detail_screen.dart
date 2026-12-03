@@ -263,8 +263,7 @@ class _DetailBodyState extends State<_DetailBody> {
     final rightBlocks = [
       for (final block in blocks.visible)
         if (block != ExerciseDetailBlock.target &&
-            block != ExerciseDetailBlock.series &&
-            block != ExerciseDetailBlock.chat)
+            block != ExerciseDetailBlock.series)
           block,
     ];
 
