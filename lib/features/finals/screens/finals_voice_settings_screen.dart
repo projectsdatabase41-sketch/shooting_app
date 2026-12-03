@@ -7,6 +7,7 @@ import '../../../services/local_db_service.dart';
 import '../../../widgets/glass_pill.dart';
 import 'finals_voice_clips_screen.dart';
 import '../../../screens/voice_module_screen.dart';
+import '../logic/finals_phrases.dart';
 
 /// Отдельный экран «Голос ИИ для финалов» (открывается из финалов); те же настройки лежат в
 /// настройках ИИ, если добавлен свой ключ.
@@ -48,6 +49,10 @@ class _FinalsVoicePanelState extends State<FinalsVoicePanel> {
   late final _url = TextEditingController(text: VoicePacks.urlOverride(widget.db));
   late final _key = TextEditingController(text: VoicePacks.keyOverride(widget.db));
   late bool _on = VoicePacks.enabled(widget.db);
+  late final Map<String, TextEditingController> _phrases = {
+    for (final p in FinalsPhrases.phases)
+      p: TextEditingController(text: FinalsPhrases.load(widget.db)[p] ?? ''),
+  };
   String? _message;
   bool _busy = false;
 
@@ -56,10 +61,24 @@ class _FinalsVoicePanelState extends State<FinalsVoicePanel> {
     for (final c in [_model, _voice, _url, _key]) {
       c.dispose();
     }
+    for (final c in _phrases.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _save() => VoicePacks.saveSettings(widget.db, model: _model.text, voice: _voice.text, urlOverride: _url.text, enabled: _on, keyOverride: _key.text);
+  void _save() {
+    VoicePacks.saveSettings(widget.db,
+        model: _model.text,
+        voice: _voice.text,
+        urlOverride: _url.text,
+        enabled: _on,
+        keyOverride: _key.text);
+    FinalsPhrases.save(widget.db, {
+      for (final e in _phrases.entries)
+        if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+    });
+  }
 
   Future<void> _prepare() async {
     _save();
@@ -149,6 +168,24 @@ class _FinalsVoicePanelState extends State<FinalsVoicePanel> {
         ),
         obscureText: true,
       ),
+      const SizedBox(height: 12),
+      Text(tr('Свои фразы этапов'),
+          style: theme.textTheme.titleSmall),
+      Text(
+        tr('Пусто — стандартная команда. Впишите свой текст, и диктор скажет его на этом этапе.'),
+        style: theme.textTheme.bodySmall,
+      ),
+      for (final p in FinalsPhrases.phases)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: TextField(
+            controller: _phrases[p],
+            decoration: InputDecoration(
+              labelText: tr(FinalsPhrases.label(p)),
+              hintText: tr('Стандартная фраза'),
+            ),
+          ),
+        ),
       const SizedBox(height: 12),
       ValueListenableBuilder<({int done, int total, String? error})?>(
         valueListenable: VoicePacks.status,

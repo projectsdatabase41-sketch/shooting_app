@@ -1,3 +1,5 @@
+import '../logic/announcer.dart';
+import '../logic/finals_phrases.dart';
 import '../../../services/chat_sync_service.dart';
 import '../../../services/chat_messages_repository.dart';
 import 'dart:async';
@@ -416,6 +418,7 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       },
       rng: rng,
     );
+    PhaseAnnouncer.custom = FinalsPhrases.load(store.db);
     Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => FinalRunScreen(controller: controller, store: store, custom: _custom),
     ));

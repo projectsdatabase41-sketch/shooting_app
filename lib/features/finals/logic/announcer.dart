@@ -98,6 +98,8 @@ class AnnounceTracker {
 /// Команды диктора по смене этапа: «Заряжай», «Старт», «Стоп», «Финал окончен».
 /// [phase] — имя этапа (sighting/loading/shooting/grace/finished).
 class PhaseAnnouncer {
+  /// Свои фразы этапов из настроек финала (ключ — sighting/loading/...).
+  static Map<String, String> custom = const {};
   String? _last;
   bool _loadingCalled = false;
 
@@ -107,6 +109,11 @@ class PhaseAnnouncer {
   String? update(String phase, {required int secondsLeft, required bool announcing}) {
     String? say;
     lastRef = null;
+    final own = custom[phase]?.trim() ?? '';
+    if (phase != _last && own.isNotEmpty) {
+      _last = phase;
+      return own;
+    }
     // Сброс при входе в этап — до проверки «Заряжай», иначе флаг сбрасывался сразу после
     // команды и она звучала второй раз на следующем тике.
     if (phase != _last && phase == 'loading') _loadingCalled = false;
