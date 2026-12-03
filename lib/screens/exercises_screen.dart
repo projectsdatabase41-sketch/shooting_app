@@ -134,6 +134,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                       series: ex.series,
                       stance: _stanceFor(ex),
                       weapon: _weaponFor(face),
+                      official: ex.isOfficial,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                             builder: (_) =>
@@ -280,6 +281,7 @@ class _ExerciseCard extends StatelessWidget {
   final List<SeriesSpec> series;
   final StanceKind stance;
   final WeaponKind weapon;
+  final bool official;
   final VoidCallback onTap;
   final VoidCallback onRename;
   final VoidCallback onMerge;
@@ -295,6 +297,7 @@ class _ExerciseCard extends StatelessWidget {
     required this.stance,
     required this.weapon,
     required this.onTap,
+    this.official = false,
   });
 
   @override
@@ -348,7 +351,9 @@ class _ExerciseCard extends StatelessWidget {
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: series.isEmpty
+                      children: [
+                        if (official) _MiniChip(text: tr('ISSF')),
+                        ...(series.isEmpty
                           // Старое упражнение описывается парой чисел.
                           ? [
                               _MiniChip(
@@ -374,7 +379,8 @@ class _ExerciseCard extends StatelessWidget {
                                           : spec.name,
                                   muted: !spec.counts,
                                 ),
-                            ],
+                            ]),
+                      ],
                     ),
                   ],
                 ),
