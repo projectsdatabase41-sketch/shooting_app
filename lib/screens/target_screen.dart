@@ -712,12 +712,20 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             tooltip: tr('Завершить тренировку'),
             onTap: () {
               vm.finish();
-              Navigator.of(context).popUntil((r) => r.isFirst);
+              _exitAfterFinish(context);
             },
           ),
         ]),
       ),
     ]);
+  }
+
+  /// Выход после завершения: поднимаемся на один уровень (история/список),
+  /// а не прыгаем в корень. Встроенная вкладка (canPop == false) остаётся на
+  /// главном и сама покажет список, когда сессия станет завершённой.
+  void _exitAfterFinish(BuildContext context) {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) nav.pop();
   }
 
   /// Шапка тренировки: название + изготовка слева, таймер, пауза и выход.
@@ -743,7 +751,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             // После завершения «назад» не должен возвращать во вторую копию
             // тренировки: уходим сразу на главный экран (отзыв 02.12).
             if (vm.session.status == SessionStatus.finished) {
-              Navigator.of(context).popUntil((r) => r.isFirst);
+              _exitAfterFinish(context);
               return;
             }
             vm.pause();
@@ -1060,7 +1068,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             tooltip: tr('Завершить тренировку'),
             onTap: () {
               vm.finish();
-              Navigator.of(context).popUntil((r) => r.isFirst);
+              _exitAfterFinish(context);
             },
           ),
         ]),
