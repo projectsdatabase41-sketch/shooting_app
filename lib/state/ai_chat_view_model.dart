@@ -1,3 +1,4 @@
+import '../services/drive_models_catalog.dart';
 import '../logic/friendly_error.dart';
 import 'dart:async';
 
@@ -276,6 +277,20 @@ class AiChatViewModel extends ChangeNotifier {
       ];
       final askedAt = DateTime.now();
       var contextBlock = ctx.buildContextBlock(askedAt);
+      // Каталог 3D-моделей: имена, папки и категории — чтобы ИИ мог
+      // подсказать, где лежит деталь (отзыв 04.12). Полное содержимое
+      // моделей не передаём.
+      if (!DriveModelsCatalog.isLoaded) {
+        await DriveModelsCatalog.load();
+      }
+      final catalog = DriveModelsCatalog.items;
+      if (catalog.isNotEmpty) {
+        final lines = [
+          for (final m in catalog.take(80))
+            '${m.name}|${m.category}|${m.path}'
+        ];
+        contextBlock += '\n\n3D CATALOG (name|category|path):\n${lines.join('\n')}';
+      }
       _setPhase(/*tr*/ 'Формулирую ответ');
       final reply = await service.ask(
         task: 'chat',
