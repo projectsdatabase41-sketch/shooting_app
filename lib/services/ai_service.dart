@@ -594,10 +594,14 @@ class AiService {
     final parsedNote = _splitNote(parsedApp.$1);
     final parsedFeedback = _splitFeedback(parsedNote.$1);
 
-    // Модель зарассуждалась и до ответа не дошла. Это не ответ, а
-    // мусор — пробуем следующую модель в цепочке вместо того, чтобы
-    // показывать пользователю обрывок чужих мыслей.
-    if (parsedFeedback.$1.trim().isEmpty) {
+    // Ответ может состоять ТОЛЬКО из tool-блока (например, ```exercise):
+    // это нормальный ответ, а не «модель не дошла» (аудит Синего).
+    final hasTool = parsedChart.$2 != null ||
+        parsedExercise.$2 != null ||
+        parsedNote.$2 != null ||
+        parsedFeedback.$2 != null ||
+        parsedApp.$2 != null;
+    if (parsedFeedback.$1.trim().isEmpty && !hasTool) {
       throw const AiException('модель не дошла до ответа');
     }
 
@@ -661,7 +665,9 @@ class AiService {
     Map<String, dynamic>? parse(String body) {
       try {
         final decoded = jsonDecode(body.trim());
-        if (decoded is Map<String, dynamic> && chartTypes.contains('${decoded['type']}'.toLowerCase())) return decoded;
+        if (decoded is Map<String, dynamic> && _validChartSpec(decoded)) {
+          return decoded;
+        }
       } catch (_) {
         // некорректный JSON — не график
       }
@@ -687,6 +693,47 @@ class AiService {
       text = text.replaceRange(m.start, m.end, '');
     }
     return (text.trim(), last);
+  }
+
+  /// Проверка графика до отрисовки: кривые данные (x из 5, values из 6,
+  /// разные lengths, pie с одной точкой/нулём) раньше роняли экран.
+  static bool _validChartSpec(Map<String, dynamic> s) {
+    final type = '${s['type']}'.toLowerCase();
+    if (!chartTypes.contains(type)) return false;
+    final title = s['title'];
+    if (title != null && title is! String) return false;
+    if (type == 'table') {
+      final cols = s['columns'];
+      final rows = s['rows'];
+      if (cols is! List || cols.isEmpty || cols.length > 4) return false;
+      if (cols.any((c) => c is! String)) return false;
+      if (rows is! List || rows.isEmpty || rows.length > 8) return false;
+      for (final r in rows) {
+        if (r is! List || r.length != cols.length) return false;
+        if (r.any((v) => v is! num && v is! String)) return false;
+      }
+      return true;
+    }
+    final x = s['x'];
+    final series = s['series'];
+    if (x is! List || x.isEmpty || x.length > 50) return false;
+    if (x.any((v) => v is! String)) return false;
+    if (series is! List || series.isEmpty || series.length > 3) return false;
+    for (final sr in series) {
+      if (sr is! Map) return false;
+      if (sr['name'] is! String) return false;
+      final values = sr['values'];
+      if (values is! List || values.length != x.length) return false;
+      if (values.any((v) => v is! num)) return false;
+      if (type == 'pie') {
+        if (series.length != 1) return false;
+        if (values.length > 6) return false;
+        final nums = values.cast<num>();
+        if (nums.any((v) => v < 0)) return false;
+        if (nums.fold<num>(0, (a, b) => a + b) <= 0) return false;
+      }
+    }
+    return true;
   }
 
   /// Мишени, которые модель вправе называть в предложенном упражнении —

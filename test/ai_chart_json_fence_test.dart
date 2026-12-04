@@ -12,8 +12,10 @@ void main() {
     final (t2, c2) = AiService.splitChart(plain);
     expect(c2, isNull);
     expect(t2, plain);
+    // Пустой series отклоняется валидатором (кривой график раньше ронял
+    // экран); блок всё равно вырезается из текста.
     final (t3, c3) = AiService.splitChart('x ```chart\n{"type":"line","series":[]}\n``` y');
-    expect(c3, isNotNull);
+    expect(c3, isNull);
     expect(t3.contains('chart'), isFalse);
   });
 }
