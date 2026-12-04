@@ -480,6 +480,8 @@ line/bar/pie: x and every values equal length, up to 3 series. table: up to 4 co
 or with "series":[{"name":"Match","shot_count":40,"counts":true}]. target_face_code: rifle_10m, pistol_10m, rifle_50m, pistol_25m.
 ```3d - only when asked to open/show a 3D model; use an id from 3D CATALOG:
 {"id":"<id>","name":"<name>"}
+```pdf - only when asked to merge/split/convert PDFs; propose, do not claim done:
+{"action":"merge|split|convert|info","files":["name.pdf"],"hint":"..."}
 ```appearance - only when asked to change the look: changed keys of CONTEXT "appearance" - blur 0..1, transparency 0..1, mode auto|manual|off, hue 0..360, sat 0..1.5.
 ```feedback - only when asked: {"text":"..."} - anonymous, no names or personal data; the user presses Send.
 ''';

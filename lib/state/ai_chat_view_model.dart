@@ -52,6 +52,9 @@ class AiMessage {
   /// Найденная 3D-модель (```3d): id и имя для открытия.
   final Map<String, dynamic>? model3d;
 
+  /// Предложенная PDF-операция (```pdf).
+  final Map<String, dynamic>? pdfAction;
+
   /// Фото, приложенное к своему вопросу (только у `fromUser`) — показывается
   /// в пузыре как обычное вложение. Не сохраняется (весь разговор
   /// эфемерный, см. докстринг класса), уходит модели один раз, при отправке.
@@ -74,6 +77,7 @@ class AiMessage {
     this.appearance,
     this.appearanceApplied = false,
     this.model3d,
+    this.pdfAction,
     this.imageBytes,
   });
 
@@ -96,6 +100,7 @@ class AiMessage {
         appearance: appearance,
         appearanceApplied: appearanceApplied ?? this.appearanceApplied,
         model3d: model3d,
+        pdfAction: pdfAction,
       );
 }
 
@@ -352,6 +357,7 @@ class AiChatViewModel extends ChangeNotifier {
         feedback: reply.feedback,
         appearance: reply.appearance,
         model3d: reply.model3d,
+        pdfAction: reply.pdfAction,
       ));
       // Пишем КАЖДЫЙ обмен как есть, без лишнего вызова модели на
       // сжатие (решение пользователя, пункт 10: "лучше в раг каждый

@@ -35,6 +35,9 @@ class AiReply {
   /// Модель 3D из каталога (```3d): id и имя для открытия во вьюере.
   final Map<String, dynamic>? model3d;
 
+  /// Предложенная операция PDF (```pdf): merge/split/convert/info.
+  final Map<String, dynamic>? pdfAction;
+
   /// Предложенный отзыв о приложении (```feedback), пункт 10 списка
   /// правок — тоже показ-на-подтверждение, не отправляется молча.
   final Map<String, dynamic>? feedback;
@@ -52,6 +55,7 @@ class AiReply {
     this.feedback,
     this.appearance,
     this.model3d,
+    this.pdfAction,
   });
 }
 
@@ -622,6 +626,7 @@ class AiService {
     final parsedNote = _splitNote(parsedApp.$1);
     final parsedFeedback = _splitFeedback(parsedNote.$1);
     final parsedModel = _splitModel3d(parsedFeedback.$1);
+    final parsedPdf = _splitPdf(parsedModel.$1);
 
     // Ответ может состоять ТОЛЬКО из tool-блока (например, ```exercise):
     // это нормальный ответ, а не «модель не дошла» (аудит Синего).
@@ -630,19 +635,21 @@ class AiService {
         parsedNote.$2 != null ||
         parsedFeedback.$2 != null ||
         parsedApp.$2 != null ||
-        parsedModel.$2 != null;
-    if (parsedModel.$1.trim().isEmpty && !hasTool) {
+        parsedModel.$2 != null ||
+        parsedPdf.$2 != null;
+    if (parsedPdf.$1.trim().isEmpty && !hasTool) {
       throw const AiException('модель не дошла до ответа');
     }
 
     return AiReply(
-      text: parsedModel.$1,
+      text: parsedPdf.$1,
       chart: parsedChart.$2,
       exercise: parsedExercise.$2,
       note: parsedNote.$2,
       feedback: parsedFeedback.$2,
       appearance: parsedApp.$2,
       model3d: parsedModel.$2,
+      pdfAction: parsedPdf.$2,
       model: model,
       reasoning: reasoning.isEmpty ? null : reasoning,
     );
@@ -780,6 +787,36 @@ class AiService {
         final id = '${d['id'] ?? ''}'.trim();
         if (id.isNotEmpty && id.length <= 120) {
           last = {'id': id, 'name': '${d['name'] ?? ''}'.trim()};
+        }
+      } catch (_) {}
+      text = text.replaceRange(m.start, m.end, '');
+    }
+    return (text.trim(), last);
+  }
+
+  /// Отделяет блок ```pdf {"action":"merge|split|convert|info","files":[...]}.
+  /// Операция только предлагается: выполняет её экран PDF-инструментов.
+  static (String, Map<String, dynamic>?) _splitPdf(String raw) {
+    final matches =
+        RegExp(r'```pdf\s*([\s\S]*?)```').allMatches(raw).toList();
+    if (matches.isEmpty) return (raw, null);
+    const allowed = {'merge', 'split', 'convert', 'info'};
+    var text = raw;
+    Map<String, dynamic>? last;
+    for (final m in matches) {
+      try {
+        final d = jsonDecode(m.group(1)!.trim()) as Map<String, dynamic>;
+        final action = '${d['action'] ?? ''}'.toLowerCase();
+        final files = [
+          for (final f in (d['files'] as List? ?? const []))
+            if (f is String && f.trim().isNotEmpty) f.trim()
+        ].take(10).toList();
+        if (allowed.contains(action) && (files.isNotEmpty || action == 'info')) {
+          last = {
+            'action': action,
+            'files': files,
+            'hint': '${d['hint'] ?? ''}'.trim(),
+          };
         }
       } catch (_) {}
       text = text.replaceRange(m.start, m.end, '');

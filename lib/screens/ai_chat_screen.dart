@@ -1,3 +1,4 @@
+import '../features/knowledge/screens/pdf_tools_screen.dart';
 import '../features/content/viewer/step_viewer_screen.dart';
 import '../services/drive_models_catalog.dart';
 import '../core/module/module_gate.dart';
@@ -1143,6 +1144,10 @@ class _Bubble extends StatelessWidget {
                 const SizedBox(height: 8),
                 _Model3dCard(spec: message.model3d!),
               ],
+              if (message.pdfAction != null) ...[
+                const SizedBox(height: 8),
+                _PdfActionCard(spec: message.pdfAction!),
+              ],
               if (message.note != null) ...[
                 const SizedBox(height: 8),
                 _NoteProposalCard(
@@ -1898,6 +1903,31 @@ class _Model3dCard extends StatelessWidget {
             : () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => StepViewerScreen(
                     modelUrl: DriveModelsCatalog.modelUrl(id)))),
+      ),
+    );
+  }
+}
+
+class _PdfActionCard extends StatelessWidget {
+  final Map<String, dynamic> spec;
+  const _PdfActionCard({required this.spec});
+  @override
+  Widget build(BuildContext context) {
+    final action = '${spec['action'] ?? ''}';
+    final files = [for (final f in (spec['files'] as List? ?? const [])) '$f'];
+    final hint = '${spec['hint'] ?? ''}'.trim();
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.picture_as_pdf_outlined),
+        title: Text(tr('PDF: {a}', {'a': action})),
+        subtitle: Text(
+          files.isEmpty ? (hint.isEmpty ? tr('Открыть PDF-инструменты') : hint) : files.join(', '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const PdfToolsScreen())),
       ),
     );
   }
