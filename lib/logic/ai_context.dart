@@ -212,9 +212,28 @@ class AiContext {
     final q = question.toLowerCase();
     if (q.length < 4) return false;
     for (final words in _appGuideSectionWords.values) {
-      if (words.any(q.contains)) return true;
+      for (final w in words) {
+        if (_wordHit(q, w)) return true;
+      }
     }
     return false;
+  }
+
+  /// Проверка слова/основы с границами по кириллице: `contains('диск')`
+  /// ловил «дисквалификацию», `contains('баз')` — «базовый курс», `пин` —
+  /// «спин». Короткие основы требуют точного слова, длинные — только
+  /// начала слова (стемы вроде «резервн»).
+  static bool _wordHit(String q, String w) {
+    if (w.contains(' ')) return q.contains(w);
+    final escaped = RegExp.escape(w);
+    if (w.length <= 5) {
+      return RegExp('(?<![а-яёa-z])$escaped(?![а-яёa-z])',
+              caseSensitive: false, unicode: true)
+          .hasMatch(q);
+    }
+    return RegExp('(?<![а-яёa-z])$escaped',
+            caseSensitive: false, unicode: true)
+        .hasMatch(q);
   }
 
   /// Загружает справочник (один раз), выбирает секцию под [question] и кладёт
@@ -584,8 +603,10 @@ Notes: only when explicitly asked to save a note, add a ```note block at the end
     if (comments.isNotEmpty) {
       b.writeln('comments (level|target|author|text|date):');
       for (final c in comments.take(40)) {
+        final raw = '${c['text'] ?? ''}';
+        final txt = raw.length > 500 ? '${raw.substring(0, 497)}…' : raw;
         b.writeln('${c['level']}|${c['shot_id'] ?? c['series_no'] ?? '-'}|'
-            '${c['author_role']}|${c['text']}|${c['created_at']}');
+            '${c['author_role']}|$txt|${c['created_at']}');
       }
       if (comments.length > 40) b.writeln('…ещё ${comments.length - 40}');
     }
@@ -594,8 +615,10 @@ Notes: only when explicitly asked to save a note, add a ```note block at the end
       // Кратко: дата и суть, без списка id тренировок — моделям это ничего
       // не скажет, а место в контексте займёт.
       b.writeln('past_conversations:');
-      for (final p in pastSummaries) {
-        b.writeln('${_dt(p.periodStart)}: ${p.summary}');
+      for (final p in pastSummaries.take(10)) {
+        final raw = p.summary;
+        final txt = raw.length > 600 ? '${raw.substring(0, 597)}…' : raw;
+        b.writeln('${_dt(p.periodStart)}: $txt');
       }
     }
 
@@ -644,11 +667,11 @@ Notes: only when explicitly asked to save a note, add a ```note block at the end
     // Спортсмены тренера: по имени — чтобы не путать людей.
     if (athletes.isNotEmpty) {
       b.writeln('athletes (name|date|exercise|shots|total|average):');
-      for (final a in athletes) {
+      for (final a in athletes.take(20)) {
         final list = a.sessions.where((t) => t.shots.isNotEmpty).toList()
           ..sort((x, y) => (y.startedAt ?? DateTime(0))
               .compareTo(x.startedAt ?? DateTime(0)));
-        final take = list.take(15).toList();
+        final take = list.take(10).toList();
         for (final t in take) {
           b.writeln('${a.name} (NOT the user)|${_dt(t.startedAt) ?? '-'}|'
               '${a.nameOf(t)}|${t.shots.length}|${_num(t.totalScore)}|'

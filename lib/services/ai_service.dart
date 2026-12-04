@@ -311,6 +311,9 @@ class AiService {
       _coolUntil[key] = DateTime.now().add(const Duration(seconds: 60));
 
   static final Map<String, DateTime> _modelCoolUntil = {};
+  /// Модели, получившие лимит через прокси: раньше прокси-путь не знал
+  /// об «остывании» и каждый вопрос начинал с той же залипшей модели.
+  static final Map<String, DateTime> _proxyCoolUntil = {};
 
   @visibleForTesting
   static void markModelLimited(String key, String model) =>
@@ -325,10 +328,19 @@ class AiService {
     return [...models.where((m) => !cool(m)), ...models.where(cool)];
   }
 
+  /// Порядок перебора через прокси: сначала не получавшие лимит.
+  @visibleForTesting
+  static List<String> orderProxyModels(List<String> models) {
+    final now = DateTime.now();
+    bool cool(String m) => _proxyCoolUntil[m]?.isAfter(now) ?? false;
+    return [...models.where((m) => !cool(m)), ...models.where(cool)];
+  }
+
   @visibleForTesting
   static void resetKeyState() {
     _modelCoolUntil.clear();
     _coolUntil.clear();
+    _proxyCoolUntil.clear();
     _cursor = 0;
   }
 
@@ -399,13 +411,15 @@ class AiService {
     // Если прокси не ответил ни одной моделью, а свои ключи есть — тихо
     // уходим на прямой путь, чтобы ассистент не «падал» из-за сервера.
     if (proxy != null) {
-      final models = onlyModel != null ? [onlyModel] : chain;
+      final models = onlyModel != null ? [onlyModel] : orderProxyModels(chain);
       for (final model in models) {
         try {
           return await _askViaProxy(proxy, model, messages,
               timeout: preferReasoning ? const Duration(seconds: 100) : null);
         } on RateLimitedException catch (e) {
           anyRateLimited = true;
+          _proxyCoolUntil[model] =
+              DateTime.now().add(const Duration(seconds: 60));
           errors.add('$model: ${e.message}');
         } on AiException catch (e) {
           errors.add('$model: ${e.message}');
