@@ -77,6 +77,11 @@ class KnowledgeService {
   final AiService aiService;
   late final KnowledgeColumnDiscovery _discovery = KnowledgeColumnDiscovery(db);
 
+  /// Блок APP GUIDE для текущего поиска. Экран чата передаёт его в
+  /// systemPrompt явно, чтобы два параллельных вопроса не затирали друг
+  /// друга через статик AiContext.appGuideBlock (аудит Синего).
+  String? lastAppGuide;
+
   final http.Client _client;
 
   KnowledgeService(
@@ -434,7 +439,7 @@ class KnowledgeService {
     // вопрос только сюда (systemPrompt он собирает позже, синхронно), поэтому
     // блок «ИНСТРУКЦИИ ПРИЛОЖЕНИЯ» готовится здесь: ставится ДО сборки
     // промпта и честно сбрасывается, если вопрос сменился на посторонний.
-    await AiContext.prepareAppGuide(trimmed);
+    lastAppGuide = await AiContext.prepareAppGuide(trimmed);
     // Отзыв владельца 26.11: если вопрос о приложении, книжные материалы в
     // контекст не подмешиваем — иначе на «что это за приложение» модель
     // цитировала случайные страницы книг («Приложение B…», «tags: …»).

@@ -242,7 +242,7 @@ class AiContext {
   /// Вызывается из KnowledgeService.search (причина — см. комментарий BLOCK
   /// выше). Сбои чтения ассета гасим: ассистент просто отвечает без блока,
   /// падение справочника не должно ломать чат.
-  static Future<void> prepareAppGuide(String question) async {
+  static Future<String?> prepareAppGuide(String question) async {
     final q = question.toLowerCase();
     if (q.length >= 4) {
       final sections = await _loadAppGuide();
@@ -261,14 +261,16 @@ class AiContext {
         }
         final body = best == null ? null : sections[best];
         if (body != null) {
-          appGuideBlock = _cropAppGuide(body, q);
-          return;
+          final block = _cropAppGuide(body, q);
+          appGuideBlock = block;
+          return block;
         }
       }
     }
     // Не про приложение (или секцию не определить) — блок НЕ добавляем,
     // чтобы обычный вопрос не дорожал (решение в задаче E).
     appGuideBlock = null;
+    return null;
   }
 
   static Future<Map<String, String>?> _loadAppGuide() {
@@ -395,7 +397,8 @@ class AiContext {
       {String? customInstructions,
       bool coachMode = false,
       String? baseOverride,
-      AiProfile profile = AiProfile.normal}) {
+      AiProfile profile = AiProfile.normal,
+      String? appGuide}) {
     // Быстрый режим — свой короткий промпт (он не переопределяется: смысл
     // режима в малом объёме); остальные — общая база, её можно править.
     final base = profile == AiProfile.fast
@@ -409,7 +412,7 @@ class AiContext {
     // для вопросов о приложении, поэтому обычный стрелковый вопрос платит за
     // него ноль. Тексты секций — на русском: это ДАННЫЕ (как и цитаты книг),
     // а не правила; сами правила промпта остаются на английском.
-    final guide = appGuideBlock?.trim();
+    final guide = (appGuide ?? appGuideBlock)?.trim();
     final withGuide = (guide == null || guide.isEmpty)
         ? withCoach
         : '$withCoach\n'

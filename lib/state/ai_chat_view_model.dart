@@ -295,6 +295,7 @@ class AiChatViewModel extends ChangeNotifier {
           customInstructions: service.settings.customInstructions,
           coachMode: rawCtx.coachMode,
           baseOverride: service.settings.baseInstructionsOverride,
+          appGuide: knowledge.lastAppGuide,
           profile: notes.isNotEmpty
               ? AiProfile.think
               : mode == 'fast'
