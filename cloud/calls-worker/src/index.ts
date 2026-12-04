@@ -566,7 +566,7 @@ export default {
       const ip = req.headers.get('cf-connecting-ip') || 'unknown';
       const limiter = env.USAGE.get(env.USAGE.idFromName('ai-rate'));
       const r = await limiter.fetch(
-        `https://u/rate?k=${encodeURIComponent(ip)}&limit=30&window=60`,
+        `https://u/rate?k=${encodeURIComponent('m:' + ip)}&limit=30&window=60`,
       );
       const rl = (await r.json()) as { ok: boolean; retryAfter?: number };
       if (!rl.ok) {
@@ -578,6 +578,24 @@ export default {
             'retry-after': `${rl.retryAfter ?? 60}`,
           },
         });
+      }
+      // Суточный лимит: 50 запросов ИИ в сутки на IP (решение владельца).
+      const d = await limiter.fetch(
+        `https://u/rate?k=${encodeURIComponent('d:' + ip)}&limit=50&window=86400`,
+      );
+      const dl = (await d.json()) as { ok: boolean; retryAfter?: number };
+      if (!dl.ok) {
+        return new Response(
+          JSON.stringify({ error: 'daily_limit', limit: 50 }),
+          {
+            status: 429,
+            headers: {
+              ...cors,
+              'content-type': 'application/json',
+              'retry-after': `${dl.retryAfter ?? 86400}`,
+            },
+          },
+        );
       }
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const model = String(body.model ?? '').trim();
