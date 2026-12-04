@@ -243,6 +243,40 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               ),
           ]),
           const SizedBox(height: 16),
+          Text(tr('СТП по сериям'),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Container(
+            height: 160,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: CustomPaint(
+              painter: _StpPainter(
+                series: [
+                  for (final shots in layout.series)
+                    (
+                      series: 0,
+                      x: shots.isEmpty
+                          ? 0.0
+                          : shots.fold<double>(0, (a, sh) => a + sh.xMm) /
+                              shots.length,
+                      y: shots.isEmpty
+                          ? 0.0
+                          : shots.fold<double>(0, (a, sh) => a + sh.yMm) /
+                              shots.length,
+                    )
+                ],
+                color: cs.primary,
+                axis: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(tr('Динамика результата'),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
@@ -545,4 +579,56 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(tr('Отчёт скопирован'))));
   }
+}
+
+/// Траектория СТП по сериям: точка = среднее x/y серии, линия — переход.
+class _StpPainter extends CustomPainter {
+  final List<({int series, double x, double y})> series;
+  final Color color;
+  final Color axis;
+  _StpPainter({required this.series, required this.color, required this.axis});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final axisPaint = Paint()
+      ..color = axis.withValues(alpha: 0.4)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
+    canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
+    if (series.isEmpty) return;
+    var far = 1.0;
+    for (final p in series) {
+      far = math.max(far, math.max(p.x.abs(), p.y.abs()));
+    }
+    final scale = (size.shortestSide / 2 - 12) / far;
+    final path = Path();
+    for (var i = 0; i < series.length; i++) {
+      final p = series[i];
+      final off = c + Offset(p.x * scale, -p.y * scale);
+      if (i == 0) {
+        path.moveTo(off.dx, off.dy);
+      } else {
+        path.lineTo(off.dx, off.dy);
+      }
+      canvas.drawCircle(off, 4, Paint()..color = color);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1}',
+            style: TextStyle(color: axis, fontSize: 10)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, off + const Offset(5, -12));
+    }
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StpPainter old) =>
+      old.series != series || old.color != color;
 }
