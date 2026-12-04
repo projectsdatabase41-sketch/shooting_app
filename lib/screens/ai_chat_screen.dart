@@ -1885,6 +1885,25 @@ class _ReasoningBlockState extends State<_ReasoningBlock> {
   }
 }
 
+Future<bool> _confirmAiAction(BuildContext context, String title) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(tr('Действие предложено ИИ. Выполнить?')),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Отмена'))),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Выполнить'))),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 class _Model3dCard extends StatelessWidget {
   final Map<String, dynamic> spec;
   const _Model3dCard({required this.spec});
@@ -1900,9 +1919,16 @@ class _Model3dCard extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: id.isEmpty
             ? null
-            : () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StepViewerScreen(
-                    modelUrl: DriveModelsCatalog.modelUrl(id)))),
+            : () async {
+                if (!await _confirmAiAction(
+                    context, tr('Открыть 3D-модель?'))) {
+                  return;
+                }
+                if (!context.mounted) return;
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => StepViewerScreen(
+                        modelUrl: DriveModelsCatalog.modelUrl(id))));
+              },
       ),
     );
   }
@@ -1926,8 +1952,15 @@ class _PdfActionCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PdfToolsScreen())),
+        onTap: () async {
+          if (!await _confirmAiAction(
+              context, tr('Открыть PDF-инструменты?'))) {
+            return;
+          }
+          if (!context.mounted) return;
+          await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PdfToolsScreen()));
+        },
       ),
     );
   }
