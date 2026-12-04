@@ -425,8 +425,15 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         ],
       ],
     ));
-    await Printing.sharePdf(
-        bytes: await doc.save(), filename: 'nexus-report.pdf');
+    try {
+      await Printing.sharePdf(
+          bytes: await doc.save(), filename: 'nexus-report.pdf');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('Не удалось открыть PDF: {e}', {'e': '$e'}))));
+      }
+    }
   }
 
   Future<void> _copy(layout) async {

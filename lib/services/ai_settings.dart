@@ -277,7 +277,14 @@ class AiSettings {
         .toList();
     // Смена провайдера на DeepSeek: у него свои имена моделей, старые
     // OpenRouter-слаги дают 400. Оставляем только поддерживаемые.
-    if (apiBaseUrl.contains('api.deepseek.com')) {
+    // deepseek-* модели работают только на api.deepseek.com: на OpenRouter
+    // они дают 403/400 и срывают ответ (отзыв 04.12).
+    final base = apiBaseUrl;
+    final deepseekNames = {'deepseek-flash', 'deepseek-v4-pro'};
+    if (base.contains('openrouter.ai')) {
+      list.removeWhere(deepseekNames.contains);
+    }
+    if (base.contains('api.deepseek.com')) {
       const supported = {'deepseek-flash', 'deepseek-v4-pro'};
       final own = list.where(supported.contains).toList();
       return own.isEmpty ? const ['deepseek-flash', 'deepseek-v4-pro'] : own;
