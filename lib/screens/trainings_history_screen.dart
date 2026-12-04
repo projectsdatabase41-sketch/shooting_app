@@ -1,3 +1,4 @@
+import '../models/shot.dart';
 import '../logic/friendly_error.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -130,7 +131,8 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
                   final when = s.startedAt == null
                       ? ''
                       : tr(' от {p}', {'p': df.format(s.startedAt!)});
-                  final empty = s.shots.isEmpty;
+                  final counted = s.countingShots.toList();
+                  final empty = counted.isEmpty;
                   return SwipeToDelete(
                     itemKey: s.id,
                     // Пустую тренировку удалять не жалко, и длинное
@@ -144,7 +146,7 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
                         ? tr('В этой тренировке нет ни одного выстрела.')
                         : tr(
                             'Тренировка{when} и все {length} выстрелов будут удалены из базы без возможности восстановить.',
-                            {'when': when, 'length': s.shots.length}),
+                            {'when': when, 'length': counted.length}),
                     confirmLabel: empty ? tr('Да') : tr('Удалить навсегда'),
                     cancelLabel: empty ? tr('Нет') : tr('Отмена'),
                     // Помечает на удаление сразу и толкает в облако тут же —
@@ -165,9 +167,10 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
                       subtitle: s.startedAt == null
                           ? tr('Не начата')
                           : df.format(s.startedAt!),
-                      shots: s.shots.length,
-                      totalScore: s.totalScore,
-                      totalWhole: _wholeScore(s),
+                      shots: counted.length,
+                      totalScore: counted.fold<double>(
+                          0, (a, sh) => a + sh.score),
+                      totalWhole: _wholeScore(counted),
                       status: s.status,
                       // Завершённую тренировку открываем новым экраном
                       // просмотра (раздел 8 ТЗ: перестраиваемые блоки —
@@ -223,9 +226,9 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
 /// Сумма целыми габаритами: у каждого выстрела берётся целая часть.
 /// Округлять готовую сумму нельзя — 10.9 + 10.9 это 20 очков целыми,
 /// а не 22.
-int _wholeScore(TrainingSession s) {
+int _wholeScore(Iterable<Shot> shots) {
   var sum = 0;
-  for (final shot in s.shots) {
+  for (final shot in shots) {
     sum += shot.score.floor();
   }
   return sum;

@@ -325,6 +325,15 @@ class TargetPainter extends CustomPainter {
 
   void _paintShots(Canvas canvas, TargetProjection g) {
     final radiusPx = face.caliberRadiusMm * g.mmToPx;
+    // Нумерация как в списке: пристрелка P1…Pn, зачётные с 1, а не
+    // абсолютный номер выстрела (отзыв 04.12).
+    final labels = <String, String>{};
+    var counting = 0;
+    var sighting = 0;
+    for (final shot in visibleShots) {
+      labels[shot.id] =
+          shot.counts ? '${++counting}' : 'P${++sighting}';
+    }
     for (final shot in visibleShots) {
       final isSelected = shot.id == selectedShot?.id;
       final isCurrentSeries = shot.seriesNo == currentSeriesNo;
@@ -333,24 +342,34 @@ class TargetPainter extends CustomPainter {
           : (isCurrentSeries ? colors.shotCurrentSeries : colors.shotPastSeries);
       final pos = g.mmToScreen(Offset(shot.xMm, shot.yMm));
       if (!isSelected) {
-        _drawShotCircle(canvas, pos, radiusPx, color, shot.shotNumber);
+        _drawShotCircle(canvas, pos, radiusPx, color,
+            labels[shot.id] ?? '${shot.shotNumber}');
       }
     }
     // Жёлтый (выбранный) — всегда поверх остальных, рисуется последним.
     final sel = selectedShot;
     if (sel != null && visibleShots.any((s) => s.id == sel.id)) {
       final pos = g.mmToScreen(Offset(sel.xMm, sel.yMm));
-      _drawShotCircle(canvas, pos, radiusPx, colors.shotSelected, sel.shotNumber);
+      _drawShotCircle(canvas, pos, radiusPx, colors.shotSelected,
+          labels[sel.id] ?? '${sel.shotNumber}');
     }
 
     // Черновик правки/добавления — рисуется поверх всего.
     if (isEditing && draftXMm != null && draftYMm != null) {
       final pos = g.mmToScreen(Offset(draftXMm!, draftYMm!));
-      _drawShotCircle(canvas, pos, radiusPx, colors.shotSelected, draftShotNumber ?? (visibleShots.length + 1));
+      _drawShotCircle(
+          canvas,
+          pos,
+          radiusPx,
+          colors.shotSelected,
+          draftShotNumber != null
+              ? '$draftShotNumber'
+              : '${counting + 1}');
     }
   }
 
-  void _drawShotCircle(Canvas canvas, Offset pos, double radiusPx, Color color, int number) {
+  void _drawShotCircle(
+      Canvas canvas, Offset pos, double radiusPx, Color color, String number) {
     canvas.drawCircle(pos, radiusPx, Paint()..color = color);
 
     // Контур того же цвета, что и цифра внутри, — то есть контрастного
@@ -378,7 +397,7 @@ class TargetPainter extends CustomPainter {
     // пипетке не делал ничего: пользователь выбирал цвет номера, а на
     // мишени он не менялся.
     final textColor = colors.shotNumberTextAuto ? contrast : colors.shotNumberText;
-    _drawText(canvas, '$number', pos, textColor, math.max(9, radiusPx * 0.7));
+    _drawText(canvas, number, pos, textColor, math.max(9, radiusPx * 0.7));
   }
 
   @override

@@ -91,6 +91,10 @@ class SpacesScreen extends StatelessWidget {
                               icon: const Icon(Icons.help_outline, size: 20),
                               onPressed: () => _explain(context, s),
                             ),
+                            Switch(
+                              value: SpaceSettings.isOn(db, s),
+                              onChanged: (v) => SpaceSettings.set(db, s, v),
+                            ),
                           ]),
                           const SizedBox(height: 2),
                           Text(spaceDescription(s),
