@@ -161,7 +161,10 @@ class _ShotsListSection extends StatelessWidget {
               ),
               SizedBox(
                 width: last ? 66 : 52,
-                child: Text(score.toStringAsFixed(1), style: scoreStyle),
+                child: Text(
+                  '${score.toStringAsFixed(1)}${sighting ? 'P' : extra ? 'E' : ''}',
+                  style: scoreStyle,
+                ),
               ),
               if (center)
                 Text('*', style: theme.textTheme.bodyMedium)

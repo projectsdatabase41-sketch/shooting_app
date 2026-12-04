@@ -733,8 +733,8 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     final cs = Theme.of(context).colorScheme;
     final plan = StancePlan.forExercise(vm.exercise);
     final stance = plan.stanceFor(vm.currentSeriesNo);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(4, 0, 108, 0),
+    final header = Container(
+      padding: const EdgeInsets.fromLTRB(40, 0, 108, 0),
       decoration: BoxDecoration(
         color: cs.surface,
         borderRadius: BorderRadius.circular(12),
@@ -744,21 +744,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         ],
       ),
       child: Row(children: [
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: tr('Назад'),
-          onPressed: () {
-            // После завершения «назад» не должен возвращать во вторую копию
-            // тренировки: уходим сразу на главный экран (отзыв 02.12).
-            if (vm.session.status == SessionStatus.finished) {
-              _exitAfterFinish(context);
-              return;
-            }
-            vm.pause();
-            Navigator.of(context).maybePop();
-          },
-          icon: const Icon(Icons.arrow_back, size: 20),
-        ),
         StanceIcon(
           size: 24,
           stance: stance,
@@ -785,6 +770,29 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           _timePill(context, vm),
       ]),
     );
+    // Кнопка «назад» — отдельно поверх шапки, а не внутри её фона
+    // (отзыв 04.12): фон не заходит под круглые кнопки.
+    return Stack(children: [
+      header,
+      Positioned(
+        left: 0,
+        top: 0,
+        bottom: 0,
+        child: IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: tr('Назад'),
+          onPressed: () {
+            if (vm.session.status == SessionStatus.finished) {
+              _exitAfterFinish(context);
+              return;
+            }
+            vm.pause();
+            Navigator.of(context).maybePop();
+          },
+          icon: const Icon(Icons.arrow_back, size: 20),
+        ),
+      ),
+    ]);
   }
 
   Widget _timePill(BuildContext context, TargetViewModel vm) {
