@@ -623,6 +623,11 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     // стеклянная и висит поверх содержимого. Оставляем только дыхание 8 px.
     final top = MediaQuery.paddingOf(context).top + 8;
     final side = _board ? _BoardView(c: c) : _FinalShotList(c: c);
+    if (wide && _board) {
+      // Табло в горизонтали — без личной мишени: все мишени участников
+      // должны умещаться на экране (отзыв 04.12).
+      return Column(children: [SizedBox(height: top), Expanded(child: side)]);
+    }
     if (wide) {
       // Отзыв 23.11 №3: мишень слева, список выстрелов/табло справа.
       // Владелец 24.11 («как SIUS»): на широком экране вместо плоского
@@ -1251,44 +1256,40 @@ class _BoardTargets extends StatelessWidget {
     }
     if (items.isEmpty) return const SizedBox.shrink();
     return Container(
-      height: 132,
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
       decoration: BoxDecoration(
         color: cs.surfaceContainer.withValues(alpha: 0.6),
         border: Border(top: BorderSide(color: cs.outlineVariant)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        // Row, а не ListView.builder: строим мишени всех участников сразу,
-        // чтобы на табло не пропадали те, кто дальше по ленте.
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Builder(builder: (ctx) {
-                final (row, pts, ghosts) = items[i];
-                return SizedBox(
-                  width: 92,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    SizedBox(
-                      width: 78,
-                      height: 78,
-                      child: _MiniTarget(c: c, points: pts, ghosts: ghosts),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(row.c.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall),
-                    Text(row.total.toStringAsFixed(1),
-                        style: theme.textTheme.labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w700)),
-                  ]),
-                );
-              }),
-            ],
-          ],
-        ),
+      // Сетка вместо горизонтальной ленты: мишени ботов видны в 2–3 ряда
+      // и не требуют прокрутки (отзыв 04.12).
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Builder(builder: (ctx) {
+              final (row, pts, ghosts) = items[i];
+              return SizedBox(
+                width: 80,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(
+                    width: 66,
+                    height: 66,
+                    child: _MiniTarget(c: c, points: pts, ghosts: ghosts),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(row.c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall),
+                  Text(row.total.toStringAsFixed(1),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                ]),
+              );
+            }),
+        ],
       ),
     );
   }
