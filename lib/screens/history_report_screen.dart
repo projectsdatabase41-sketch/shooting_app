@@ -13,7 +13,11 @@ import '../models/exercise.dart';
 import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../state/personalization_view_model.dart';
+import '../state/app_data_store.dart';
 import '../painters/target_painter.dart';
+import '../painters/score_graph_painter.dart';
+import '../models/comment.dart';
+import '../services/comments_repository.dart';
 
 /// Отчёт по тренировке: краткий и подробный вид (отзыв 03.12).
 /// Пока текстовый отчёт и копирование в буфер; PDF — следующим шагом.
@@ -40,10 +44,36 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   Widget build(BuildContext context) {
     final colors = context.watch<PersonalizationViewModel>().scheme;
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final layout = layoutExercise(widget.exercise, widget.session.shots);
     final counting = layout.countingShots.toList();
     final total = counting.fold<double>(0, (a, s) => a + s.score);
     final avg = counting.isEmpty ? 0.0 : total / counting.length;
+    final best = counting.isEmpty
+        ? 0.0
+        : counting.map((s) => s.score).reduce(math.max);
+    final worst = counting.isEmpty
+        ? 0.0
+        : counting.map((s) => s.score).reduce(math.min);
+    // Поперечник группы: максимальное расстояние между пробоинами.
+    var group = 0.0;
+    for (var i = 0; i < counting.length; i++) {
+      for (var j = i + 1; j < counting.length; j++) {
+        final dx = counting[i].xMm - counting[j].xMm;
+        final dy = counting[i].yMm - counting[j].yMm;
+        group = math.max(group, math.sqrt(dx * dx + dy * dy));
+      }
+    }
+    final centers =
+        counting.where((s) => s.score >= 10.3).length;
+    final notes = CommentsRepository(context.read<AppDataStore>().db)
+        .forSessionAll(widget.session.id);
+    final notesByShot = <String, int>{};
+    for (final n in notes) {
+      if (n.level == CommentLevel.shot && n.shotId != null) {
+        notesByShot[n.shotId!] = (notesByShot[n.shotId!] ?? 0) + 1;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -62,7 +92,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           SegmentedButton<bool>(
             segments: [
@@ -73,25 +103,63 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             onSelectionChanged: (v) => setState(() => _detailed = v.first),
           ),
           const SizedBox(height: 12),
-          Text(widget.exercise.label,
-              style: theme.textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(
-            tr('{p} очка · среднее {a}', {
-              'p': total.toStringAsFixed(1),
-              'a': avg.toStringAsFixed(2),
-            }),
-            style: theme.textTheme.titleSmall,
+          // Заголовок отчёта: как титул, а не как абзац текста.
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.exercise.label,
+                  style: theme.textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(
+                tr('{date} · {face} · серий {n}', {
+                  'date': _dateLabel(widget.session.startedAt),
+                  'face': widget.face.name,
+                  'n': layout.series.length,
+                }),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 14),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(total.toStringAsFixed(1),
+                    style: theme.textTheme.displaySmall
+                        ?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    tr('очков · {n} выстр.', {'n': counting.length}),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ]),
+            ]),
           ),
           const SizedBox(height: 12),
-          // Мишень: в отчёте нужна одна, в удобном зуме.
+          // Плитки расчётов.
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _statTile(theme, tr('Средний'), avg.toStringAsFixed(2)),
+            _statTile(theme, tr('Лучший'), best.toStringAsFixed(1)),
+            _statTile(theme, tr('Худший'), worst.toStringAsFixed(1)),
+            _statTile(theme, tr('Поперечник'), '${group.toStringAsFixed(1)} мм'),
+            _statTile(theme, tr('В десятке'), '${centers}'),
+          ]),
+          const SizedBox(height: 12),
+          // Мишень: одна, крупно.
           AspectRatio(
             aspectRatio: 1,
             child: Container(
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
+                color: cs.surfaceContainer,
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: cs.outlineVariant),
               ),
               clipBehavior: Clip.antiAlias,
               child: CustomPaint(
@@ -107,39 +175,129 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          if (!_detailed) ...[
-            for (var i = 0; i < layout.series.length; i++)
-              _seriesRow(theme, i + 1, layout.series[i]),
-          ] else ...[
+          Text(tr('Результат по сериям'),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Container(
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(children: [
+              for (var i = 0; i < layout.series.length; i++)
+                _seriesRow(theme, i + 1, layout.series[i]),
+              if (layout.sighting.isNotEmpty)
+                _seriesRow(theme, 0, layout.sighting,
+                    label: tr('Пристрелка'), muted: true),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Text(tr('Динамика результата'),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Container(
+            height: 180,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: cs.outlineVariant),
+            ),
+            child: CustomPaint(
+              painter: ScoreGraphPainter(
+                shots: counting,
+                lineColor: cs.primary,
+                axisColor: cs.onSurfaceVariant,
+                maxY: 10.9,
+                minY: counting.isEmpty
+                    ? 0
+                    : counting.map((s) => s.score).reduce(math.min) - 1,
+                yTickStep: 1,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(tr('Отметки к выстрелам'),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          if (notes.isEmpty)
+            Text(tr('Отметок нет'),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant))
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: cs.outlineVariant),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final n in notes.take(12))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Icon(
+                          n.level == CommentLevel.shot
+                              ? Icons.adjust
+                              : n.level == CommentLevel.series
+                                  ? Icons.format_list_numbered
+                                  : Icons.sticky_note_2_outlined,
+                          size: 16,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(n.text, style: theme.textTheme.bodySmall)),
+                      ]),
+                    ),
+                  if (notes.length > 12)
+                    Text(tr('Ещё {n} отметок — в истории', {'n': notes.length - 12}),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant)),
+                ],
+              ),
+            ),
+          if (_detailed) ...[
+            const SizedBox(height: 18),
+            Text(tr('Все выстрелы'),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
             for (var i = 0; i < layout.series.length; i++) ...[
               _seriesHeader(theme, i + 1, layout.series[i]),
               const SizedBox(height: 4),
               for (final shot in layout.series[i])
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    tr('№{n} · {s} · X {x} · Y {y} мм', {
-                      'n': shot.shotNumber,
-                      's': shot.score.toStringAsFixed(1),
-                      'x': shot.xMm.toStringAsFixed(1),
-                      'y': shot.yMm.toStringAsFixed(1),
-                    }),
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        tr('№{n} · {s} · X {x} · Y {y} мм', {
+                          'n': shot.shotNumber,
+                          's': shot.score.toStringAsFixed(1),
+                          'x': shot.xMm.toStringAsFixed(1),
+                          'y': shot.yMm.toStringAsFixed(1),
+                        }),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    if ((notesByShot[shot.id] ?? 0) > 0)
+                      Row(children: [
+                        Icon(Icons.sticky_note_2_outlined,
+                            size: 14, color: cs.primary),
+                        Text('${notesByShot[shot.id]}',
+                            style: theme.textTheme.labelSmall),
+                      ]),
+                  ]),
                 ),
               const SizedBox(height: 10),
-            ],
-            if (layout.sighting.isNotEmpty) ...[
-              Text(tr('Пристрелка (не входит в зачёт)'),
-                  style: theme.textTheme.titleSmall),
-              for (final shot in layout.sighting)
-                Text(
-                  tr('P{n} · {s}', {
-                    'n': shot.shotNumber,
-                    's': shot.score.toStringAsFixed(1),
-                  }),
-                  style: theme.textTheme.bodySmall,
-                ),
             ],
           ],
         ],
@@ -147,18 +305,48 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     );
   }
 
-  Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots) {
+  Widget _statTile(ThemeData theme, String label, String value) {
+    final cs = theme.colorScheme;
+    return Container(
+      width: 100,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 2),
+        Text(value,
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+
+  static String _dateLabel(DateTime? d) {
+    if (d == null) return '—';
+    return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+  }
+
+  Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots,
+      {String? label, bool muted = false}) {
     final sum = shots.fold<double>(0, (a, s) => a + (s.score as double));
+    final cs = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(children: [
-        Text(tr('Серия {n}', {'n': no}),
+        Text(label ?? tr('Серия {n}', {'n': no}),
             style: theme.textTheme.bodyMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         const Spacer(),
         Text('${sum.toStringAsFixed(1)}',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w700)),
+            style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: muted ? cs.onSurfaceVariant : null)),
       ]),
     );
   }
