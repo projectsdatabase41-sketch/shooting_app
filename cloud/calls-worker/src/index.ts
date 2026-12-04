@@ -561,6 +561,24 @@ export default {
     // Приложение больше не носит ключ OpenRouter: он живёт в секрете воркера.
     // Один запрос = один вызов модели; ответ отдаём как есть (OpenAI-формат).
     if (url.pathname === '/ai' && req.method === 'POST') {
+      // Гостевой /ai без JWT: ограничиваем по IP, чтобы подаренные ключи
+      // нельзя было выжечь скриптом. 30 запросов/минуту на IP.
+      const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+      const limiter = env.USAGE.get(env.USAGE.idFromName('ai-rate'));
+      const r = await limiter.fetch(
+        `https://u/rate?k=${encodeURIComponent(ip)}&limit=30&window=60`,
+      );
+      const rl = (await r.json()) as { ok: boolean; retryAfter?: number };
+      if (!rl.ok) {
+        return new Response(JSON.stringify({ error: 'rate_limited' }), {
+          status: 429,
+          headers: {
+            ...cors,
+            'content-type': 'application/json',
+            'retry-after': `${rl.retryAfter ?? 60}`,
+          },
+        });
+      }
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const model = String(body.model ?? '').trim();
       if (!model || model.length > 120) return json({ error: 'bad model' }, 400);
@@ -807,6 +825,25 @@ export class UsageDO {
         count: (await this.state.storage.get<number>(key('diag:runs'))) ?? 0,
         failed: (await this.state.storage.get<number>(key('diag:fail'))) ?? 0,
         last: ((await this.state.storage.get<Array<Record<string, unknown>>>(key('diag:last'))) ?? []).slice(-5),
+      });
+    }
+    // Простой лимитер для /ai: без JWT, но с ограничением по IP,
+    // иначе гостевые ключи можно выжечь одним скриптом.
+    if (url.pathname === '/rate') {
+      const k = url.searchParams.get('k') || 'unknown';
+      const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get('limit') || 30)));
+      const windowSec = Math.max(10, Math.min(86400, Number(url.searchParams.get('window') || 60)));
+      const now = Date.now();
+      const stored = (await this.state.storage.get<{ count: number; reset: number }>(`rate:${k}`)) ?? {
+        count: 0,
+        reset: now + windowSec * 1000,
+      };
+      const bucket = stored.reset <= now ? { count: 0, reset: now + windowSec * 1000 } : stored;
+      bucket.count += 1;
+      await this.state.storage.put(`rate:${k}`, bucket);
+      return Response.json({
+        ok: bucket.count <= limit,
+        retryAfter: Math.max(1, Math.ceil((bucket.reset - now) / 1000)),
       });
     }
     if (url.pathname === '/add') {
