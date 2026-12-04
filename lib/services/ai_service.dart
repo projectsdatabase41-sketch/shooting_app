@@ -1,3 +1,4 @@
+import '../logic/ai_context.dart';
 import '../theme/backdrop_tint.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -209,6 +210,9 @@ class AiService {
     /// (reasoning), потом остальные из цепочки; ответ ждём дольше.
     bool preferReasoning = false,
 
+    /// Уровень усилия: fast/standard/deep. Определяет max_tokens.
+    AiEffort effort = AiEffort.standard,
+
     /// Фото к вопросу (чат) — только когда task == 'chat' и выбрана
     /// модель со зрением (кнопка в ai_chat_screen.dart сама решает,
     /// когда её показывать). Молча игнорируется остальными задачами.
@@ -253,7 +257,8 @@ class AiService {
     return _askCloud(system.toString(), history,
         image: image,
         rotateKeys: rotateKeys,
-        preferReasoning: preferReasoning);
+        preferReasoning: preferReasoning,
+        effort: effort);
   }
 
   static final RegExp _reasoningId = RegExp(
@@ -372,6 +377,7 @@ class AiService {
     Uint8List? image,
     bool rotateKeys = false,
     bool preferReasoning = false,
+    AiEffort effort = AiEffort.standard,
   }) async {
     final chain = onlyModel == null && preferReasoning
         ? await _reasoningFirst(settings.models)
@@ -415,7 +421,8 @@ class AiService {
       for (final model in models) {
         try {
           return await _askViaProxy(proxy, model, messages,
-              timeout: preferReasoning ? const Duration(seconds: 100) : null);
+              timeout: preferReasoning ? const Duration(seconds: 100) : null,
+              maxTokens: effort.maxTokens);
         } on RateLimitedException catch (e) {
           anyRateLimited = true;
           _proxyCoolUntil[model] =
@@ -442,7 +449,8 @@ class AiService {
       for (final model in models) {
         try {
           return await _askModel(model, messages, key,
-              timeout: preferReasoning ? const Duration(seconds: 100) : null);
+              timeout: preferReasoning ? const Duration(seconds: 100) : null,
+              maxTokens: effort.maxTokens);
         } on RateLimitedException catch (e) {
           // Лимит бывает и у ОДНОЙ модели (провайдер модели, минутный лимит
           // бесплатной), и у всего ключа (суточный). Поэтому модель с
@@ -485,6 +493,7 @@ class AiService {
     String model,
     List<Map<String, dynamic>> messages, {
     Duration? timeout,
+    int maxTokens = 4000,
   }) async {
     final res = await _client
         .post(
@@ -496,7 +505,7 @@ class AiService {
           body: jsonEncode({
             'model': model,
             'messages': messages,
-            'max_tokens': settings.modelPriority == 'speed' ? 2500 : 4000,
+            'max_tokens': maxTokens,
             'temperature': 0.3,
             'reasoning': {'exclude': false},
           }),
@@ -529,6 +538,7 @@ class AiService {
     List<Map<String, dynamic>> messages,
     String key, {
     Duration? timeout,
+    int maxTokens = 4000,
   }) async {
     final res = await _client
         .post(
@@ -545,7 +555,7 @@ class AiService {
             // либо получался урезанным (жалоба пользователя — некрасивые
             // графики в чате, почти пустой отчёт после задания).
             // Режим скорости — короче ответ, быстрее ответ модели.
-            'max_tokens': settings.modelPriority == 'speed' ? 2500 : 4000,
+            'max_tokens': maxTokens,
             'temperature': 0.3,
             // Просим отдавать рассуждения ОТДЕЛЬНЫМ полем, а не мешать
             // их в текст ответа. Поддерживают не все модели — поэтому

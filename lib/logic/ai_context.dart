@@ -30,6 +30,17 @@ enum AiScope {
 }
 
 /// Всё, что уходит модели вместе с вопросом.
+/// Уровень усилия ответа: сколько токенов даём модели и нужен ли deep-проход.
+enum AiEffort { fast, standard, deep }
+
+extension AiEffortTokens on AiEffort {
+  int get maxTokens => switch (this) {
+        AiEffort.fast => 800,
+        AiEffort.standard => 2000,
+        AiEffort.deep => 4000,
+      };
+}
+
 /// Режим чата с ассистентом (кнопки Fast / Normal / Think): какой промпт идёт
 /// в запрос. fast — свой короткий промпт; normal и think — общая база
 /// (`defaultBasePrompt`) плюс правила режима.

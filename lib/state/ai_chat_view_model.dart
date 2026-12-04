@@ -307,6 +307,11 @@ class AiChatViewModel extends ChangeNotifier {
         booksExcerpt: books,
         rotateKeys: mode == 'think',
         preferReasoning: mode == 'think',
+        effort: mode == 'fast'
+            ? AiEffort.fast
+            : mode == 'think'
+                ? AiEffort.deep
+                : AiEffort.standard,
       );
       // Содержание книг показывает само приложение дословными цитатами (универсальное правило отбора, без модели):
       // пересказ моделью — «как я поняла прочитанное» — путает термины и выдумывает. Модель отвечает только по данным пользователя.
