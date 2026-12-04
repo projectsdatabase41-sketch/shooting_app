@@ -257,6 +257,13 @@ class AiSettings {
   /// Введён ли собственный ключ (а не используется зашитый тестовый).
   bool get hasOwnKey => _read(keyApiKey).isNotEmpty;
 
+  /// Модели, которые уже мертвы у провайдера (404/400): не предлагаем их
+  /// даже из старой сохранённой цепочки.
+  static const deadModels = {
+    'nvidia/nemotron-3-super-120b-a12b:free',
+    'nvidia/nemotron-3-super-120b-a12b',
+  };
+
   List<String> get models {
     final raw = _read(keyModels);
     final fallback = modelPriority == 'speed'
@@ -266,8 +273,15 @@ class AiSettings {
     final list = raw
         .split('\n')
         .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
+        .where((e) => e.isNotEmpty && !deadModels.contains(e))
         .toList();
+    // Смена провайдера на DeepSeek: у него свои имена моделей, старые
+    // OpenRouter-слаги дают 400. Оставляем только поддерживаемые.
+    if (apiBaseUrl.contains('api.deepseek.com')) {
+      const supported = {'deepseek-flash', 'deepseek-v4-pro'};
+      final own = list.where(supported.contains).toList();
+      return own.isEmpty ? const ['deepseek-flash', 'deepseek-v4-pro'] : own;
+    }
     return list.isEmpty ? fallback : list;
   }
 

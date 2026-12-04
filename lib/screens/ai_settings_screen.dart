@@ -450,7 +450,18 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                   ActionChip(
                     label: Text(e.key, style: theme.textTheme.labelSmall),
                     tooltip: e.value,
-                    onPressed: () => setState(() => _apiBaseUrl.text = e.value),
+                    onPressed: () => setState(() {
+                      _apiBaseUrl.text = e.value;
+                      // Не оставляем модели другого провайдера: у DeepSeek
+                      // свои имена, у OpenRouter — бесплатный список.
+                      if (e.key == 'OpenRouter') {
+                        _models.text = AiSettings.defaultModels.join('\n');
+                      } else if (e.key == 'DeepSeek') {
+                        _models.text = 'deepseek-flash\ndeepseek-v4-pro';
+                      } else {
+                        _models.clear();
+                      }
+                    }),
                   ),
                 ActionChip(
                   label: Text(tr('Своя ссылка'),

@@ -48,6 +48,10 @@ class SeriesSpec {
   /// Идёт ли в зачёт: в сумму, средние и статистику.
   final bool counts;
 
+  /// Изготовка серии: `prone` / `kneeling` / `standing`; пусто — не задана.
+  /// Нужна малокалиберной винтовке, где серии идут из разных положений.
+  final String stance;
+
   /// Режим пристрелки для первой серии. Используется только для серии
   /// с name == 'Пристрелка' и counts == false. Для остальных серий
   /// игнорируется (по умолчанию none).
@@ -59,6 +63,7 @@ class SeriesSpec {
     this.timeLimit,
     this.counts = true,
     this.sightingMode = SightingMode.none,
+    this.stance = '',
   });
 
   /// Серия ограничена временем, а не числом выстрелов.
@@ -94,6 +99,7 @@ class SeriesSpec {
     Duration? timeLimit,
     bool? counts,
     SightingMode? sightingMode,
+    String? stance,
     bool clearShotCount = false,
     bool clearTimeLimit = false,
     bool clearSightingMode = false,
@@ -107,6 +113,7 @@ class SeriesSpec {
       timeLimit: clearTimeLimit ? null : (timeLimit ?? this.timeLimit),
       counts: counts ?? this.counts,
       sightingMode: clearSightingMode ? SightingMode.none : (sightingMode ?? this.sightingMode),
+      stance: stance ?? this.stance,
     );
   }
 
@@ -118,6 +125,7 @@ class SeriesSpec {
             : Duration(seconds: (json['time_limit_s'] as num).toInt()),
         counts: json['counts'] != false && json['counts'] != 0,
         sightingMode: SightingMode.values.byName(json['sighting_mode'] as String? ?? 'none'),
+        stance: '${json['stance'] ?? ''}',
       );
 
   Map<String, dynamic> toJson() => {
@@ -126,6 +134,7 @@ class SeriesSpec {
         'time_limit_s': timeLimit?.inSeconds,
         'counts': counts,
         'sighting_mode': sightingMode.name,
+        'stance': stance,
       };
 
   @override
@@ -135,10 +144,12 @@ class SeriesSpec {
       other.shotCount == shotCount &&
       other.timeLimit == timeLimit &&
       other.counts == counts &&
-      other.sightingMode == sightingMode;
+      other.sightingMode == sightingMode &&
+      other.stance == stance;
 
   @override
-  int get hashCode => Object.hash(name, shotCount, timeLimit, counts, sightingMode);
+  int get hashCode =>
+      Object.hash(name, shotCount, timeLimit, counts, sightingMode, stance);
 }
 
 /// Разбор списка серий: из JSON-строки базы или из уже готового списка.

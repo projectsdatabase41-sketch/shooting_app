@@ -379,6 +379,22 @@ class _SeriesCard extends StatelessWidget {
                   ),
               ],
             ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: spec.stance.isEmpty ? '' : spec.stance,
+              decoration: InputDecoration(
+                labelText: tr('Изготовка серии'),
+                isDense: true,
+                helperText: tr('Для малокалиберной винтовки: лёжа / с колена / стоя'),
+              ),
+              items: [
+                DropdownMenuItem(value: '', child: Text(tr('Не задана'))),
+                DropdownMenuItem(value: 'prone', child: Text(tr('Лёжа'))),
+                DropdownMenuItem(value: 'kneeling', child: Text(tr('С колена'))),
+                DropdownMenuItem(value: 'standing', child: Text(tr('Стоя'))),
+              ],
+              onChanged: (v) => onChanged(spec.copyWith(stance: v ?? '')),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [

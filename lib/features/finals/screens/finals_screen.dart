@@ -179,6 +179,9 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
   // По умолчанию — «Авто» (отзыв владельца 24.11):
   // auto | mixed | easy | medium | hard | unpredictable | manual | champions
   String _level = 'auto';
+  /// Выбранное упражнение-источник для режимов «По нормативам» / «По анализу
+  /// тренировок» (только упражнения с той же мишенью).
+  String? _sourceExerciseId;
   bool _custom = false; // свой финал: не публикуется
   int _cSeries = 2, _cPerSeries = 5, _cSingles = 14, _cSeriesSec = 250, _cSingleSec = 50, _cStep = 2, _cSightingSec = 300;
   // Ручной режим сложности ботов
@@ -314,7 +317,11 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     // по разряду из профиля и нормативной таблице.
     final hist = _sessionHistory(store);
     final enough = _pointsOf(hist).length >= 20;
-    if (!enough && _level != 'manual' && _level != 'champions' && _level != 'auto') {
+    if (!enough &&
+                    _level != 'manual' &&
+                    _level != 'champions' &&
+                    _level != 'auto' &&
+                    _level != 'norms') {
       showGlassDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -343,6 +350,8 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     VoicePacks.ensureNames(store.db, [_myName(store), for (final o in _opps) o.name]);
     final face = TargetFace.byCode(widget.format.faceCode);
     final auto = _level == 'auto';
+    final byNorms = _level == 'norms';
+    final byTraining = _level == 'training';
     final rng = math.Random();
 
     // Источник уровня ботов (отзыв владельца 24.11): по умолчанию «Авто».
@@ -357,9 +366,15 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     // Данные конкретной изготовки ценнее общих: фильтруем по изготовке финала,
     // если по ней достаточно выстрелов.
     final primary = scopedPts.length >= 20 ? scopedPts : allPts;
-    final primaryStats = primary.length >= 20
-        ? (auto ? _calibratedStats(primary, face) : ShotStats.fromPoints(primary))
-        : (auto ? _normStats(store.db, face) : _fallback);
+    final primaryStats = byNorms
+        ? _normStats(store.db, face)
+        : primary.length >= 20
+            ? (auto
+                ? _calibratedStats(primary, face)
+                : ShotStats.fromPoints(primary))
+            : (byTraining
+                ? _fallback
+                : (auto ? _normStats(store.db, face) : _fallback));
 
     const mixed = [
       BotDifficulty.easy,
@@ -647,6 +662,8 @@ stp — сколько выстрелов до пика формы (1–30), dis
                 // тренировки спортсмена, а без истории — разряд и нормативы.
                 chips<String>([
                   ('auto', tr('Авто')),
+                  ('training', tr('По анализу тренировок')),
+                  ('norms', tr('По нормативам')),
                   ('mixed', tr('Разные')),
                   ('easy', tr('Лёгкие')),
                   ('medium', tr('Средние')),
@@ -676,6 +693,24 @@ stp — сколько выстрелов до пика формы (1–30), dis
                       ],
                     ),
                   ),
+                if (_level == 'training' || _level == 'norms') ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _sourceExerciseId,
+                    decoration: InputDecoration(
+                      labelText: tr('Упражнение-источник'),
+                      helperText: tr('Показываются упражнения с той же мишенью'),
+                    ),
+                    items: [
+                      for (final ex in store.exercises
+                          .where((e) =>
+                              e.targetFaceCode == widget.format.faceCode))
+                        DropdownMenuItem(
+                            value: ex.id, child: Text(ex.shownName)),
+                    ],
+                    onChanged: (v) => setState(() => _sourceExerciseId = v),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 if (_level == 'manual') ...[
                   _stepperF(tr('Мин. значение выстрела'), _manualMinShot, 0.0, 10.9, (v) => _manualMinShot = v),
