@@ -218,11 +218,9 @@ class AiSettings {
   static const List<String> defaultModels = [
     // --- Прошли и разговор, и разбор серий, и график. ---
     // Точная арифметика, рассуждения складывает в отдельное поле.
-    'inclusionai/ling-3.0-flash-fin:free',
-    // Считает верно, но рассуждает много: ответ дороже и медленнее.
+    // Проверено 04.12: отвечает через воркер, остальные из старой
+    // верхушки цепочки уже отдают 404 у OpenRouter.
     'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-    // Формат держит, в арифметике ошибается (9.83 вместо 9.94).
-    'dots-studio/dots-3-note-preview:free',
 
     // --- Ниже те, кто разговор поддерживает, а разбор данных не
     // тянет: уходят в рассуждение и упираются в лимит токенов. Держим
@@ -262,6 +260,8 @@ class AiSettings {
   static const deadModels = {
     'nvidia/nemotron-3-super-120b-a12b:free',
     'nvidia/nemotron-3-super-120b-a12b',
+    'inclusionai/ling-3.0-flash-fin:free',
+    'dots-studio/dots-3-note-preview:free',
   };
 
   List<String> get models {
