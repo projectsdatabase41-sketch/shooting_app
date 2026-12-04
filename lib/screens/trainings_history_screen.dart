@@ -1,3 +1,4 @@
+import '../logic/series_layout.dart';
 import '../models/shot.dart';
 import '../logic/friendly_error.dart';
 import 'package:flutter/material.dart';
@@ -131,7 +132,11 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
                   final when = s.startedAt == null
                       ? ''
                       : tr(' от {p}', {'p': df.format(s.startedAt!)});
-                  final counted = s.countingShots.toList();
+                  final layout = exercise == null
+                      ? null
+                      : layoutExercise(exercise, s.shots);
+                  final counted =
+                      (layout?.countingShots ?? s.countingShots).toList();
                   final empty = counted.isEmpty;
                   return SwipeToDelete(
                     itemKey: s.id,

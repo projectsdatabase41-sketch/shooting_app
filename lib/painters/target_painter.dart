@@ -329,10 +329,9 @@ class TargetPainter extends CustomPainter {
     // абсолютный номер выстрела (отзыв 04.12).
     final labels = <String, String>{};
     var counting = 0;
-    var sighting = 0;
     for (final shot in visibleShots) {
       labels[shot.id] =
-          shot.counts ? '${++counting}' : 'P${++sighting}';
+          shot.counts ? '${++counting}' : '${shot.shotNumber}';
     }
     for (final shot in visibleShots) {
       final isSelected = shot.id == selectedShot?.id;

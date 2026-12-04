@@ -151,18 +151,16 @@ class _ShotsListSection extends StatelessWidget {
               SizedBox(
                 width: 26,
                 child: Text(
-                sighting
-                    ? 'P${s.shotNumber}'
-                    : extra
-                        ? '/${s.shotNumber}'
-                        : '${vm.session.countingShots.indexOf(s) + 1}',
+                sighting || extra
+                    ? '${s.shotNumber}'
+                    : '${vm.session.countingShots.indexOf(s) + 1}',
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
               SizedBox(
                 width: last ? 66 : 52,
                 child: Text(
-                  '${score.toStringAsFixed(1)}${sighting ? 'P' : extra ? 'E' : ''}',
+                  '${score.toStringAsFixed(1)} ${sighting ? 'P' : extra ? 'E' : ''}'.trim(),
                   style: scoreStyle,
                 ),
               ),
@@ -188,7 +186,7 @@ class _ShotsListSection extends StatelessWidget {
     final angle = math.atan2(xMm, yMm); // 0 — вверх, положительный — вправо
     return Transform.rotate(
       angle: angle,
-      child: Icon(Icons.arrow_upward_rounded, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      child: Icon(Icons.arrow_upward_rounded, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
     );
   }
 }

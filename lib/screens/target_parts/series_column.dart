@@ -106,19 +106,21 @@ class _SeriesColumnState extends State<_SeriesColumn> {
   Widget build(BuildContext context) {
     final vm = widget.vm;
     final cs = Theme.of(context).colorScheme;
-    final shots = vm.session.countingShots;
+    final layout = layoutExercise(vm.exercise, vm.session.shots);
+    final shots = layout.countingShots;
     if (shots.isEmpty) {
       return Center(
         child: Text('-', style: TextStyle(color: cs.onSurfaceVariant)),
       );
     }
+    // Суммы строго по раскладке серий: «лишние» выстрелы в сумму не идут,
+    // даже если у них counts == true (отзыв 04.12: последняя серия 180).
     final sums = <int, double>{};
     final centers = <int, int>{};
-    for (final s in shots) {
-      sums[s.seriesNo] = (sums[s.seriesNo] ?? 0) + s.score;
-      if (s.score >= _centralScore) {
-        centers[s.seriesNo] = (centers[s.seriesNo] ?? 0) + 1;
-      }
+    for (var i = 0; i < layout.series.length; i++) {
+      final s = layout.series[i];
+      sums[i + 1] = s.fold<double>(0, (a, sh) => a + sh.score);
+      centers[i + 1] = s.where((sh) => sh.score >= _centralScore).length;
     }
     final active = vm.currentSeriesNo;
     final keys = sums.keys.toList()..sort();
