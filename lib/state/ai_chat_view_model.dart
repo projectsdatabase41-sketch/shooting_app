@@ -1,3 +1,4 @@
+import '../services/pdf_recent_files.dart';
 import '../services/drive_models_catalog.dart';
 import '../logic/friendly_error.dart';
 import 'dart:async';
@@ -294,6 +295,11 @@ class AiChatViewModel extends ChangeNotifier {
         await DriveModelsCatalog.load();
       }
       final catalog = DriveModelsCatalog.items;
+      final pdfFiles = PdfRecentFiles.list(service.settings.db);
+      if (pdfFiles.isNotEmpty) {
+        contextBlock += '\n\nPDF FILES (recent names, content not available):\n'
+            '${pdfFiles.join('\n')}';
+      }
       if (catalog.isNotEmpty) {
         final lines = [
           for (final m in catalog.take(80))

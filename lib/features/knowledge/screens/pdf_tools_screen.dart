@@ -1,3 +1,4 @@
+import '../../../services/pdf_recent_files.dart';
 import '../../../core/module/module_gate.dart';
 import '../../../services/modules_settings.dart';
 import 'dart:io';
@@ -145,6 +146,8 @@ class PdfToolsScreenState extends State<PdfToolsScreen> {
     }
     setState(() {
       _files = _single ? files.take(1).toList() : files;
+      PdfRecentFiles.remember(
+          context.read<AppDataStore>().db, [for (final f in files) f.name]);
       _result = null;
       _message = null;
       if (!_allowedTools.contains(_tool)) {
