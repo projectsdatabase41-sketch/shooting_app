@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../i18n/i18n.dart';
 import '../../services/screen_buttons.dart';
+import '../../services/ai_service.dart';
+import '../../services/ai_settings.dart';
 import '../../state/app_data_store.dart';
 import 'mini_app_models.dart';
 import 'mini_apps_repository.dart';
@@ -151,6 +154,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
     final seconds = TextEditingController(text: '${b.seconds}');
     final items = TextEditingController(text: b.items.join('\n'));
     final tab = TextEditingController(text: b.tabId);
+    final width = TextEditingController(text: '${b.widthPercent}');
 
     final ok = await showDialog<bool>(
       context: context,
@@ -168,6 +172,12 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
               TextField(controller: seconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Секунд')),
             if (b.type == MiniBlockType.checklist)
               TextField(controller: items, maxLines: 5, decoration: const InputDecoration(labelText: 'Пункты, каждый с новой строки')),
+            TextField(
+              controller: width,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Ширина, % (0 — вся ширина)'),
+            ),
           ]),
         ),
         actions: [
@@ -185,6 +195,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
               ? [for (final l in items.text.split('\n')) if (l.trim().isNotEmpty) l.trim()]
               : b.items,
           tabId: tab.text.trim(),
+          widthPercent: (int.tryParse(width.text) ?? 0).clamp(0, 100),
         );
       });
     }
@@ -192,6 +203,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
     seconds.dispose();
     items.dispose();
     tab.dispose();
+    width.dispose();
   }
 
   String _typeName(MiniBlockType t) => switch (t) {
@@ -202,6 +214,62 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
         MiniBlockType.button => tr('Кнопка'),
         MiniBlockType.divider => tr('Разделитель'),
       };
+
+  Future<void> _buildWithAi() async {
+    final ctl = TextEditingController();
+    final idea = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Собрать с ИИ')),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          maxLines: 4,
+          decoration: InputDecoration(
+              hintText: tr('Опишите мини-приложение: цель, блоки, действия')),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('Отмена'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+              child: Text(tr('Собрать'))),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (idea == null || idea.isEmpty) return;
+    final db = context.read<AppDataStore>().db;
+    try {
+      final reply = await AiService(AiSettings(db)).ask(
+        systemPrompt:
+            'You build mini-apps for Nexus. Return ONLY valid JSON: {"name":"...","blocks":[{"type":"heading|text|timer|checklist|button|divider","text":"...","seconds":60,"items":["..."],"tabId":""}]}. No markdown, no explanations.',
+        contextBlock: 'User idea: $idea',
+        history: const [],
+        task: 'miniapp',
+      );
+      final raw = reply.text.replaceAll('```json', '').replaceAll('```', '').trim();
+      final start = raw.indexOf('{');
+      final end = raw.lastIndexOf('}');
+      if (start < 0 || end <= start) throw const FormatException('no json');
+      final decoded = jsonDecode(raw.substring(start, end + 1)) as Map<String, dynamic>;
+      final blocks = [
+        for (final b in (decoded['blocks'] as List? ?? const []))
+          MiniBlock.fromJson((b as Map).cast<String, dynamic>())
+      ];
+      if (blocks.isEmpty) throw const FormatException('no blocks');
+      setState(() {
+        if (_name.text.trim().isEmpty) {
+          _name.text = '${decoded['name'] ?? 'Мини-приложение'}';
+        }
+        _blocks = blocks;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('ИИ не собрал: {e}', {'e': '$e'}))));
+    }
+  }
 
   void _save() {
     if (_name.text.trim().isEmpty) return;
@@ -219,6 +287,10 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
       appBar: AppBar(
         title: Text(tr('Конструктор')),
         actions: [
+          IconButton(
+              tooltip: tr('Собрать с ИИ'),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              onPressed: _buildWithAi),
           IconButton(
               tooltip: tr('Сохранить'),
               icon: const Icon(Icons.check),
@@ -337,7 +409,16 @@ class _MiniAppRunScreenState extends State<MiniAppRunScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           for (var i = 0; i < widget.app.blocks.length; i++)
-            _block(theme, i, widget.app.blocks[i]),
+            if (widget.app.blocks[i].widthPercent > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: widget.app.blocks[i].widthPercent / 100,
+                  child: _block(theme, i, widget.app.blocks[i]),
+                ),
+              )
+            else
+              _block(theme, i, widget.app.blocks[i]),
         ],
       ),
     );

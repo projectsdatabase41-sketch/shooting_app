@@ -12,12 +12,16 @@ class MiniBlock {
   final List<String> items;
   final String tabId;
 
+  /// Ширина блока в процентах (0 — на всю ширину).
+  final int widthPercent;
+
   const MiniBlock({
     required this.type,
     this.text = '',
     this.seconds = 60,
     this.items = const [],
     this.tabId = '',
+    this.widthPercent = 0,
   });
 
   MiniBlock copyWith({
@@ -26,6 +30,7 @@ class MiniBlock {
     int? seconds,
     List<String>? items,
     String? tabId,
+    int? widthPercent,
   }) =>
       MiniBlock(
         type: type ?? this.type,
@@ -33,6 +38,7 @@ class MiniBlock {
         seconds: seconds ?? this.seconds,
         items: items ?? this.items,
         tabId: tabId ?? this.tabId,
+        widthPercent: widthPercent ?? this.widthPercent,
       );
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +47,7 @@ class MiniBlock {
         'seconds': seconds,
         'items': items,
         'tabId': tabId,
+        'widthPercent': widthPercent,
       };
 
   factory MiniBlock.fromJson(Map<String, dynamic> j) => MiniBlock(
@@ -54,6 +61,7 @@ class MiniBlock {
           for (final i in (j['items'] as List? ?? const [])) '$i'
         ],
         tabId: '${j['tabId'] ?? ''}',
+        widthPercent: j['widthPercent'] is int ? j['widthPercent'] as int : 0,
       );
 }
 
