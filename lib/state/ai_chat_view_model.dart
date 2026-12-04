@@ -324,7 +324,16 @@ class AiChatViewModel extends ChangeNotifier {
         KnowledgeService.withSynonyms(KnowledgeService.withExtraTerms(KnowledgeService.keywords(trimmed), extraTerms)),
         excludeTables: {for (final t in knowledge.settings.tables) t.name},
       );
-      final quoteBlock = SourceQuotes.render(quotes, heading: tr('Из материалов (дословно):'));
+      // Цитаты из книг — только когда пользователь сам просит источники:
+      // в простом ответе блок «Из материалов» выглядел навязанным (отзыв 04.12).
+      final wantsSources = RegExp(
+              r'источник|книг|материал|цитат|откуда|по документ|в документ|литератур',
+              caseSensitive: false)
+          .hasMatch(trimmed);
+      final quoteBlock = wantsSources
+          ? SourceQuotes.render(quotes,
+              heading: tr('Из материалов (дословно):'))
+          : '';
       final answerText = quoteBlock.isEmpty ? reply.text : (reply.text.trim().isEmpty ? quoteBlock : '${reply.text.trim()}\n\n$quoteBlock');
       messages.add(AiMessage(
         fromUser: false,
