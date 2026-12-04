@@ -28,7 +28,8 @@ import 'step_viewer_screen.dart';
 /// открывает единый `StepViewerScreen`, но каталог как отдельная страница
 /// никуда не делись (не ломаем то, что могло прижиться).
 class ModelsCatalogScreen extends StatefulWidget {
-  const ModelsCatalogScreen({super.key});
+  final String? focusId;
+  const ModelsCatalogScreen({super.key, this.focusId});
 
   @override
   State<ModelsCatalogScreen> createState() => _ModelsCatalogScreenState();
@@ -75,6 +76,7 @@ class _ModelsCatalogScreenState extends State<ModelsCatalogScreen> {
         // Содержимое каталога и в шапке страницы, и в окошке поверх вьюера
         // — одно и то же (требование C, владелец 24.11).
         child: ModelsCatalogBody(
+          focusId: widget.focusId,
           onPick: _open,
           // Отступ под стеклянной шапкой страницы.
           topInset:
@@ -99,10 +101,14 @@ class ModelsCatalogBody extends StatefulWidget {
   /// окошке — сразу под собственным заголовком.
   final double topInset;
 
+  /// Модель, которую нужно подсветить (переход из ИИ).
+  final String? focusId;
+
   const ModelsCatalogBody({
     super.key,
     required this.onPick,
     this.topInset = 0,
+    this.focusId,
   });
 
   @override
@@ -357,7 +363,10 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cs.outlineVariant),
+        side: BorderSide(
+          color: m.id == widget.focusId ? cs.primary : cs.outlineVariant,
+          width: m.id == widget.focusId ? 2 : 1,
+        ),
       ),
       child: InkWell(
         onTap: () => widget.onPick(m),

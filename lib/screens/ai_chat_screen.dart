@@ -1,3 +1,4 @@
+import '../features/content/viewer/models_catalog_screen.dart';
 import '../features/knowledge/screens/pdf_tools_screen.dart';
 import '../features/content/viewer/step_viewer_screen.dart';
 import '../services/drive_models_catalog.dart';
@@ -1916,7 +1917,14 @@ class _Model3dCard extends StatelessWidget {
         leading: const Icon(Icons.view_in_ar),
         title: Text(name.isEmpty ? tr('3D-модель') : name),
         subtitle: Text(tr('Открыть во вьюере')),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: IconButton(
+          tooltip: tr('Показать в каталоге'),
+          icon: const Icon(Icons.grid_view_outlined),
+          onPressed: id.isEmpty
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ModelsCatalogScreen(focusId: id))),
+        ),
         onTap: id.isEmpty
             ? null
             : () async {
