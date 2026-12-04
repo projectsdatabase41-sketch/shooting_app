@@ -357,17 +357,28 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               const SizedBox(height: 4),
               for (final shot in layout.series[i])
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Row(children: [
+                    SizedBox(
+                      width: 34,
+                      child: Text('${shot.shotNumber}',
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(color: cs.onSurfaceVariant)),
+                    ),
+                    SizedBox(
+                      width: 54,
+                      child: Text(shot.score.toStringAsFixed(1),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          )),
+                    ),
                     Expanded(
                       child: Text(
-                        tr('№{n} · {s} · X {x} · Y {y} мм', {
-                          'n': shot.shotNumber,
-                          's': shot.score.toStringAsFixed(1),
-                          'x': shot.xMm.toStringAsFixed(1),
-                          'y': shot.yMm.toStringAsFixed(1),
-                        }),
-                        style: theme.textTheme.bodySmall,
+                        '${shot.xMm.toStringAsFixed(1)} / '
+                        '${shot.yMm.toStringAsFixed(1)}',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
                       ),
                     ),
                     if ((notesByShot[shot.id] ?? 0) > 0)
