@@ -32,6 +32,9 @@ class AiReply {
   /// что у `exercise`, только для тренерского режима чата.
   final Map<String, dynamic>? note;
 
+  /// Модель 3D из каталога (```3d): id и имя для открытия во вьюере.
+  final Map<String, dynamic>? model3d;
+
   /// Предложенный отзыв о приложении (```feedback), пункт 10 списка
   /// правок — тоже показ-на-подтверждение, не отправляется молча.
   final Map<String, dynamic>? feedback;
@@ -48,6 +51,7 @@ class AiReply {
     this.note,
     this.feedback,
     this.appearance,
+    this.model3d,
   });
 }
 
@@ -617,6 +621,7 @@ class AiService {
     final parsedApp = splitAppearance(parsedExercise.$1);
     final parsedNote = _splitNote(parsedApp.$1);
     final parsedFeedback = _splitFeedback(parsedNote.$1);
+    final parsedModel = _splitModel3d(parsedFeedback.$1);
 
     // Ответ может состоять ТОЛЬКО из tool-блока (например, ```exercise):
     // это нормальный ответ, а не «модель не дошла» (аудит Синего).
@@ -624,18 +629,20 @@ class AiService {
         parsedExercise.$2 != null ||
         parsedNote.$2 != null ||
         parsedFeedback.$2 != null ||
-        parsedApp.$2 != null;
-    if (parsedFeedback.$1.trim().isEmpty && !hasTool) {
+        parsedApp.$2 != null ||
+        parsedModel.$2 != null;
+    if (parsedModel.$1.trim().isEmpty && !hasTool) {
       throw const AiException('модель не дошла до ответа');
     }
 
     return AiReply(
-      text: parsedFeedback.$1,
+      text: parsedModel.$1,
       chart: parsedChart.$2,
       exercise: parsedExercise.$2,
       note: parsedNote.$2,
       feedback: parsedFeedback.$2,
       appearance: parsedApp.$2,
+      model3d: parsedModel.$2,
       model: model,
       reasoning: reasoning.isEmpty ? null : reasoning,
     );
@@ -758,6 +765,26 @@ class AiService {
       }
     }
     return true;
+  }
+
+  /// Отделяет блок ```3d {"id":"...","name":"..."} и проверяет id.
+  static (String, Map<String, dynamic>?) _splitModel3d(String raw) {
+    final matches =
+        RegExp(r'```3d\s*([\s\S]*?)```').allMatches(raw).toList();
+    if (matches.isEmpty) return (raw, null);
+    var text = raw;
+    Map<String, dynamic>? last;
+    for (final m in matches) {
+      try {
+        final d = jsonDecode(m.group(1)!.trim()) as Map<String, dynamic>;
+        final id = '${d['id'] ?? ''}'.trim();
+        if (id.isNotEmpty && id.length <= 120) {
+          last = {'id': id, 'name': '${d['name'] ?? ''}'.trim()};
+        }
+      } catch (_) {}
+      text = text.replaceRange(m.start, m.end, '');
+    }
+    return (text.trim(), last);
   }
 
   /// Мишени, которые модель вправе называть в предложенном упражнении —

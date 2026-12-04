@@ -1,3 +1,5 @@
+import '../features/content/viewer/step_viewer_screen.dart';
+import '../services/drive_models_catalog.dart';
 import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import '../services/app_lock.dart';
@@ -1137,6 +1139,10 @@ class _Bubble extends StatelessWidget {
                 const SizedBox(height: 8),
                 _AppearanceProposalCard(spec: message.appearance!, applied: message.appearanceApplied, onApply: onApplyAppearance),
               ],
+              if (message.model3d != null) ...[
+                const SizedBox(height: 8),
+                _Model3dCard(spec: message.model3d!),
+              ],
               if (message.note != null) ...[
                 const SizedBox(height: 8),
                 _NoteProposalCard(
@@ -1870,6 +1876,29 @@ class _ReasoningBlockState extends State<_ReasoningBlock> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _Model3dCard extends StatelessWidget {
+  final Map<String, dynamic> spec;
+  const _Model3dCard({required this.spec});
+  @override
+  Widget build(BuildContext context) {
+    final id = '${spec['id'] ?? ''}';
+    final name = '${spec['name'] ?? ''}'.trim();
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.view_in_ar),
+        title: Text(name.isEmpty ? tr('3D-модель') : name),
+        subtitle: Text(tr('Открыть во вьюере')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: id.isEmpty
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => StepViewerScreen(
+                    modelUrl: DriveModelsCatalog.modelUrl(id)))),
+      ),
     );
   }
 }
