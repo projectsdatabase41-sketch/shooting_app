@@ -276,17 +276,6 @@ class AiChatViewModel extends ChangeNotifier {
       ];
       final askedAt = DateTime.now();
       var contextBlock = ctx.buildContextBlock(askedAt);
-      // Think нужен не на болтовню и не на совсем короткие вопросы.
-      var notes = '';
-      if (mode == 'think' &&
-          !KnowledgeService.isSmallTalk(trimmed) &&
-          trimmed.length >= 12) {
-        notes = await _think(trimmed, contextBlock, history, books);
-        if (notes.isNotEmpty) {
-          contextBlock +=
-              '\n\nHELPER WORKING NOTES (a plan, step results and verifier corrections — check them and use them for the answer, do not retell them to the user as is):\n$notes';
-        }
-      }
       _setPhase(/*tr*/ 'Формулирую ответ');
       final reply = await service.ask(
         task: 'chat',
@@ -296,7 +285,7 @@ class AiChatViewModel extends ChangeNotifier {
           coachMode: rawCtx.coachMode,
           baseOverride: service.settings.baseInstructionsOverride,
           appGuide: knowledge.lastAppGuide,
-          profile: notes.isNotEmpty
+          profile: mode == 'think'
               ? AiProfile.think
               : mode == 'fast'
                   ? AiProfile.fast
@@ -393,63 +382,6 @@ class AiChatViewModel extends ChangeNotifier {
   /// Normal); сбой проверяющего — остаются результаты подходов.
   /// ponytail: подходы идут последовательно, не параллельно — бесплатные
   /// ключи не любят пачки запросов.
-  Future<String> _think(String question, String contextBlock,
-      List<({String role, String text})> history, String? books) async {
-    try {
-      _setPhase(/*tr*/ 'Анализирую');
-      final plan = await service.ask(
-        systemPrompt:
-            'You are a planner. Propose 1-3 genuinely DIFFERENT approaches to answer the user question about shooting, each using a different angle or different data (for example: the shots of the open training; the history of past trainings; a rule or norm from the knowledge-base excerpts; a direct calculation versus a comparison). A simple lookup needs ONE approach. Each approach is one line: a short name, a colon, and what exactly to compute or check. No numbering, no explanations. Write in the language of the question.',
-        contextBlock: contextBlock,
-        booksExcerpt: books,
-        history: [(role: 'user', text: question)],
-        rotateKeys: true,
-        preferReasoning: true,
-      );
-      final approaches = plan.text
-          .split('\n')
-          .map((l) => l.replaceFirst(RegExp(r'^[\s\-\d.)•]+'), '').trim())
-          .where((l) => l.length > 3)
-          .take(3)
-          .toList();
-      if (approaches.isEmpty) return '';
-
-      final results = <String>[];
-      for (final (i, approach) in approaches.indexed) {
-        _setPhase(/*tr*/ 'Думаю', progress: '${i + 1}/${approaches.length}');
-        final r = await service.ask(
-          systemPrompt:
-              'You solve the user question using ONLY the given approach, independently of any other approach. Use the CONTEXT data and the excerpts; give the numbers with the calculation in one or two lines, then the conclusion in one sentence and your confidence (high / medium / low). If the data for the approach is missing, answer exactly "NO DATA: <what is missing>". Never invent data. Up to 120 words. Write in the language of the question.',
-          contextBlock: contextBlock,
-          booksExcerpt: books,
-          history: [(role: 'user', text: 'Question: $question\nApproach: $approach')],
-          rotateKeys: true,
-          preferReasoning: true,
-        );
-        results.add('Approach ${i + 1} "$approach": ${r.text.trim()}');
-      }
-      final draft = results.join('\n');
-      if (approaches.length == 1) return draft;
-
-      _setPhase(/*tr*/ 'Проверяю');
-      try {
-        final v = await service.ask(
-          systemPrompt:
-              'You are a strict verifier and judge. You get results of several independent approaches to one question. (1) Check every number against the CONTEXT data and recompute sums, means and differences. (2) Compare the approaches: say where they AGREE and where they CONTRADICT, and which one is more reliable and why. (3) Output the corrected approach results unchanged where right, then two lines: "AGREED: <what all reliable approaches support>" and "DISPUTED: <what differs or is unverified, or none>". Mark unverifiable statements with "(unverified)". No new analysis. Write in the language of the question.',
-          contextBlock: '$contextBlock\n\nAPPROACH RESULTS:\n$draft',
-          booksExcerpt: books,
-          history: [(role: 'user', text: 'Question: $question')],
-          rotateKeys: true,
-          preferReasoning: true,
-        );
-        if (v.text.trim().length > 20) return v.text.trim();
-      } catch (_) {}
-      return draft;
-    } catch (_) {
-      return '';
-    }
-  }
-
   /// Вопрос идёт не в чат-модель, а в поиск Google (Gemini с Google
   /// Search): ответ приходит прямо в разговор, источники — списком под ним.
   Future<void> searchWeb(String query) async {

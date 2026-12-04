@@ -37,8 +37,7 @@ void main() {
     expect(normal, contains('---ANSWER---'));
     expect(normal, contains('scratchpad'));
     expect(think, contains('MODE: THINK'));
-    expect(think, contains('HELPER WORKING NOTES'));
-    expect(think, contains('DISPUTED'));
+    expect(think, contains('no helper agents'));
     expect(fast.length, lessThan(normal.length));
     expect(AiContext.systemPrompt(), contains('MODE: NORMAL')); // по умолчанию
     // Правка базы не трогает Fast.
