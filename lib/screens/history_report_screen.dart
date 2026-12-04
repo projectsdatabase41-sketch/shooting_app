@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -84,10 +85,19 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: () => _pdf(layout),
           ),
-          IconButton(
-            tooltip: tr('Скопировать отчёт'),
-            icon: const Icon(Icons.copy_all_outlined),
-            onPressed: () => _copy(layout),
+          PopupMenuButton<String>(
+            tooltip: tr('Экспорт отчёта'),
+            icon: const Icon(Icons.ios_share_outlined),
+            onSelected: (v) {
+              if (v == 'text') _copy(layout);
+              if (v == 'csv') _copyCsv(layout);
+              if (v == 'json') _copyJson(layout);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'text', child: Text(tr('Текст в буфер'))),
+              PopupMenuItem(value: 'csv', child: Text(tr('CSV в буфер'))),
+              PopupMenuItem(value: 'json', child: Text(tr('JSON в буфер'))),
+            ],
           ),
         ],
       ),
@@ -194,6 +204,44 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     label: tr('Пристрелка'), muted: true),
             ]),
           ),
+          const SizedBox(height: 16),
+          Text(tr('Мишени по сериям'),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (var i = 0; i < layout.series.length; i++)
+              SizedBox(
+                width: 128,
+                child: Column(children: [
+                  Text(
+                      tr('Серия {n}', {'n': i + 1}),
+                      style: theme.textTheme.labelSmall),
+                  const SizedBox(height: 4),
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: cs.outlineVariant),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: CustomPaint(
+                        painter: TargetPainter(
+                          face: widget.face,
+                          colors: colors,
+                          visibleShots: layout.series[i],
+                          selectedShot: null,
+                          currentSeriesNo: i + 1,
+                          zoom: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+          ]),
           const SizedBox(height: 16),
           Text(tr('Динамика результата'),
               style: theme.textTheme.titleMedium
@@ -434,6 +482,47 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             content: Text(tr('Не удалось открыть PDF: {e}', {'e': '$e'}))));
       }
     }
+  }
+
+  Future<void> _copyCsv(layout) async {
+    final buf = StringBuffer('series;shot;score;x;y\n');
+    for (var i = 0; i < layout.series.length; i++) {
+      for (final sh in layout.series[i]) {
+        buf.writeln('${i + 1};${sh.shotNumber};'
+            '${sh.score.toStringAsFixed(1)};'
+            '${sh.xMm.toStringAsFixed(1)};${sh.yMm.toStringAsFixed(1)}');
+      }
+    }
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('CSV скопирован'))));
+  }
+
+  Future<void> _copyJson(layout) async {
+    final data = {
+      'exercise': widget.exercise.shownName,
+      'session': widget.session.id,
+      'series': [
+        for (var i = 0; i < layout.series.length; i++)
+          {
+            'no': i + 1,
+            'shots': [
+              for (final sh in layout.series[i])
+                {
+                  'n': sh.shotNumber,
+                  'score': sh.score,
+                  'x': sh.xMm,
+                  'y': sh.yMm,
+                }
+            ],
+          }
+      ],
+    };
+    await Clipboard.setData(ClipboardData(text: jsonEncode(data)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('JSON скопирован'))));
   }
 
   Future<void> _copy(layout) async {
