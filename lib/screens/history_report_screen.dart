@@ -376,6 +376,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                           style: theme.textTheme.labelSmall
                               ?.copyWith(color: cs.onSurfaceVariant)),
                     ),
+                    Transform.rotate(
+                      angle: math.atan2(shot.xMm, shot.yMm),
+                      child: Icon(Icons.arrow_upward_rounded,
+                          size: 16, color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 4),
                     SizedBox(
                       width: 54,
                       child: Text(shot.score.toStringAsFixed(1),
@@ -416,7 +422,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       final r = math.sqrt(sh.xMm * sh.xMm + sh.yMm * sh.yMm);
       if (r > far) far = r;
     }
-    return (widget.face.faceRadiusMm * 0.9 / far).clamp(1.0, 8.0).toDouble();
+    // Кадр: дальний отрыв + полторы пробоины запаса (отзыв 05.12).
+    final frame = far + 4.5 * 1.5;
+    return (widget.face.faceRadiusMm / frame).clamp(1.0, 8.0).toDouble();
   }
 
   Widget _statTile(ThemeData theme, String label, String value) {

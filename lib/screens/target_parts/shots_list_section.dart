@@ -158,12 +158,23 @@ class _ShotsListSection extends StatelessWidget {
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
               SizedBox(
-                width: last ? 66 : 52,
+                width: 46,
                 child: Text(
-                  '${score.toStringAsFixed(1)} ${sighting ? 'P' : extra ? 'E' : ''}'.trim(),
+                  score.toStringAsFixed(1),
+                  maxLines: 1,
+                  softWrap: false,
                   style: scoreStyle,
                 ),
               ),
+              if (sighting || extra)
+                SizedBox(
+                  width: 14,
+                  child: Text(sighting ? 'P' : 'E',
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                ),
+              const SizedBox(width: 2),
               if (center)
                 Text('*', style: theme.textTheme.bodyMedium)
               else
