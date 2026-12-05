@@ -3,7 +3,7 @@ import 'dart:convert';
 /// Блок мини-приложения. Типы намеренно простые: текст, заголовок, таймер,
 /// чек-лист, кнопка-переход и разделитель — из них ИИ/пользователь собирает
 /// экран (отзыв 03.12: «полноценный конструктор»).
-enum MiniBlockType { text, heading, timer, checklist, button, divider }
+enum MiniBlockType { text, heading, timer, checklist, button, divider, target }
 
 class MiniBlock {
   final MiniBlockType type;

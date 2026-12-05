@@ -1,3 +1,7 @@
+import '../../models/target_color_scheme.dart';
+import '../../logic/scoring.dart';
+import '../../painters/target_painter.dart';
+import '../../models/target_face.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -141,6 +145,8 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
         block = const MiniBlock(type: MiniBlockType.checklist, items: ['']);
       case MiniBlockType.button:
         block = const MiniBlock(type: MiniBlockType.button, text: '');
+      case MiniBlockType.target:
+        block = const MiniBlock(type: MiniBlockType.target);
       case _:
         block = MiniBlock(type: type, text: '');
     }
@@ -214,6 +220,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
         MiniBlockType.checklist => tr('Чек-лист'),
         MiniBlockType.button => tr('Кнопка'),
         MiniBlockType.divider => tr('Разделитель'),
+        MiniBlockType.target => tr('Мишень-тренажёр'),
       };
 
   Future<void> _buildWithAi() async {
@@ -245,7 +252,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
     try {
       final reply = await AiService(AiSettings(db)).ask(
         systemPrompt:
-            'You build mini-apps for Nexus. Return ONLY valid JSON: {"name":"...","blocks":[{"type":"heading|text|timer|checklist|button|divider","text":"...","seconds":60,"items":["..."],"tabId":""}]}. No markdown, no explanations.',
+            'You build mini-apps for Nexus. Return ONLY valid JSON: {"name":"...","blocks":[{"type":"heading|text|timer|checklist|button|divider|target","text":"...","seconds":60,"items":["..."],"tabId":""}]}. No markdown, no explanations.',
         contextBlock: 'User idea: $idea',
         history: const [],
         task: 'miniapp',
@@ -475,6 +482,8 @@ class _MiniAppRunScreenState extends State<MiniAppRunScreen> {
               ),
           ]),
         );
+      case MiniBlockType.target:
+        return _MiniTargetPractice(key: ValueKey('t$i'));
       case MiniBlockType.button:
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -490,4 +499,97 @@ class _MiniAppRunScreenState extends State<MiniAppRunScreen> {
         );
     }
   }
+}
+
+class _MiniTargetPractice extends StatefulWidget {
+  const _MiniTargetPractice({super.key});
+  @override
+  State<_MiniTargetPractice> createState() => _MiniTargetPracticeState();
+}
+
+class _MiniTargetPracticeState extends State<_MiniTargetPractice> {
+  final List<Offset> _marks = [];
+  final List<double> _scores = [];
+
+  @override
+  Widget build(BuildContext context) {
+    final face = TargetFace.byCode('rifle_10m');
+    final colors = TargetColorScheme.defaultScheme;
+    final sum = _scores.fold<double>(0, (a, b) => a + b);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      AspectRatio(
+        aspectRatio: 1,
+        child: LayoutBuilder(builder: (ctx, box) {
+          final r = box.maxWidth / 2;
+          return GestureDetector(
+            onTapDown: (d) {
+              final dx = (d.localPosition.dx - r) / r * face.faceRadiusMm;
+              final dy = -(d.localPosition.dy - r) / r * face.faceRadiusMm;
+              setState(() {
+                _marks.add(Offset(dx, dy));
+                _scores.add(scoreForPoint(dx, dy, face));
+              });
+            },
+            child: CustomPaint(
+              painter: TargetPainter(
+                face: face,
+                colors: colors,
+                visibleShots: const [],
+                selectedShot: null,
+                currentSeriesNo: 1,
+                zoom: 1,
+              ),
+              foregroundPainter: _MarksPainter(
+                  marks: _marks,
+                  scores: _scores,
+                  radiusMm: face.faceRadiusMm),
+            ),
+          );
+        }),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          tr('Выстрелов: {n} · сумма {s}', {
+            'n': _marks.length,
+            's': sum.toStringAsFixed(1),
+          }),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+      TextButton(
+        onPressed: () => setState(() { _marks.clear(); _scores.clear(); }),
+        child: Text(tr('Очистить')),
+      ),
+    ]);
+  }
+}
+
+class _MarksPainter extends CustomPainter {
+  final List<Offset> marks;
+  final List<double> scores;
+  final double radiusMm;
+  _MarksPainter({required this.marks, required this.scores, required this.radiusMm});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    for (var i = 0; i < marks.length; i++) {
+      final p = c + Offset(marks[i].dx / radiusMm * r, -marks[i].dy / radiusMm * r);
+      canvas.drawCircle(p, 5, Paint()..color = Colors.redAccent);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1} ${scores[i].toStringAsFixed(1)}',
+            style: const TextStyle(color: Colors.white, fontSize: 9)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p + const Offset(4, -10));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarksPainter old) =>
+      old.marks.length != marks.length;
 }
