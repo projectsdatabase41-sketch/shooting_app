@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
+
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../i18n/i18n.dart';
 import '../services/diagnostic_mode.dart';
@@ -47,6 +52,31 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(tr('Журнал скопирован'))));
+              },
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.ios_share_outlined),
+              label: Text(tr('Отправить')),
+              onPressed: () async {
+                try {
+                  final dir = await getTemporaryDirectory();
+                  final json = File('${dir.path}/nexus-diagnostics.json');
+                  await json.writeAsString(DiagnosticMode.exportJson());
+                  final files = <XFile>[XFile(json.path)];
+                  for (final e in DiagnosticMode.entries) {
+                    final p = e['screenshot'];
+                    if (p is String && await File(p).exists()) {
+                      files.add(XFile(p));
+                    }
+                  }
+                  await SharePlus.instance.share(ShareParams(
+                      text: 'Nexus diagnostics', files: files));
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('$e')));
+                }
               },
             ),
             const SizedBox(width: 8),
