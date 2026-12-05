@@ -1,7 +1,9 @@
+import '../i18n/i18n.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:printing/printing.dart';
 
 import '../widgets/glass_pill.dart';
 
@@ -31,6 +33,20 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
+          IconButton(
+            tooltip: tr('Скачать PDF'),
+            icon: const Icon(Icons.download_outlined),
+            onPressed: () async {
+              try {
+                await Printing.sharePdf(
+                    bytes: widget.bytes, filename: widget.fileName);
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(tr('Не удалось скачать: {e}', {'e': '$e'}))));
+              }
+            },
+          ),
           if (_page != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
