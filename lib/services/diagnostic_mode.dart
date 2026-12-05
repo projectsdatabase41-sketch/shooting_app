@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'local_db_service.dart';
 
@@ -54,40 +52,45 @@ class DiagnosticMode {
   /// Записывает действие и (если включено) делает скриншот 0.35×.
   static Future<void> record(String action, {String? error}) async {
     if (!enabled) return;
-    String? path;
+    Uint8List? shot;
     try {
-      path = await _snapshot();
+      shot = await _snapshot();
     } catch (_) {}
     entries.add({
       'at': DateTime.now().toUtc().toIso8601String(),
       'action': action,
       if (error != null) 'error': error,
-      if (path != null) 'screenshot': path,
+      if (shot != null) 'bytes': shot,
     });
     if (entries.length > 60) entries.removeRange(0, entries.length - 60);
   }
 
-  static Future<String?> _snapshot() async {
-    if (kIsWeb) return null;
+  static Future<Uint8List?> _snapshot() async {
     final obj = boundaryKey.currentContext?.findRenderObject();
     if (obj is! RenderRepaintBoundary) return null;
     final image = await obj.toImage(pixelRatio: 0.35);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
-    if (data == null) return null;
-    final dir = await getTemporaryDirectory();
-    final file = File(
-        '${dir.path}/nexus-diag-${DateTime.now().millisecondsSinceEpoch}.png');
-    await file.writeAsBytes(data.buffer.asUint8List());
-    return file.path;
+    return data?.buffer.asUint8List();
   }
 
-  /// Все события одним JSON — его можно скопировать и прислать.
-  static String exportJson() => const JsonEncoder.withIndent('  ').convert({
+  /// JSON без байтов — для копирования.
+  static String exportText() => const JsonEncoder.withIndent('  ').convert({
         'at': DateTime.now().toUtc().toIso8601String(),
         'app': 'nexus',
-        'entries': entries,
+        'entries': [
+          for (final e in entries)
+            {
+              'at': e['at'],
+              'action': e['action'],
+              if (e['error'] != null) 'error': e['error'],
+              if (e['bytes'] != null) 'screenshot': 'png',
+            }
+        ],
       });
+
+  /// Все события одним JSON — его можно скопировать и прислать.
+
 
   static void clear() => entries.clear();
 }

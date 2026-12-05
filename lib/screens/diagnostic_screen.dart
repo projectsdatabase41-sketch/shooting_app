@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../i18n/i18n.dart';
@@ -48,7 +48,7 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
               label: Text(tr('Скопировать JSON')),
               onPressed: () async {
                 await Clipboard.setData(
-                    ClipboardData(text: DiagnosticMode.exportJson()));
+                    ClipboardData(text: DiagnosticMode.exportText()));
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(tr('Журнал скопирован'))));
@@ -60,16 +60,19 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
               label: Text(tr('Отправить')),
               onPressed: () async {
                 try {
-                  final dir = await getTemporaryDirectory();
-                  final json = File('${dir.path}/nexus-diagnostics.json');
-                  await json.writeAsString(DiagnosticMode.exportJson());
-                  final files = <XFile>[XFile(json.path)];
-                  for (final e in DiagnosticMode.entries) {
-                    final p = e['screenshot'];
-                    if (p is String && await File(p).exists()) {
-                      files.add(XFile(p));
-                    }
-                  }
+                  final files = <XFile>[
+                    XFile.fromData(
+                        Uint8List.fromList(
+                            utf8.encode(DiagnosticMode.exportText())),
+                        mimeType: 'application/json',
+                        name: 'nexus-diagnostics.json'),
+                    for (var i = 0; i < DiagnosticMode.entries.length; i++)
+                      if (DiagnosticMode.entries[i]['bytes'] is Uint8List)
+                        XFile.fromData(
+                            DiagnosticMode.entries[i]['bytes'] as Uint8List,
+                            mimeType: 'image/png',
+                            name: 'nexus-diag-$i.png'),
+                  ];
                   await SharePlus.instance.share(ShareParams(
                       text: 'Nexus diagnostics', files: files));
                 } catch (e) {
@@ -95,10 +98,21 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
                   color: e['error'] == null ? cs.primary : cs.error),
               title: Text('${e['action']}',
                   style: const TextStyle(fontSize: 12)),
-              subtitle: Text('${e['at']}'),
-              trailing: e['screenshot'] == null
-                  ? null
-                  : const Icon(Icons.image_outlined, size: 16),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${e['at']}'),
+                  if (e['bytes'] is Uint8List)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Image.memory(e['bytes'] as Uint8List,
+                          height: 80, fit: BoxFit.contain),
+                    ),
+                ],
+              ),
+              trailing: e['bytes'] is Uint8List
+                  ? const Icon(Icons.image_outlined, size: 16)
+                  : null,
             ),
         ],
       ),
