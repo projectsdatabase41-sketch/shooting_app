@@ -179,7 +179,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   visibleShots: widget.session.shots,
                   selectedShot: null,
                   currentSeriesNo: 1,
-                  zoom: 1.0,
+                  zoom: _fitZoom(counting),
                 ),
               ),
             ),
@@ -205,50 +205,15 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ]),
           ),
           const SizedBox(height: 16),
-          Text(tr('Мишени по сериям'),
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (var i = 0; i < layout.series.length; i++)
-              SizedBox(
-                width: 128,
-                child: Column(children: [
-                  Text(
-                      tr('Серия {n}', {'n': i + 1}),
-                      style: theme.textTheme.labelSmall),
-                  const SizedBox(height: 4),
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: cs.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: cs.outlineVariant),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: CustomPaint(
-                        painter: TargetPainter(
-                          face: widget.face,
-                          colors: colors,
-                          visibleShots: layout.series[i],
-                          selectedShot: null,
-                          currentSeriesNo: i + 1,
-                          zoom: 1.0,
-                        ),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-          ]),
-          const SizedBox(height: 16),
           Text(tr('СТП по сериям'),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Container(
-            height: 160,
+          Center(
+            child: SizedBox(
+              width: 180,
+              height: 120,
+              child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: cs.surfaceContainer,
@@ -274,6 +239,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                 color: cs.primary,
                 axis: cs.onSurfaceVariant,
               ),
+            ),
+          ),
             ),
           ),
           const SizedBox(height: 16),
@@ -353,6 +320,33 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     ?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             for (var i = 0; i < layout.series.length; i++) ...[
+              SizedBox(
+                height: 140,
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: cs.outlineVariant),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: CustomPaint(
+                        painter: TargetPainter(
+                          face: widget.face,
+                          colors: colors,
+                          visibleShots: layout.series[i],
+                          selectedShot: null,
+                          currentSeriesNo: i + 1,
+                          zoom: _fitZoom(layout.series[i]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               _seriesHeader(theme, i + 1, layout.series[i]),
               const SizedBox(height: 4),
               for (final shot in layout.series[i])
@@ -396,6 +390,16 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         ],
       ),
     );
+  }
+
+  /// Почти максимальный зум под кучу: мелкие отклонения должны быть видны.
+  double _fitZoom(List<dynamic> shots) {
+    var far = 0.5;
+    for (final sh in shots) {
+      final r = math.sqrt(sh.xMm * sh.xMm + sh.yMm * sh.yMm);
+      if (r > far) far = r;
+    }
+    return (widget.face.faceRadiusMm * 0.9 / far).clamp(1.0, 8.0).toDouble();
   }
 
   Widget _statTile(ThemeData theme, String label, String value) {
