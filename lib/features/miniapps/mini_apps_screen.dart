@@ -110,6 +110,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
   late final TextEditingController _name =
       TextEditingController(text: widget.app?.name ?? '');
   late List<MiniBlock> _blocks = [...?widget.app?.blocks];
+  bool _aiBusy = false;
 
   @override
   void dispose() {
@@ -239,6 +240,7 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
     );
     ctl.dispose();
     if (idea == null || idea.isEmpty) return;
+    setState(() => _aiBusy = true);
     final db = context.read<AppDataStore>().db;
     try {
       final reply = await AiService(AiSettings(db)).ask(
@@ -268,6 +270,8 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('ИИ не собрал: {e}', {'e': '$e'}))));
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
     }
   }
 
@@ -289,8 +293,13 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
         actions: [
           IconButton(
               tooltip: tr('Собрать с ИИ'),
-              icon: const Icon(Icons.auto_awesome_outlined),
-              onPressed: _buildWithAi),
+              icon: _aiBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.auto_awesome_outlined),
+              onPressed: _aiBusy ? null : _buildWithAi),
           IconButton(
               tooltip: tr('Сохранить'),
               icon: const Icon(Icons.check),
