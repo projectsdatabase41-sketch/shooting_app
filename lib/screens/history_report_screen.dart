@@ -487,7 +487,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       y /= shots.length;
     }
     final dist = math.sqrt(x * x + y * y);
-    return Text(
+    final text = Text(
       tr('Серия {n}: {sum} · среднее {avg} · СТП {d} мм', {
         'n': no,
         'sum': sum.toStringAsFixed(1),
@@ -496,6 +496,16 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       }),
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
     );
+    if (dist < 0.15) return text;
+    return Row(children: [
+      Expanded(child: text),
+      Transform.rotate(
+        angle: math.atan2(x, y),
+        child: Icon(Icons.arrow_upward_rounded,
+            size: 20, color: theme.colorScheme.primary),
+      ),
+      const SizedBox(width: 4),
+    ]);
   }
 
   Future<void> _pdf(layout) async {
@@ -718,31 +728,45 @@ class _StpPainter extends CustomPainter {
     for (final p in series) {
       far = math.max(far, math.max(p.x.abs(), p.y.abs()));
     }
-    final scale = (size.shortestSide / 2 - 12) / far;
+    final scale = (size.shortestSide / 2 - 22) / far;
+    final offsets = [
+      for (final p in series) c + Offset(p.x * scale, -p.y * scale)
+    ];
     final path = Path();
-    for (var i = 0; i < series.length; i++) {
-      final p = series[i];
-      final off = c + Offset(p.x * scale, -p.y * scale);
+    for (var i = 0; i < offsets.length; i++) {
       if (i == 0) {
-        path.moveTo(off.dx, off.dy);
+        path.moveTo(offsets[i].dx, offsets[i].dy);
       } else {
-        path.lineTo(off.dx, off.dy);
+        path.lineTo(offsets[i].dx, offsets[i].dy);
       }
-      canvas.drawCircle(off, 4, Paint()..color = color);
-      final tp = TextPainter(
-        text: TextSpan(
-            text: '${i + 1}',
-            style: TextStyle(color: axis, fontSize: 10)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, off + const Offset(5, -12));
     }
     canvas.drawPath(
         path,
         Paint()
-          ..color = color.withValues(alpha: 0.6)
+          ..color = color.withValues(alpha: 0.5)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5);
+          ..strokeWidth = 1.2);
+    for (var i = 0; i < offsets.length; i++) {
+      final off = offsets[i];
+      canvas.drawCircle(off, 6, Paint()..color = color.withValues(alpha: 0.25));
+      canvas.drawCircle(off, 3.5, Paint()..color = color);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1}',
+            style: TextStyle(
+                color: axis, fontSize: 9, fontWeight: FontWeight.bold)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      // Подпись с белой подложкой, сдвиг чередуется, чтобы не лечь на линию.
+      final up = i.isEven;
+      final label = off + Offset(7, up ? -16 : 6);
+      final bg = RRect.fromRectAndRadius(
+        Rect.fromLTWH(label.dx - 2, label.dy - 1, tp.width + 4, tp.height + 2),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(bg, Paint()..color = const Color(0xCC1E1A24));
+      tp.paint(canvas, label);
+    }
   }
 
   @override
