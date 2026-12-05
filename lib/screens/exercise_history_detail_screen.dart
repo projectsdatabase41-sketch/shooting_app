@@ -12,7 +12,6 @@ import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
 import '../logic/ai_context.dart';
-import '../logic/session_logic.dart';
 import '../logic/shot_analytics.dart';
 import '../logic/series_layout.dart';
 import '../models/exercise.dart';
@@ -30,7 +29,6 @@ import '../state/personalization_view_model.dart';
 import '../state/target_view_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/analytics_panel.dart' show AnalyticsDynamics;
-import '../widgets/comments_thread.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sius_panel.dart';
