@@ -491,63 +491,140 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   }
 
   Future<void> _pdf(layout) async {
-    final base = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
-    final bold = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/Roboto-bold.ttf'));
+    final base = await PdfGoogleFonts.notoSansRegular();
+    final bold = await PdfGoogleFonts.notoSansBold();
     final doc = pw.Document();
     final counting = layout.countingShots.toList();
-    final total = counting.fold<double>(0, (a, s) => a + s.score);
+    final total = counting.fold<double>(0, (a, sh) => a + sh.score);
     final avg = counting.isEmpty ? 0.0 : total / counting.length;
+    final best = counting.isEmpty
+        ? 0.0
+        : counting.map((s) => s.score).reduce(math.max);
+    final worst = counting.isEmpty
+        ? 0.0
+        : counting.map((s) => s.score).reduce(math.min);
+    final central = counting.where((s) => s.score >= 10).length;
+    // Поперечник: максимальное расстояние между крайними пробоинами.
+    var group = 0.0;
+    for (var i = 0; i < counting.length; i++) {
+      for (var j = i + 1; j < counting.length; j++) {
+        final dx = counting[i].xMm - counting[j].xMm;
+        final dy = counting[i].yMm - counting[j].yMm;
+        group = math.max(group, math.sqrt(dx * dx + dy * dy));
+      }
+    }
+
+    pw.Widget cell(String text, {bool head = false}) => pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: pw.Text(text,
+              style: pw.TextStyle(
+                  fontSize: head ? 9 : 8.5,
+                  fontWeight: head ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        );
+
+    pw.TableRow row(List<String> cells, {bool head = false}) => pw.TableRow(
+          decoration: head
+              ? const pw.BoxDecoration(color: PdfColors.grey300)
+              : null,
+          children: [for (final c in cells) cell(c, head: head)],
+        );
+
+    String stpOf(List<dynamic> shots) {
+      if (shots.isEmpty) return '—';
+      final mx = shots.fold<double>(0, (a, sh) => a + sh.xMm) / shots.length;
+      final my = shots.fold<double>(0, (a, sh) => a + sh.yMm) / shots.length;
+      return '${mx.toStringAsFixed(1)} / ${my.toStringAsFixed(1)}';
+    }
+
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
+      margin: pw.EdgeInsets.all(24),
       theme: pw.ThemeData.withFont(base: base, bold: bold),
+      header: (ctx) => pw.Container(
+        alignment: pw.Alignment.centerRight,
+        margin: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Text('Nexus · ${_dateLabel(widget.session.startedAt)}',
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+      ),
       build: (ctx) => [
-        pw.Header(level: 0, text: widget.exercise.label),
+        pw.Text(widget.exercise.shownName,
+            style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 2),
         pw.Text(
-            tr('Итог: {p} · среднее {a}', {
-              'p': total.toStringAsFixed(1),
-              'a': avg.toStringAsFixed(2),
+            tr('{d} · выстрелов {n} · серий {s}', {
+              'd': _dateLabel(widget.session.startedAt),
+              'n': counting.length,
+              's': layout.series.length,
             }),
-            style: const pw.TextStyle(fontSize: 14)),
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+        pw.SizedBox(height: 10),
+        pw.Table(children: [
+          row([tr('Итог'), tr('Средний'), tr('Лучший'), tr('Худший'), tr('В десятке'), tr('Поперечник')], head: true),
+          row([
+            total.toStringAsFixed(1),
+            avg.toStringAsFixed(2),
+            best.toStringAsFixed(1),
+            worst.toStringAsFixed(1),
+            '$central',
+            '${group.toStringAsFixed(1)} мм',
+          ]),
+        ]),
         pw.SizedBox(height: 12),
-        for (var i = 0; i < layout.series.length; i++) ...[
-          pw.Text(
-              tr('Серия {n}', {'n': i + 1}),
-              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-          for (final sh in layout.series[i])
-            pw.Text(
-                tr('№{n} · {s} · X {x} · Y {y} мм', {
-                  'n': sh.shotNumber,
-                  's': sh.score.toStringAsFixed(1),
-                  'x': sh.xMm.toStringAsFixed(1),
-                  'y': sh.yMm.toStringAsFixed(1),
-                }),
-                style: const pw.TextStyle(fontSize: 10)),
-          pw.SizedBox(height: 8),
-        ],
+        pw.Text(tr('Результат по сериям'),
+            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Table(children: [
+          row([tr('Серия'), tr('Сумма'), tr('Среднее'), tr('СТП, мм')], head: true),
+          for (var i = 0; i < layout.series.length; i++)
+            row([
+              '${i + 1}',
+              layout.series[i]
+                  .fold<double>(0, (a, sh) => a + sh.score)
+                  .toStringAsFixed(1),
+              layout.series[i].isEmpty
+                  ? '—'
+                  : (layout.series[i]
+                              .fold<double>(0, (a, sh) => a + sh.score) /
+                          layout.series[i].length)
+                      .toStringAsFixed(2),
+              stpOf(layout.series[i]),
+            ]),
+        ]),
         if (layout.sighting.isNotEmpty) ...[
-          pw.Text(tr('Пристрелка'),
-              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-          for (final sh in layout.sighting)
-            pw.Text(
-                tr('P{n} · {s}', {
-                  'n': sh.shotNumber,
-                  's': sh.score.toStringAsFixed(1),
-                }),
-                style: const pw.TextStyle(fontSize: 10)),
+          pw.SizedBox(height: 8),
+          pw.Text('${tr('Пристрелка')}: ${layout.sighting.fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+        ],
+        if (layout.extra.isNotEmpty) ...[
+          pw.SizedBox(height: 4),
+          pw.Text('${tr('Лишние')}: ${layout.extra.fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+        ],
+        pw.SizedBox(height: 16),
+        pw.Text(tr('Все выстрелы'),
+            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        for (var i = 0; i < layout.series.length; i++) ...[
+          pw.SizedBox(height: 8),
+          pw.Text(
+              '${tr('Серия {n}', {'n': i + 1})} · '
+              '${layout.series[i].fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 2),
+          pw.Table(children: [
+            row([tr('№'), tr('Оценка'), 'X', 'Y'], head: true),
+            for (final sh in layout.series[i])
+              row([
+                '${sh.shotNumber}',
+                sh.score.toStringAsFixed(1),
+                sh.xMm.toStringAsFixed(1),
+                sh.yMm.toStringAsFixed(1),
+              ]),
+          ]),
         ],
       ],
     ));
-    try {
-      await Printing.sharePdf(
-          bytes: await doc.save(), filename: 'nexus-report.pdf');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(tr('Не удалось открыть PDF: {e}', {'e': '$e'}))));
-      }
-    }
+    await Printing.sharePdf(
+        bytes: await doc.save(), filename: 'nexus-report.pdf');
   }
 
   Future<void> _copyCsv(layout) async {
