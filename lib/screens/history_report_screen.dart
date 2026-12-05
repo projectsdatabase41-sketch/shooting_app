@@ -83,7 +83,17 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
           IconButton(
             tooltip: tr('Сохранить PDF'),
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => _pdf(layout),
+            onPressed: () async {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(tr('Готовлю PDF…'))));
+              try {
+                await _pdf(layout);
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(tr('PDF не открылся: {e}', {'e': '$e'}))));
+              }
+            },
           ),
           PopupMenuButton<String>(
             tooltip: tr('Экспорт отчёта'),
@@ -197,11 +207,18 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(children: [
-              for (var i = 0; i < layout.series.length; i++)
-                _seriesRow(theme, i + 1, layout.series[i]),
-              if (layout.sighting.isNotEmpty)
+              if (layout.sighting.isNotEmpty) ...[
                 _seriesRow(theme, 0, layout.sighting,
                     label: tr('Пристрелка'), muted: true),
+                const Divider(height: 8),
+              ],
+              for (var i = 0; i < layout.series.length; i++)
+                _seriesRow(theme, i + 1, layout.series[i]),
+              if (layout.extra.isNotEmpty) ...[
+                const Divider(height: 8),
+                _seriesRow(theme, 0, layout.extra,
+                    label: tr('Лишние'), muted: true),
+              ],
             ]),
           ),
           const SizedBox(height: 16),

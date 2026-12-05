@@ -733,65 +733,75 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     final cs = Theme.of(context).colorScheme;
     final plan = StancePlan.forExercise(vm.exercise);
     final stance = plan.stanceFor(vm.currentSeriesNo);
-    final header = Container(
-      padding: const EdgeInsets.fromLTRB(40, 0, 108, 0),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.outlineVariant),
-        boxShadow: const [
-          BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4)),
-        ],
+    void back() {
+      if (vm.session.status == SessionStatus.finished) {
+        _exitAfterFinish(context);
+        return;
+      }
+      vm.pause();
+      Navigator.of(context).maybePop();
+    }
+
+    Widget box({required Widget child, double? width}) => Container(
+          width: width,
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cs.outlineVariant),
+            boxShadow: const [
+              BoxShadow(
+                  color: Colors.black26, blurRadius: 10, offset: Offset(0, 3)),
+            ],
+          ),
+          child: Center(child: child),
+        );
+
+    return Row(children: [
+      SizedBox(
+        width: 40,
+        height: 40,
+        child: GlassCircleButton(
+          icon: const BoldIcon(Icons.arrow_back),
+          tooltip: tr('Назад'),
+          onTap: back,
+        ),
       ),
-      child: Row(children: [
-        StanceIcon(
+      const SizedBox(width: 6),
+      box(
+        width: 42,
+        child: StanceIcon(
           size: 24,
           stance: stance,
           weapon: plan.weapon,
           color: cs.onSurfaceVariant,
           semanticLabel: tr(StancePlan.label(stance)),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            vm.exercise.shownName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        child: box(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              vm.exercise.shownName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
+            ),
           ),
         ),
-        const Spacer(),
-        if (vm.session.status == SessionStatus.paused)
-          _Blink(child: _timePill(context, vm))
-        else
-          _timePill(context, vm),
-      ]),
-    );
-    // Кнопка «назад» — отдельно поверх шапки, а не внутри её фона
-    // (отзыв 04.12): фон не заходит под круглые кнопки.
-    return Stack(children: [
-      header,
-      Positioned(
-        left: 0,
-        top: 0,
-        bottom: 0,
-        child: IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: tr('Назад'),
-          onPressed: () {
-            if (vm.session.status == SessionStatus.finished) {
-              _exitAfterFinish(context);
-              return;
-            }
-            vm.pause();
-            Navigator.of(context).maybePop();
-          },
-          icon: const Icon(Icons.arrow_back, size: 20),
-        ),
       ),
+      const SizedBox(width: 6),
+      if (vm.session.status == SessionStatus.paused)
+        _Blink(child: _timePill(context, vm))
+      else
+        _timePill(context, vm),
+      const SizedBox(width: 96),
     ]);
   }
 
