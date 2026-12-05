@@ -1,3 +1,4 @@
+import 'services/diagnostic_mode.dart';
 import 'services/app_update_service.dart';
 import 'services/economy_mode.dart';
 import 'dart:async';
@@ -141,6 +142,7 @@ Future<void> main() async {
   // Структура Google Диска подтягивается в фоне при запуске: к открытию модуля всё уже готово.
   Future<void>.delayed(const Duration(seconds: 4), () => GDriveSync.runIfConfigured(db).catchError((_) {}));
   RemoteConfig.refresh(db); // в фоне, без ожидания
+  DiagnosticMode.init(db);
   runApp(ShootingApp(db: db, showSplash: true));
 }
 
@@ -630,7 +632,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
             navigatorKey: navigatorKey,
             // Листание мышью и на ПК (по умолчанию Flutter на вебе тянет только пальцем): страницы финала, таблицы.
             scrollBehavior: const _AllDevicesScrollBehavior(),
-            navigatorObservers: [DemoRouteObserver.instance],
+            navigatorObservers: [
+              DemoRouteObserver.instance,
+              DiagnosticObserver.instance,
+            ],
             title: 'Nexus',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light(
@@ -644,8 +649,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
             themeMode: themeMode,
             // Размер текста: системный (настройка телефона) × выбор
             // пользователя; потолок 1.8 — выше вёрстка уже не держится.
-            builder: (context, child) =>
-                Selector<PersonalizationViewModel, double>(
+            builder: (context, child) => RepaintBoundary(
+              key: DiagnosticMode.boundaryKey,
+              child: Selector<PersonalizationViewModel, double>(
               selector: (_, vm) => vm.fontScale,
               builder: (ctx, user, _) {
                 final mq = MediaQuery.of(ctx);
@@ -707,7 +713,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
                   ),
                 );
               },
-            ),
+            )),
             // null — системный язык устройства (по умолчанию). Сам текст
             // экранов при этом не переводится — см. комментарий у
             // `PersonalizationViewModel.locale`.

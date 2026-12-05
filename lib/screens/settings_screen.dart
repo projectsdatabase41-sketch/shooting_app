@@ -1,3 +1,4 @@
+import 'diagnostic_screen.dart';
 import '../services/economy_mode.dart';
 import 'dart:async';
 import 'dart:io' show SocketException;
@@ -107,6 +108,15 @@ class SettingsScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const AiSettingsScreen()),
             ),
           ),
+          if (context.watch<PersonalizationViewModel>().devMode)
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: Text(tr('Диагностика (разработчик)')),
+              subtitle: Text(tr('Скриншоты и журнал ошибок')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const DiagnosticScreen())),
+            ),
           ListTile(
             leading: const Icon(Icons.storage_outlined),
             title: Text(tr('Данные и синхронизация')),
