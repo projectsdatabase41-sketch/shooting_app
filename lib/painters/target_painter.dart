@@ -333,17 +333,22 @@ class TargetPainter extends CustomPainter {
     for (final shot in visibleShots) {
       labels[shot.id] = shot.counts ? '${++counting}' : 'П${++sighting}';
     }
-    for (final shot in visibleShots) {
-      final isSelected = shot.id == selectedShot?.id;
+    // Порядок отрисовки: прошлые серии, затем текущая, затем выбранный.
+    // Раньше текущий выстрел мог оказаться под кружком более позднего из той
+    // же серии, и его десятые закрывались (отзыв 05.12).
+    final ordered = <Shot>[
+      ...visibleShots.where((s) =>
+          s.seriesNo != currentSeriesNo && s.id != selectedShot?.id),
+      ...visibleShots.where((s) =>
+          s.seriesNo == currentSeriesNo && s.id != selectedShot?.id),
+    ];
+    for (final shot in ordered) {
       final isCurrentSeries = shot.seriesNo == currentSeriesNo;
-      final color = isSelected
-          ? colors.shotSelected
-          : (isCurrentSeries ? colors.shotCurrentSeries : colors.shotPastSeries);
+      final color =
+          isCurrentSeries ? colors.shotCurrentSeries : colors.shotPastSeries;
       final pos = g.mmToScreen(Offset(shot.xMm, shot.yMm));
-      if (!isSelected) {
-        _drawShotCircle(canvas, pos, radiusPx, color,
-            labels[shot.id] ?? '${shot.shotNumber}');
-      }
+      _drawShotCircle(canvas, pos, radiusPx, color,
+          labels[shot.id] ?? '${shot.shotNumber}');
     }
     // Жёлтый (выбранный) — всегда поверх остальных, рисуется последним.
     final sel = selectedShot;
