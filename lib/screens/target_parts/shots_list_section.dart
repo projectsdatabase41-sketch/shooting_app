@@ -52,7 +52,14 @@ class _ShotsListSection extends StatelessWidget {
         ]),
       ));
       for (var i = 0; i < rows.length; i++) {
-        blocks.add(_row(context, rows[i], last: i == rows.length - 1, sighting: sighting));
+        // Номер в списке — позиция, а не хранимый shot_number: у пристрелки
+        // своя нумерация П1…Пn, у зачётных 1…N по зачётным выстрелам
+        // (отзыв 05.12: «первый зачётный в лупе как 14-й»).
+        final label = sighting
+            ? 'П${i + 1}'
+            : '${vm.session.countingShots.indexOf(rows[i]) + 1}';
+        blocks.add(_row(context, rows[i],
+            last: i == rows.length - 1, sighting: sighting, label: label));
       }
       blocks.add(Padding(
         padding: const EdgeInsets.only(left: 28, top: 1, bottom: 6),
@@ -115,7 +122,10 @@ class _ShotsListSection extends StatelessWidget {
 
   /// Одна строка: номер, результат, стрелка направления от центра.
   Widget _row(BuildContext context, dynamic s,
-      {bool last = false, bool sighting = false, bool extra = false}) {
+      {bool last = false,
+      bool sighting = false,
+      bool extra = false,
+      String? label}) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final score = (s.score as num).toDouble();
@@ -151,9 +161,10 @@ class _ShotsListSection extends StatelessWidget {
               SizedBox(
                 width: 26,
                 child: Text(
-                sighting || extra
-                    ? '${s.shotNumber}'
-                    : '${vm.session.countingShots.indexOf(s) + 1}',
+                label ??
+                    (sighting || extra
+                        ? '${s.shotNumber}'
+                        : '${vm.session.countingShots.indexOf(s) + 1}'),
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
