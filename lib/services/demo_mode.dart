@@ -666,8 +666,14 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
                         if (!dctx.mounted) return;
                         if (err == null) {
                           ctl.clear();
+                          // Отзыв 05.12: сначала убираем клавиатуру, потом
+                          // закрываем — иначе диалог «прыгает» вместе с
+                          // экраном, и никакого «спасибо» поверх не нужно.
+                          FocusScope.of(dctx).unfocus();
+                          await Future<void>.delayed(
+                              const Duration(milliseconds: 180));
+                          if (!dctx.mounted) return;
                           Navigator.pop(dctx);
-                          ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(SnackBar(content: Text(tr('Спасибо за отзыв!'))));
                         } else {
                           setS(() {
                             busy = false;
