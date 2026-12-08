@@ -414,7 +414,17 @@ class _ActiveTargetTabState extends State<_ActiveTargetTab> {
     if (exercise == null) {
       return Scaffold(body: Center(child: Text(tr('Упражнение не найдено'))));
     }
-    return TargetScreen(session: session, exercise: exercise, embedded: true);
+    // Отзыв 05.12: стрелка «назад» из тренировки вела в список тренировок,
+    // а оттуда снова в ту же тренировку. Показываем список упражнений —
+    // он выше по дереву.
+    return TargetScreen(
+      session: session,
+      exercise: exercise,
+      embedded: true,
+      onExit: () => Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const ExercisesScreen()),
+      ),
+    );
   }
 }
 

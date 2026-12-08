@@ -70,12 +70,17 @@ class TargetScreen extends StatelessWidget {
   final bool isOwnSession;
   final bool embedded;
 
+  /// Что сделать по стрелке «назад». Для встроенной вкладки — показать
+  /// список упражнений, а не возвращаться в список тренировок.
+  final VoidCallback? onExit;
+
   const TargetScreen({
     super.key,
     required this.session,
     required this.exercise,
     this.isOwnSession = true,
     this.embedded = false,
+    this.onExit,
   });
 
   @override
@@ -100,7 +105,7 @@ class TargetScreen extends StatelessWidget {
           create: (_) => WorkspaceViewModel(store.db),
         ),
       ],
-      child: _WorkspaceBody(embedded: embedded),
+      child: _WorkspaceBody(embedded: embedded, onExit: onExit),
     );
   }
 }
@@ -145,7 +150,8 @@ class _WorkspaceBody extends StatefulWidget {
   /// Экран открыт внутри главного экрана (вкладка), а не отдельным маршрутом:
   /// тогда после завершения тренировки его закрывает сам главный экран.
   final bool embedded;
-  const _WorkspaceBody({this.embedded = false});
+  final VoidCallback? onExit;
+  const _WorkspaceBody({this.embedded = false, this.onExit});
 
   @override
   State<_WorkspaceBody> createState() => _WorkspaceBodyState();
@@ -739,6 +745,10 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         return;
       }
       vm.pause();
+      if (widget.onExit != null) {
+        widget.onExit!();
+        return;
+      }
       Navigator.of(context).maybePop();
     }
 
