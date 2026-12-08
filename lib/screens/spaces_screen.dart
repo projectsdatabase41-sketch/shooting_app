@@ -30,6 +30,7 @@ class SpacesScreen extends StatelessWidget {
         AppModule.news => tr('Новости'),
         AppModule.pdf => tr('PDF-инструменты'),
         AppModule.voice => tr('Озвучка финалов'),
+        AppModule.fitness => tr('Дневник нагрузки'),
       };
 
   static String spaceDescription(AppSpace s) => switch (s) {
@@ -41,6 +42,8 @@ class SpacesScreen extends StatelessWidget {
           tr('ИИ получает доступ к вашим данным, помогает их анализировать и упрощает управление другими пространствами.'),
         AppSpace.knowledge =>
           tr('Заметки, справочники, PDF, Google Диск и 3D-модели.'),
+        AppSpace.health =>
+          tr('Дневник нагрузки: упражнения, подходы, вес и самочувствие. Без медицинских данных.'),
       };
 
   static const _developerDescription =
@@ -252,5 +255,6 @@ class SpacesScreen extends StatelessWidget {
         AppSpace.communication => Icons.forum_outlined,
         AppSpace.ai => Icons.auto_awesome_outlined,
         AppSpace.knowledge => Icons.menu_book_outlined,
+        AppSpace.health => Icons.monitor_heart_outlined,
       };
 }
