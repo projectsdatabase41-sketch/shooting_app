@@ -452,7 +452,25 @@ class _SeriesBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stats = ShotAnalytics(session.countingShots, face).seriesStats;
+    final exercise = context.watch<TargetViewModel>().exercise;
+    // Источник истины — раскладка, а не сохранённый seriesNo: пристрелка не
+    // занимает серию, и пустых «Серия 3…6 · 0.0» больше не появляется
+    // (отзывы 05.12 о сериях по нулям и пристрелке на 445.3).
+    final layout = layoutExercise(exercise, session.shots);
+    final groups = <(String, List<Shot>)>[
+      for (var i = 0; i < layout.series.length; i++)
+        if (layout.series[i].isNotEmpty)
+          (exercise.displaySeriesLabel(i + 1), layout.series[i]),
+      if (layout.sighting.isNotEmpty) (tr('Пристрелка'), layout.sighting),
+    ];
+
+    String subtitle(List<Shot> shots) {
+      final sum = shots.fold<double>(0, (a, s) => a + s.score);
+      final avg = shots.isEmpty ? 0.0 : sum / shots.length;
+      return tr('Сумма {p} · среднее {p2}',
+          {'p': sum.toStringAsFixed(1), 'p2': avg.toStringAsFixed(1)});
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -463,16 +481,16 @@ class _SeriesBlock extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Text(tr('Серии'), style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
-            if (stats.isEmpty)
+            if (groups.isEmpty)
               Padding(padding: const EdgeInsets.all(16), child: Text(tr('Серий нет')))
             else
-              for (final s in stats)
+              for (final g in groups)
                 ListTile(
-                  title: Text(context.watch<TargetViewModel>().exercise.displaySeriesLabel(s.seriesNo)),
-                  subtitle: Text(tr('Сумма {p} · среднее {p2}', {'p': s.total.toStringAsFixed(1), 'p2': s.average.toStringAsFixed(1)})),
+                  title: Text(g.$1),
+                  subtitle: Text(subtitle(g.$2)),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     SeriesNotesBadge(
-                      count: [for (final sh in session.shots.where((x) => x.seriesNo == s.seriesNo)) CommentsRepository(context.read<AppDataStore>().db).forShot(session.id, sh.id).length]
+                      count: [for (final sh in g.$2) CommentsRepository(context.read<AppDataStore>().db).forShot(session.id, sh.id).length]
                           .fold(0, (a, b) => a + b),
                     ),
                     const Icon(Icons.chevron_right),
@@ -481,7 +499,8 @@ class _SeriesBlock extends StatelessWidget {
                     builder: (_) => _SeriesShotsScreen(
                       session: session,
                       face: face,
-                      seriesNo: s.seriesNo,
+                      shots: g.$2,
+                      title: g.$1,
                     ),
                   )),
                 ),
@@ -495,13 +514,17 @@ class _SeriesBlock extends StatelessWidget {
 class _SeriesShotsScreen extends StatelessWidget {
   final TrainingSession session;
   final TargetFace face;
-  final int seriesNo;
+  final List<Shot> shots;
+  final String title;
 
-  const _SeriesShotsScreen({required this.session, required this.face, required this.seriesNo});
+  const _SeriesShotsScreen(
+      {required this.session,
+      required this.face,
+      required this.shots,
+      required this.title});
 
   @override
   Widget build(BuildContext context) {
-    final shots = session.shots.where((s) => s.seriesNo == seriesNo).toList();
     final topInset = MediaQuery.paddingOf(context).top;
     final colors = context.watch<PersonalizationViewModel>().scheme;
     final sum = shots.fold<double>(0, (a, s) => a + s.score);
@@ -532,7 +555,7 @@ class _SeriesShotsScreen extends StatelessWidget {
                     colors: colors,
                     visibleShots: shots,
                     selectedShot: null,
-                    currentSeriesNo: seriesNo,
+                    currentSeriesNo: 1,
                     zoom: zoom,
                   ),
                 ),
@@ -562,10 +585,7 @@ class _SeriesShotsScreen extends StatelessWidget {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
-        title: Text(
-            shots.isNotEmpty && shots.every((s) => !s.counts)
-                ? tr('Пристрелка')
-                : tr('Серия {n}', {'n': seriesNo}),
+        title: Text(title,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
       ),
       body: shots.isEmpty
