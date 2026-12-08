@@ -425,6 +425,24 @@ CREATE TABLE IF NOT EXISTS fitness_workouts (
 CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
   ON fitness_workouts(occurred_at);
 
+-- Дневник питания (модуль nutrition). Обычные записи: описание еды и
+-- оценка КБЖУ с уверенностью. Не медицинские данные.
+CREATE TABLE IF NOT EXISTS nutrition_meals (
+  id           TEXT PRIMARY KEY,
+  occurred_at  TEXT NOT NULL,
+  description  TEXT NOT NULL,
+  grams        REAL NOT NULL DEFAULT 0,
+  kcal         REAL NOT NULL DEFAULT 0,
+  protein_g    REAL NOT NULL DEFAULT 0,
+  fat_g        REAL NOT NULL DEFAULT 0,
+  carbs_g      REAL NOT NULL DEFAULT 0,
+  confidence   REAL NOT NULL DEFAULT 0,
+  source       TEXT NOT NULL DEFAULT 'manual'
+);
+
+CREATE INDEX IF NOT EXISTS idx_nutrition_meals_time
+  ON nutrition_meals(occurred_at);
+
 CREATE TABLE IF NOT EXISTS coach_athletes (
   id                  TEXT PRIMARY KEY,
   name                TEXT NOT NULL,

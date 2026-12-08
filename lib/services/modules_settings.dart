@@ -26,7 +26,9 @@ enum AppModule {
   voice('module_voice'),
   // Дневник нагрузки пространства «Здоровье»: обычные персональные
   // записи, не медицинские данные. Выключен на новых установках.
-  fitness('module_fitness');
+  fitness('module_fitness'),
+  // Анализатор калорий пространства «Здоровье»: приёмы пищи и КБЖУ.
+  nutrition('module_nutrition');
 
   final String key;
   const AppModule(this.key);
