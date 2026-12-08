@@ -511,7 +511,11 @@ class _SeriesShotsScreen extends StatelessWidget {
     for (final s in shots) {
       far = math.max(far, math.sqrt(s.xMm * s.xMm + s.yMm * s.yMm));
     }
-    final zoom = (face.faceRadiusMm / (far * 1.35)).clamp(1.0, 8.0).toDouble();
+    // Отзыв 05.12: зум обрезал крайние пробоины. Берём не центры, а дальний
+    // край пробоины (радиус калибра) плюс зазор от рамки мишени.
+    const edgeGapMm = 5.0;
+    final reach = far + face.caliberRadiusMm + edgeGapMm;
+    final zoom = (face.faceRadiusMm / (reach * 1.2)).clamp(1.0, 8.0).toDouble();
     final header = <Widget>[
       if (shots.isNotEmpty)
         Padding(
