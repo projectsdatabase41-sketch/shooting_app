@@ -65,13 +65,23 @@ class DiagnosticMode {
     if (entries.length > 60) entries.removeRange(0, entries.length - 60);
   }
 
-  static Future<Uint8List?> _snapshot() async {
+  static Future<Uint8List?> _snapshot({double scale = 0.35}) async {
     final obj = boundaryKey.currentContext?.findRenderObject();
     if (obj is! RenderRepaintBoundary) return null;
-    final image = await obj.toImage(pixelRatio: 0.35);
+    final image = await obj.toImage(pixelRatio: scale);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return data?.buffer.asUint8List();
+  }
+
+  /// Снимок экрана для формы отзыва: PNG в памяти, без записи на диск и без
+  /// диагностического режима. Возвращает null, если снять не удалось.
+  static Future<Uint8List?> capturePng({double scale = 0.35}) async {
+    try {
+      return await _snapshot(scale: scale);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// JSON без байтов — для копирования.

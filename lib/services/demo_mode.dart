@@ -13,6 +13,7 @@ import '../voice/voice_overlay.dart';
 import '../widgets/fan_menu.dart';
 import 'screen_buttons.dart';
 import 'crash_reporter.dart';
+import 'diagnostic_mode.dart';
 import 'app_update_service.dart';
 import '../i18n/i18n.dart';
 import 'chat_settings.dart';
@@ -597,6 +598,11 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
     } catch (_) {}
     var attach = screen.isNotEmpty;
     var structure = false;
+    // Отзыв 05.12: к отзыву нужен скриншот экрана. Снимаем до открытия
+    // диалога, иначе на кадре будет сам диалог; PNG остаётся в памяти.
+    final shot = await DiagnosticMode.capturePng();
+    if (!ctx.mounted) return;
+    var attachShot = shot != null;
     final ctl = TextEditingController(text: _draft);
     await showGlassDialog<void>(
       context: ctx,
@@ -627,6 +633,18 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
                     onChanged: (v) => setS(() => attach = v ?? false),
                     title: Text(tr('Приложить данные экрана (текстом, без полей ввода)'), style: Theme.of(dctx).textTheme.bodySmall),
                   ),
+                if (shot != null)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: attachShot,
+                    onChanged: (v) => setS(() => attachShot = v ?? false),
+                    title: Text(tr('Приложить скриншот экрана'),
+                        style: Theme.of(dctx).textTheme.bodySmall),
+                    subtitle: Text(
+                        tr('Кадр уходит в отзыв картинкой (PNG)'),
+                        style: Theme.of(dctx).textTheme.labelSmall),
+                  ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
@@ -650,6 +668,10 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
                     : () async {
                         setS(() => busy = true);
                         var body = ctl.text.trim();
+                        if (attachShot && shot != null) {
+                          body = '$body\n\n--- скриншот ---\n'
+                              'data:image/png;base64,${base64Encode(shot)}';
+                        }
                         if (attach) {
                           body = '$body\n\n--- экран ---\n$screen';
                         }
