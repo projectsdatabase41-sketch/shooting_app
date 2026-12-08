@@ -8,7 +8,8 @@ enum AppSpace {
   shooting('Стрельба'),
   communication('Общение'),
   ai('ИИ'),
-  knowledge('Знания');
+  knowledge('Знания'),
+  health('Здоровье');
 
   final String title;
   const AppSpace(this.title);
@@ -36,12 +37,16 @@ enum AppSpace {
         AppSpace.knowledge => const [
             'Справочник и книги',
           ],
+        AppSpace.health => const [
+            'Дневник нагрузки',
+          ],
       };
 
   List<AppModule> get modules => switch (this) {
         AppSpace.shooting => const [AppModule.finals, AppModule.voice],
         AppSpace.communication => const [AppModule.messenger, AppModule.news],
         AppSpace.ai => const [AppModule.assistant],
+        AppSpace.health => const [AppModule.fitness],
         AppSpace.knowledge => const [
             AppModule.services,
             AppModule.notes,

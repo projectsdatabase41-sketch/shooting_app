@@ -1,6 +1,7 @@
 import '../gdrive/gdrive_screen.dart';
 import '../viewer/step_viewer_screen.dart';
 import 'news_screen.dart';
+import 'fitness_screen.dart';
 import '../services/sync_status.dart';
 import 'sync_progress_screen.dart';
 import 'package:shooting_app/features/knowledge/screens/pdf_tools_screen.dart';
@@ -184,6 +185,7 @@ class _HomeShellState extends State<HomeShell> {
         'athletes',
       },
       if (off.contains(AppSpace.communication)) ...{'messenger', 'news'},
+      if (off.contains(AppSpace.health)) 'fitness',
       if (off.contains(AppSpace.ai)) 'assistant',
       if (off.contains(AppSpace.knowledge)) ...{
         'notes',
@@ -202,6 +204,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!on(AppModule.drive)) 'drive',
       if (!on(AppModule.viewer)) 'viewer',
       if (!on(AppModule.news)) 'news',
+      if (!on(AppModule.fitness)) 'fitness',
       if (!on(AppModule.pdf)) 'pdf',
       if (!on(AppModule.services)) 'services',
       if (!on(AppModule.notes)) 'notes',
@@ -358,6 +361,7 @@ class _HomeShellState extends State<HomeShell> {
       // (владелец 24.11: «не в виде 2 разных страниц»).
       'viewer' => const StepViewerScreen(),
       'news' => const NewsScreen(),
+      'fitness' => const FitnessScreen(),
       'pdf' => const PdfToolsScreen(),
       'services' => SettingsServicesScreen(repo: _services),
       // Экран модуля озвучки: движок (пакет/ИИ/TTS) и скачивание пакетов.

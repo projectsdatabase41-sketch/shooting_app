@@ -1,0 +1,116 @@
+/// Запись дневника нагрузки пространства «Здоровье».
+///
+/// Обычная персональная запись, не медицинские данные: упражнение, подходы,
+/// повторы, вес снаряда и субъективная тяжесть (RPE). Диагнозов, лекарств и
+/// витальных показателей здесь нет — для них отдельный контур `health`.
+class FitnessWorkout {
+  final String id;
+  final DateTime occurredAt;
+  final String title;
+  final int sets;
+  final int reps;
+  final double weightKg;
+  final double? rpe;
+  final String note;
+  final DateTime? updatedAt;
+
+  const FitnessWorkout({
+    required this.id,
+    required this.occurredAt,
+    required this.title,
+    required this.sets,
+    required this.reps,
+    required this.weightKg,
+    this.rpe,
+    this.note = '',
+    this.updatedAt,
+  });
+
+  /// Объём нагрузки: подходы × повторы × вес, кг.
+  double get volumeKg => sets * reps * weightKg;
+
+  FitnessWorkout copyWith({
+    DateTime? occurredAt,
+    String? title,
+    int? sets,
+    int? reps,
+    double? weightKg,
+    double? rpe,
+    String? note,
+    DateTime? updatedAt,
+  }) =>
+      FitnessWorkout(
+        id: id,
+        occurredAt: occurredAt ?? this.occurredAt,
+        title: title ?? this.title,
+        sets: sets ?? this.sets,
+        reps: reps ?? this.reps,
+        weightKg: weightKg ?? this.weightKg,
+        rpe: rpe ?? this.rpe,
+        note: note ?? this.note,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'occurred_at': occurredAt.toUtc().toIso8601String(),
+        'title': title,
+        'sets': sets,
+        'reps': reps,
+        'weight_kg': weightKg,
+        'rpe': rpe,
+        'note': note,
+        'updated_at':
+            (updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      };
+
+  static FitnessWorkout fromMap(Map<String, Object?> m) => FitnessWorkout(
+        id: '${m['id']}',
+        occurredAt: DateTime.parse('${m['occurred_at']}').toLocal(),
+        title: '${m['title'] ?? ''}',
+        sets: (m['sets'] as num?)?.toInt() ?? 0,
+        reps: (m['reps'] as num?)?.toInt() ?? 0,
+        weightKg: (m['weight_kg'] as num?)?.toDouble() ?? 0,
+        rpe: (m['rpe'] as num?)?.toDouble(),
+        note: '${m['note'] ?? ''}',
+        updatedAt: m['updated_at'] == null
+            ? null
+            : DateTime.parse('${m['updated_at']}').toLocal(),
+      );
+}
+
+/// Недельный итог дневника: сколько записей, подходов и объёма.
+class FitnessWeekSummary {
+  final int workouts;
+  final int sets;
+  final double volumeKg;
+
+  const FitnessWeekSummary({
+    required this.workouts,
+    required this.sets,
+    required this.volumeKg,
+  });
+
+  static const empty = FitnessWeekSummary(workouts: 0, sets: 0, volumeKg: 0);
+
+  /// Считает итог за 7 дней, начиная с [from] включительно.
+  static FitnessWeekSummary of(
+    Iterable<FitnessWorkout> workouts, {
+    required DateTime from,
+  }) {
+    var count = 0;
+    var sets = 0;
+    var volume = 0.0;
+    for (final w in workouts) {
+      if (w.occurredAt.isBefore(from)) continue;
+      count++;
+      sets += w.sets;
+      volume += w.volumeKg;
+    }
+    return FitnessWeekSummary(
+      workouts: count,
+      sets: sets,
+      volumeKg: volume,
+    );
+  }
+}

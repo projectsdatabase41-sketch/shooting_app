@@ -407,6 +407,24 @@ CREATE TABLE IF NOT EXISTS ai_knowledge_columns (
   discovered_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Дневник нагрузки пространства «Здоровье» (модуль fitness).
+-- Обычные персональные записи, не медицинские данные: диагнозов,
+-- лекарств и витальных показателей здесь нет — для них отдельный контур.
+CREATE TABLE IF NOT EXISTS fitness_workouts (
+  id          TEXT PRIMARY KEY,
+  occurred_at TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  sets        INTEGER NOT NULL DEFAULT 0,
+  reps        INTEGER NOT NULL DEFAULT 0,
+  weight_kg   REAL NOT NULL DEFAULT 0,
+  rpe         REAL,
+  note        TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
+  ON fitness_workouts(occurred_at);
+
 CREATE TABLE IF NOT EXISTS coach_athletes (
   id                  TEXT PRIMARY KEY,
   name                TEXT NOT NULL,
