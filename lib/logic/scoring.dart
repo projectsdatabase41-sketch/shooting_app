@@ -281,7 +281,7 @@ class InnerTenCheck {
 
   bool call(double xOrDistanceMm, [Object? yOrFace, Object? maybeFace]) {
     if (maybeFace is TargetFace) {
-      return _byPoint(xOrDistanceMm, yOrFace! as double, maybeFace);
+      return _byPoint(xOrDistanceMm, (yOrFace! as num).toDouble(), maybeFace);
     }
     if (yOrFace is TargetFace) return _byShaftEdge(xOrDistanceMm, yOrFace);
     // Сюда попасть компилятор не даёт (нет второго аргумента).

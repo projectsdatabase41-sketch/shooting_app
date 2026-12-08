@@ -34,11 +34,11 @@ class _ShotsListSection extends StatelessWidget {
       var sum = 0.0;
       var whole = 0;
       for (final s in rows) {
-        sum += (s.score as double);
-        whole += (s.score as double).floor();
+        sum += (s.score as num).toDouble();
+        whole += (s.score as num).toDouble().floor();
       }
       final centers =
-          rows.where((s) => (s.score as double) >= _centralScore).length;
+          rows.where((s) => (s.score as num).toDouble() >= _centralScore).length;
       if (!sighting) {
         totalTenths += sum;
         totalWhole += whole;
@@ -118,9 +118,9 @@ class _ShotsListSection extends StatelessWidget {
       {bool last = false, bool sighting = false, bool extra = false}) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final score = (s.score as double);
-    final x = s.xMm as double;
-    final y = s.yMm as double;
+    final score = (s.score as num).toDouble();
+    final x = (s.xMm as num).toDouble();
+    final y = (s.yMm as num).toDouble();
     final center = x == 0 && y == 0;
     final idx = vm.session.shots.indexOf(s);
     final selected = idx >= 0 && idx == vm.selectedIndex;

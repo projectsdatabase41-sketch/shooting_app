@@ -456,7 +456,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
 
   Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots,
       {String? label, bool muted = false}) {
-    final sum = shots.fold<double>(0, (a, s) => a + (s.score as double));
+    final sum = shots.fold<double>(0, (a, s) => a + (s.score as num).toDouble());
     final cs = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -474,13 +474,13 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   }
 
   Widget _seriesHeader(ThemeData theme, int no, List<dynamic> shots) {
-    final sum = shots.fold<double>(0, (a, s) => a + (s.score as double));
+    final sum = shots.fold<double>(0, (a, s) => a + (s.score as num).toDouble());
     final avg = shots.isEmpty ? 0.0 : sum / shots.length;
     // СТП серии: средние координаты.
     var x = 0.0, y = 0.0;
     for (final s in shots) {
-      x += (s.xMm as double);
-      y += (s.yMm as double);
+      x += (s.xMm as num).toDouble();
+      y += (s.yMm as num).toDouble();
     }
     if (shots.isNotEmpty) {
       x /= shots.length;
