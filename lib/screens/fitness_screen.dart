@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
+import '../models/fitness_template.dart';
 import '../models/fitness_workout.dart';
 import '../services/fitness_repository.dart';
 import '../state/app_data_store.dart';
@@ -80,6 +81,31 @@ class _FitnessScreenState extends State<FitnessScreen> {
     _reload();
   }
 
+  /// Шаблоны: выбрать готовый набор упражнений и создать по нему запись.
+  Future<void> _templates() async {
+    final template = await showDialog<FitnessTemplate>(
+      context: context,
+      builder: (_) => _TemplatesDialog(repo: _repo),
+    );
+    if (template == null || !mounted) return;
+    final draft = FitnessWorkout(
+      id: FitnessRepository.newId(),
+      occurredAt: DateTime.now(),
+      title: template.exercises.isEmpty ? template.name : template.exercises.first,
+      sets: 3,
+      reps: 10,
+      weightKg: 0,
+      activityType: template.activityType,
+    );
+    final result = await showDialog<FitnessWorkout>(
+      context: context,
+      builder: (_) => _WorkoutDialog(initial: draft),
+    );
+    if (result == null) return;
+    _repo.save(result);
+    _reload();
+  }
+
   Future<void> _delete(FitnessWorkout workout) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -110,6 +136,11 @@ class _FitnessScreenState extends State<FitnessScreen> {
       appBar: GlassHeader(
         title: Text(tr('Здоровье · нагрузка')),
         actions: [
+          IconButton(
+            tooltip: tr('Шаблоны тренировок'),
+            onPressed: _templates,
+            icon: const Icon(Icons.list_alt),
+          ),
           if (_items.isNotEmpty)
             IconButton(
               tooltip: tr('Повторить последнюю'),
@@ -416,6 +447,129 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
           },
           child: Text(tr('Сохранить')),
         ),
+      ],
+    );
+  }
+}
+
+/// Диалог шаблонов: список своих шаблонов (применить/удалить) и форма
+/// создания нового. Библиотеки упражнений не подключаем — только свои.
+class _TemplatesDialog extends StatefulWidget {
+  final FitnessRepository repo;
+  const _TemplatesDialog({required this.repo});
+
+  @override
+  State<_TemplatesDialog> createState() => _TemplatesDialogState();
+}
+
+class _TemplatesDialogState extends State<_TemplatesDialog> {
+  late final TextEditingController _name;
+  late final TextEditingController _exercises;
+  late FitnessActivityType _type;
+  List<FitnessTemplate> _items = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController();
+    _exercises = TextEditingController();
+    _type = FitnessActivityType.strength;
+    _load();
+  }
+
+  void _load() => setState(() => _items = widget.repo.templates());
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _exercises.dispose();
+    super.dispose();
+  }
+
+  void _create() {
+    final name = _name.text.trim();
+    final exercises = [
+      for (final e in _exercises.text.split(','))
+        if (e.trim().isNotEmpty) e.trim()
+    ];
+    if (name.isEmpty && exercises.isEmpty) return;
+    widget.repo.saveTemplate(FitnessTemplate(
+      id: FitnessRepository.newId(),
+      name: name.isEmpty ? exercises.first : name,
+      activityType: _type,
+      exercises: exercises,
+      createdAt: DateTime.now(),
+    ));
+    _name.clear();
+    _exercises.clear();
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('Шаблоны тренировок')),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_items.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final t in _items)
+                      ListTile(
+                        dense: true,
+                        title: Text(t.name),
+                        subtitle: Text([
+                          t.activityType.title,
+                          if (t.exercises.isNotEmpty) t.exercises.join(', '),
+                        ].join(' · ')),
+                        onTap: () => Navigator.pop(context, t),
+                        trailing: IconButton(
+                          tooltip: tr('Удалить'),
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () {
+                            widget.repo.deleteTemplate(t.id);
+                            _load();
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _name,
+              decoration: InputDecoration(labelText: tr('Название шаблона')),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _exercises,
+              decoration: InputDecoration(
+                  labelText: tr('Упражнения через запятую'),
+                  hintText: tr('Присед, жим, тяга')),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<FitnessActivityType>(
+              initialValue: _type,
+              decoration: InputDecoration(labelText: tr('Тип нагрузки')),
+              items: [
+                for (final t in FitnessActivityType.values)
+                  DropdownMenuItem(value: t, child: Text(t.title)),
+              ],
+              onChanged: (v) => setState(() => _type = v ?? _type),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('Закрыть'))),
+        FilledButton(onPressed: _create, child: Text(tr('Создать'))),
       ],
     );
   }

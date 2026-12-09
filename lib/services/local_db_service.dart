@@ -440,6 +440,14 @@ CREATE TABLE IF NOT EXISTS fitness_workouts (
 CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
   ON fitness_workouts(occurred_at);
 
+CREATE TABLE IF NOT EXISTS fitness_templates (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  activity   TEXT NOT NULL DEFAULT 'strength',
+  exercises  TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+
 -- Дневник питания (модуль nutrition). Обычные записи: описание еды и
 -- оценка КБЖУ с уверенностью. Не медицинские данные.
 CREATE TABLE IF NOT EXISTS nutrition_meals (

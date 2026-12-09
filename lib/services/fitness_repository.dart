@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:uuid/uuid.dart';
 
+import '../models/fitness_template.dart';
 import '../models/fitness_workout.dart';
 import 'local_db_service.dart';
 
@@ -68,4 +71,35 @@ class FitnessRepository {
       db.db.execute('DELETE FROM fitness_workouts WHERE id = ?', [id]);
 
   static String newId() => const Uuid().v4();
+
+  // ---- Шаблоны тренировок ----
+
+  List<FitnessTemplate> templates() {
+    final rows = db.db.select(
+      'SELECT * FROM fitness_templates ORDER BY created_at DESC LIMIT 100',
+    );
+    return [
+      for (final r in rows)
+        FitnessTemplate.fromMap(Map<String, Object?>.from(r))
+    ];
+  }
+
+  void saveTemplate(FitnessTemplate template) {
+    db.db.execute(
+      'INSERT INTO fitness_templates (id, name, activity, exercises, created_at) '
+      'VALUES (?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET name = excluded.name, '
+      'activity = excluded.activity, exercises = excluded.exercises',
+      [
+        template.id,
+        template.name,
+        template.activityType.key,
+        jsonEncode(template.exercises),
+        template.createdAt.toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  void deleteTemplate(String id) =>
+      db.db.execute('DELETE FROM fitness_templates WHERE id = ?', [id]);
 }

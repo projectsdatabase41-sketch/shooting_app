@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../i18n/i18n.dart';
 import '../models/health_record.dart';
 import '../services/health_repository.dart';
+import '../services/health_sync_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -64,6 +65,39 @@ class _MedicalScreenState extends State<MedicalScreen> {
         content: Text(tr('JSON скопирован: {n} записей', {'n': all.length}))));
   }
 
+  /// Обмен с **личной** базой пользователя (BYOS): только по явному
+  /// действию, с подтверждением и без нашего сервера в цепочке.
+  Future<void> _sync(bool push) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(push
+            ? tr('Отправить медкарту в личную базу?')
+            : tr('Загрузить медкарту из личной базы?')),
+        content: Text(tr(
+            'Данные уйдут с этого устройства прямо в ваш проект Supabase. '
+            'Наш сервер в этом не участвует. Это не медицинская услуга.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Отмена'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Продолжить'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final sync = HealthSyncService(context.read<AppDataStore>().db);
+    final error = push ? await sync.push() : await sync.pull();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ??
+          (push ? tr('Отправлено в личную базу') : tr('Загружено из личной базы'))),
+    ));
+    _reload();
+  }
+
   Future<void> _edit([HealthRecord? record]) async {
     final result = await showDialog<HealthRecord>(
       context: context,
@@ -105,6 +139,15 @@ class _MedicalScreenState extends State<MedicalScreen> {
       appBar: GlassHeader(
         title: Text(tr('Медкарта')),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: tr('Личная база'),
+            icon: const Icon(Icons.cloud_sync_outlined),
+            onSelected: (v) => _sync(v == 'push'),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'push', child: Text(tr('Отправить в личную базу'))),
+              PopupMenuItem(value: 'pull', child: Text(tr('Загрузить из личной базы'))),
+            ],
+          ),
           IconButton(
             tooltip: tr('Скопировать JSON'),
             onPressed: _export,

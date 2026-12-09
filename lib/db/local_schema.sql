@@ -437,3 +437,13 @@ CREATE INDEX IF NOT EXISTS idx_health_records_time
   ON health_records(occurred_at);
 CREATE INDEX IF NOT EXISTS idx_health_records_discipline
   ON health_records(discipline, occurred_at);
+
+-- Шаблоны тренировок (модуль fitness): название, тип нагрузки и список
+-- упражнений. Создаёт пользователь; библиотеки из интернета не подключаем.
+CREATE TABLE IF NOT EXISTS fitness_templates (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  activity   TEXT NOT NULL DEFAULT 'strength',
+  exercises  TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
