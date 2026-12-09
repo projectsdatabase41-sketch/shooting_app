@@ -8,11 +8,13 @@ void main() {
       createdAt: DateTime(2026, 12, 9, 12, 30),
       source: 'text',
       rawText: 'Бегал 20 минут, потом омлет',
+      filePath: '/tmp/blood.pdf',
     );
     final back = InboxNote.fromMap(n.toMap());
     expect(back.rawText, 'Бегал 20 минут, потом омлет');
     expect(back.isNew, isTrue);
     expect(back.failed, isFalse);
+    expect(back.filePath, '/tmp/blood.pdf');
   });
 
   test('предложение хранит цель, уверенность и решение', () {

@@ -9,6 +9,9 @@ class InboxNote {
   final String source; // text | voice | file
   final String rawText;
   final String status; // new | parsed | parsed_failed | applied | discarded
+
+  /// Локальный путь к вложению (файл остаётся на устройстве).
+  final String filePath;
   final String error;
 
   const InboxNote({
@@ -18,6 +21,7 @@ class InboxNote {
     required this.rawText,
     this.status = 'new',
     this.error = '',
+    this.filePath = '',
   });
 
   bool get isNew => status == 'new';
@@ -30,6 +34,7 @@ class InboxNote {
         'raw_text': rawText,
         'status': status,
         'error': error,
+        'file_path': filePath,
       };
 
   static InboxNote fromMap(Map<String, Object?> m) => InboxNote(
@@ -40,6 +45,7 @@ class InboxNote {
         rawText: '${m['raw_text'] ?? ''}',
         status: '${m['status'] ?? 'new'}',
         error: '${m['error'] ?? ''}',
+        filePath: '${m['file_path'] ?? ''}',
       );
 }
 

@@ -1,6 +1,8 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../features/ai/voice/voice_control.dart';
 import '../i18n/i18n.dart';
 import '../models/fitness_workout.dart';
 import '../models/health_inbox.dart';
@@ -48,16 +50,18 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   void _reload() => setState(() => _notes = _repo.notes());
 
   Future<void> _add() async {
-    final text = await showDialog<String>(
+    final picked = await showDialog<({String text, String filePath})>(
       context: context,
       builder: (_) => const _NoteDialog(),
     );
-    if (text == null || text.trim().isEmpty) return;
+    if (picked == null) return;
+    if (picked.text.trim().isEmpty && picked.filePath.isEmpty) return;
     _repo.saveNote(InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
-      source: 'text',
-      rawText: text.trim(),
+      source: picked.filePath.isEmpty ? 'text' : 'file',
+      rawText: picked.text.trim(),
+      filePath: picked.filePath,
     ));
     _reload();
   }
@@ -237,6 +241,11 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                 ),
               ],
             ),
+            if (n.filePath.isNotEmpty)
+              Text(n.filePath.split(RegExp(r'[\\\\/]')).last,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall),
             Text(_df(n.createdAt),
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: cs.onSurfaceVariant)),
@@ -300,6 +309,8 @@ class _NoteDialog extends StatefulWidget {
 
 class _NoteDialogState extends State<_NoteDialog> {
   final _text = TextEditingController();
+  String _filePath = '';
+  bool _listening = false;
 
   @override
   void dispose() {
@@ -307,22 +318,75 @@ class _NoteDialogState extends State<_NoteDialog> {
     super.dispose();
   }
 
+  Future<void> _voice() async {
+    if (_listening) return;
+    setState(() => _listening = true);
+    final heard = await VoiceControl.instance.listenOnce(
+        listenFor: const Duration(seconds: 10));
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (heard == null || heard.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Не удалось распознать речь — впишите текстом.')),
+      ));
+      return;
+    }
+    final cur = _text.text.trim();
+    _text.text = cur.isEmpty ? heard.trim() : '$cur ${heard.trim()}';
+  }
+
+  Future<void> _attach() async {
+    final res = await FilePicker.platform.pickFiles();
+    final path = res?.files.single.path;
+    if (path == null || path.isEmpty) return;
+    setState(() => _filePath = path);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final name = _filePath.split(RegExp(r'[\\/]')).last;
     return AlertDialog(
       title: Text(tr('Новая заметка')),
-      content: TextField(
-        controller: _text,
-        autofocus: true,
-        maxLines: 5,
-        decoration: InputDecoration(
-            hintText: tr('Бегал 20 минут, потом омлет и кофе…')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _text,
+            autofocus: true,
+            maxLines: 5,
+            decoration: InputDecoration(
+                hintText: tr('Бегал 20 минут, потом омлет и кофе…')),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton(
+                tooltip: tr('Голосом'),
+                onPressed: _listening ? null : _voice,
+                icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+              ),
+              IconButton(
+                tooltip: tr('Прикрепить файл'),
+                onPressed: _attach,
+                icon: const Icon(Icons.attach_file),
+              ),
+              if (_filePath.isNotEmpty)
+                Expanded(
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall),
+                ),
+            ],
+          ),
+        ],
       ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
         FilledButton(
-            onPressed: () => Navigator.pop(context, _text.text),
+            onPressed: () => Navigator.pop(
+                context, (text: _text.text, filePath: _filePath)),
             child: Text(tr('Сохранить'))),
       ],
     );

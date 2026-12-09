@@ -81,6 +81,9 @@ class LocalDbService {
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
+      'health_inbox': {
+        'file_path': "TEXT NOT NULL DEFAULT ''",
+      },
       'fitness_workouts': {
         'activity': "TEXT NOT NULL DEFAULT 'strength'",
         'duration_min': 'INTEGER',
@@ -468,7 +471,8 @@ CREATE TABLE IF NOT EXISTS health_inbox (
   source     TEXT NOT NULL DEFAULT 'text',
   raw_text   TEXT NOT NULL DEFAULT '',
   status     TEXT NOT NULL DEFAULT 'new',
-  error      TEXT NOT NULL DEFAULT ''
+  error      TEXT NOT NULL DEFAULT '',
+  file_path  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS health_inbox_suggestions (

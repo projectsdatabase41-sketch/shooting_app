@@ -513,7 +513,8 @@ CREATE TABLE IF NOT EXISTS health_inbox (
   source     TEXT NOT NULL DEFAULT 'text',
   raw_text   TEXT NOT NULL DEFAULT '',
   status     TEXT NOT NULL DEFAULT 'new',
-  error      TEXT NOT NULL DEFAULT ''
+  error      TEXT NOT NULL DEFAULT '',
+  file_path  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS health_inbox_suggestions (
