@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
+import '../models/nutrition_dish.dart';
 import '../models/nutrition_meal.dart';
 import '../services/ai_service.dart';
 import '../services/nutrition_service.dart';
@@ -66,6 +67,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
     _reload();
   }
 
+  /// Управление личными блюдами: создать, посмотреть, удалить.
+  Future<void> _dishes() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _DishesDialog(service: _service),
+    );
+  }
+
   Future<void> _manual() async {
     final meal = await showDialog<NutritionMeal>(
       context: context,
@@ -112,6 +121,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
               onPressed: _repeatLast,
               icon: const Icon(Icons.repeat),
             ),
+          IconButton(
+            tooltip: tr('Мои блюда'),
+            onPressed: _dishes,
+            icon: const Icon(Icons.restaurant_menu),
+          ),
           IconButton(
             tooltip: tr('Добавить вручную'),
             onPressed: _manual,
@@ -307,6 +321,27 @@ class _AnalyzerDialogState extends State<_AnalyzerDialog> {
   double _num(TextEditingController c) =>
       double.tryParse(c.text.trim().replaceAll(',', '.')) ?? 0;
 
+  /// Выбрать блюдо и порцию — КБЖУ подставятся из расчёта на 100 г.
+  Future<void> _pickDish() async {
+    final picked = await showDialog<({NutritionDish dish, double grams})>(
+      context: context,
+      builder: (_) => _PickDishDialog(service: widget.service),
+    );
+    if (picked == null || !mounted) return;
+    final meal = NutritionService.mealFromDish(picked.dish, picked.grams);
+    setState(() {
+      _desc.text = meal.description;
+      _grams.text = meal.grams.toStringAsFixed(0);
+      _kcal.text = meal.kcal.toStringAsFixed(0);
+      _protein.text = meal.proteinG.toStringAsFixed(1);
+      _fat.text = meal.fatG.toStringAsFixed(1);
+      _carbs.text = meal.carbsG.toStringAsFixed(1);
+      _confidence = 1;
+      _source = 'dish';
+      _assumptions = '';
+    });
+  }
+
   Future<void> _estimate() async {
     setState(() {
       _busy = true;
@@ -360,6 +395,15 @@ class _AnalyzerDialogState extends State<_AnalyzerDialog> {
               decoration: InputDecoration(
                   labelText: tr('Что съедено'),
                   hintText: tr('Тарелка борща и ломоть ржаного хлеба')),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _pickDish,
+                icon: const Icon(Icons.restaurant_menu, size: 18),
+                label: Text(tr('Из моих блюд')),
+              ),
             ),
             const SizedBox(height: 8),
             Row(children: [
@@ -482,6 +526,222 @@ class _AnalyzerDialogState extends State<_AnalyzerDialog> {
           },
           child: Text(tr('Сохранить')),
         ),
+      ],
+    );
+  }
+}
+
+/// Управление личными блюдами: список, создание, удаление.
+class _DishesDialog extends StatefulWidget {
+  final NutritionService service;
+  const _DishesDialog({required this.service});
+
+  @override
+  State<_DishesDialog> createState() => _DishesDialogState();
+}
+
+class _DishesDialogState extends State<_DishesDialog> {
+  late final TextEditingController _name;
+  late final TextEditingController _kcal;
+  late final TextEditingController _protein;
+  late final TextEditingController _fat;
+  late final TextEditingController _carbs;
+  late final TextEditingController _portion;
+  List<NutritionDish> _items = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController();
+    _kcal = TextEditingController();
+    _protein = TextEditingController();
+    _fat = TextEditingController();
+    _carbs = TextEditingController();
+    _portion = TextEditingController(text: '100');
+    _load();
+  }
+
+  void _load() => setState(() => _items = widget.service.dishes());
+
+  double _n(TextEditingController c) =>
+      double.tryParse(c.text.trim().replaceAll(',', '.')) ?? 0;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _kcal, _protein, _fat, _carbs, _portion]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('Мои блюда')),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_items.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final d in _items)
+                      ListTile(
+                        dense: true,
+                        title: Text(d.name),
+                        subtitle: Text(tr(
+                            '{k} ккал · Б {p} · Ж {f} · У {c} на 100 г', {
+                          'k': d.kcalPer100g.toStringAsFixed(0),
+                          'p': d.proteinPer100g.toStringAsFixed(1),
+                          'f': d.fatPer100g.toStringAsFixed(1),
+                          'c': d.carbsPer100g.toStringAsFixed(1),
+                        })),
+                        trailing: IconButton(
+                          tooltip: tr('Удалить'),
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () {
+                            widget.service.deleteDish(d.id);
+                            _load();
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(tr('Пока нет своих блюд.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+              ),
+            const Divider(),
+            TextField(
+              controller: _name,
+              decoration: InputDecoration(labelText: tr('Название блюда')),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _kcal,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: tr('Ккал/100 г')),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _protein,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: tr('Б/100')),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _fat,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: tr('Ж/100')),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _carbs,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: tr('У/100')),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _portion,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Порция по умолчанию, г')),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('Закрыть'))),
+        FilledButton(
+          onPressed: () {
+            final name = _name.text.trim();
+            if (name.isEmpty) return;
+            widget.service.saveDish(NutritionDish(
+              id: NutritionService.newId(),
+              name: name,
+              kcalPer100g: _n(_kcal),
+              proteinPer100g: _n(_protein),
+              fatPer100g: _n(_fat),
+              carbsPer100g: _n(_carbs),
+              defaultPortionG: _n(_portion) == 0 ? 100 : _n(_portion),
+              createdAt: DateTime.now(),
+            ));
+            _name.clear();
+            _kcal.clear();
+            _protein.clear();
+            _fat.clear();
+            _carbs.clear();
+            _portion.text = '100';
+            _load();
+          },
+          child: Text(tr('Сохранить блюдо')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Выбор блюда и порции для подстановки в приём пищи.
+class _PickDishDialog extends StatelessWidget {
+  final NutritionService service;
+  const _PickDishDialog({required this.service});
+
+  @override
+  Widget build(BuildContext context) {
+    final dishes = service.dishes();
+    return AlertDialog(
+      title: Text(tr('Из моих блюд')),
+      content: SizedBox(
+        width: 420,
+        child: dishes.isEmpty
+            ? Text(tr('Своих блюд пока нет — создайте их в «Моих блюдах».'))
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final d in dishes)
+                    ListTile(
+                      dense: true,
+                      title: Text(d.name),
+                      subtitle: Text(tr('{k} ккал на 100 г', {
+                        'k': d.kcalPer100g.toStringAsFixed(0)
+                      })),
+                      trailing: Wrap(spacing: 4, children: [
+                        for (final g in NutritionDish.portions)
+                          TextButton(
+                            onPressed: () => Navigator.pop(
+                                context, (dish: d, grams: g)),
+                            child: Text('${g.toStringAsFixed(0)} г'),
+                          ),
+                      ]),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
       ],
     );
   }

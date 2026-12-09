@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import '../models/nutrition_dish.dart';
 import '../models/nutrition_meal.dart';
 import 'ai_service.dart';
 import 'ai_settings.dart';
@@ -75,6 +76,61 @@ class NutritionService {
       db.db.execute('DELETE FROM nutrition_meals WHERE id = ?', [id]);
 
   static String newId() => const Uuid().v4();
+
+  // ---- Личные блюда ----
+
+  List<NutritionDish> dishes() {
+    final rows = db.db.select(
+      'SELECT * FROM nutrition_dishes ORDER BY created_at DESC LIMIT 200',
+    );
+    return [
+      for (final r in rows) NutritionDish.fromMap(Map<String, Object?>.from(r))
+    ];
+  }
+
+  void saveDish(NutritionDish dish) {
+    db.db.execute(
+      'INSERT INTO nutrition_dishes (id, name, kcal_per_100g, '
+      'protein_per_100g, fat_per_100g, carbs_per_100g, default_portion_g, '
+      'created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET name = excluded.name, '
+      'kcal_per_100g = excluded.kcal_per_100g, '
+      'protein_per_100g = excluded.protein_per_100g, '
+      'fat_per_100g = excluded.fat_per_100g, '
+      'carbs_per_100g = excluded.carbs_per_100g, '
+      'default_portion_g = excluded.default_portion_g',
+      [
+        dish.id,
+        dish.name,
+        dish.kcalPer100g,
+        dish.proteinPer100g,
+        dish.fatPer100g,
+        dish.carbsPer100g,
+        dish.defaultPortionG,
+        dish.createdAt.toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  void deleteDish(String id) =>
+      db.db.execute('DELETE FROM nutrition_dishes WHERE id = ?', [id]);
+
+  /// Приём пищи из блюда и веса порции: КБЖУ пересчитывается с 100 г.
+  static NutritionMeal mealFromDish(NutritionDish dish, double grams) {
+    final k = grams / 100.0;
+    return NutritionMeal(
+      id: newId(),
+      occurredAt: DateTime.now(),
+      description: dish.name,
+      grams: grams,
+      kcal: dish.kcalPer100g * k,
+      proteinG: dish.proteinPer100g * k,
+      fatG: dish.fatPer100g * k,
+      carbsG: dish.carbsPer100g * k,
+      confidence: 1,
+      source: 'dish',
+    );
+  }
 
   /// Оценка КБЖУ через ИИ по инструкции. Возвращает запись или бросает
   /// [AiException]; нечисловые ответы отвергаются.

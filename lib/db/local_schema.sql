@@ -447,3 +447,15 @@ CREATE TABLE IF NOT EXISTS fitness_templates (
   exercises  TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL
 );
+
+-- Блюда для быстрого ввода питания: КБЖУ на 100 г и типичная порция.
+CREATE TABLE IF NOT EXISTS nutrition_dishes (
+  id                TEXT PRIMARY KEY,
+  name              TEXT NOT NULL,
+  kcal_per_100g     REAL NOT NULL DEFAULT 0,
+  protein_per_100g  REAL NOT NULL DEFAULT 0,
+  fat_per_100g      REAL NOT NULL DEFAULT 0,
+  carbs_per_100g    REAL NOT NULL DEFAULT 0,
+  default_portion_g REAL NOT NULL DEFAULT 100,
+  created_at        TEXT NOT NULL
+);

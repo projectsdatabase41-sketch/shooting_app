@@ -466,6 +466,17 @@ CREATE TABLE IF NOT EXISTS nutrition_meals (
 CREATE INDEX IF NOT EXISTS idx_nutrition_meals_time
   ON nutrition_meals(occurred_at);
 
+CREATE TABLE IF NOT EXISTS nutrition_dishes (
+  id                TEXT PRIMARY KEY,
+  name              TEXT NOT NULL,
+  kcal_per_100g     REAL NOT NULL DEFAULT 0,
+  protein_per_100g  REAL NOT NULL DEFAULT 0,
+  fat_per_100g      REAL NOT NULL DEFAULT 0,
+  carbs_per_100g    REAL NOT NULL DEFAULT 0,
+  default_portion_g REAL NOT NULL DEFAULT 100,
+  created_at        TEXT NOT NULL
+);
+
 -- Медкарта (модуль medical). Только устройство: эти строки не синхронизируются
 -- с личной базой. Дисциплина и тип записи — закрытые списки в модели.
 CREATE TABLE IF NOT EXISTS health_records (
