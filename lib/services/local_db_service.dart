@@ -462,6 +462,25 @@ CREATE TABLE IF NOT EXISTS self_reports (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS health_plans (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL DEFAULT 'maintain',
+  start      TEXT NOT NULL,
+  end        TEXT,
+  target     TEXT NOT NULL DEFAULT '',
+  done       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_results (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL,
+  value       REAL NOT NULL DEFAULT 0,
+  unit        TEXT NOT NULL DEFAULT '',
+  occurred_at TEXT NOT NULL,
+  note        TEXT NOT NULL DEFAULT ''
+);
+
 -- Дневник питания (модуль nutrition). Обычные записи: описание еды и
 -- оценка КБЖУ с уверенностью. Не медицинские данные.
 CREATE TABLE IF NOT EXISTS nutrition_meals (

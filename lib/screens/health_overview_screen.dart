@@ -14,6 +14,7 @@ import '../widgets/glass_pill.dart';
 import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
+import 'health_plans_screen.dart';
 import 'health_stats_screen.dart';
 import 'medical_screen.dart';
 import 'nutrition_screen.dart';
@@ -92,6 +93,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               const SizedBox(height: 10),
               _selfCard(theme, cs),
               const SizedBox(height: 10),
+              _plansCard(theme, cs),
+              const SizedBox(height: 10),
               _medicalCard(theme, cs),
             ] else ...[
               _tiles(theme, cs),
@@ -101,6 +104,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               _quickActions(theme, cs),
               const SizedBox(height: 10),
               _statsCard(theme, cs),
+              const SizedBox(height: 10),
+              _plansCard(theme, cs),
               const SizedBox(height: 10),
               _medicalCard(theme, cs),
               const SizedBox(height: 16),
@@ -238,6 +243,19 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
       ),
     );
   }
+
+  /// Планы и тесты: ручные записи, без авто-рекомендаций.
+  Widget _plansCard(ThemeData theme, ColorScheme cs) => Card(
+        child: ListTile(
+          leading: Icon(Icons.flag_outlined, color: cs.primary),
+          title: Text(tr('Планы и тесты'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Набор, похудение, планка и подтягивания')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(const HealthPlansScreen()),
+        ),
+      );
 
   /// Статистика: отдельный экран с n у каждой метрики.
   Widget _statsCard(ThemeData theme, ColorScheme cs) => Card(
