@@ -17,6 +17,14 @@ import 'final_run_screen.dart' show FinalResultScreen;
 
 /// Чемпионы по формату и (для тренера) записи, ждущие подписи.
 
+/// Срок пометки на удаление истёк — запись больше не показываем никому,
+/// даже если фоновая чистка ещё не прошла.
+bool championsDeleteDue(Object? deleteAt) {
+  final dt = DateTime.tryParse('$deleteAt');
+  if (dt == null) return false;
+  return !dt.isAfter(DateTime.now());
+}
+
 /// Обратный отсчёт до удаления по `delete_at`, например «через 9:41».
 String championsDeleteCountdown(Object? deleteAt) {
   final dt = DateTime.tryParse('$deleteAt');
@@ -520,7 +528,10 @@ class _ChampionProfileScreenState extends State<ChampionProfileScreen> {
   void initState() {
     super.initState();
     widget.svc.resultsOf(widget.userId).then((r) {
-      if (mounted) setState(() => _rows = r);
+      if (mounted) {
+        setState(() => _rows =
+            r.where((row) => !championsDeleteDue(row['delete_at'])).toList());
+      }
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (t) {
       if (mounted && _rows?.any((r) => r['delete_at'] != null) == true) setState(() {});
@@ -539,7 +550,11 @@ class _ChampionProfileScreenState extends State<ChampionProfileScreen> {
     final mine = widget.myUid == widget.userId;
     if (mounted && mine && widget.svc.markDeleteSupported) {
       widget.svc.resultsOf(widget.userId).then((rows) {
-        if (mounted) setState(() => _rows = rows);
+        if (mounted) {
+          setState(() => _rows = rows
+              .where((row) => !championsDeleteDue(row['delete_at']))
+              .toList());
+        }
       });
     }
   }

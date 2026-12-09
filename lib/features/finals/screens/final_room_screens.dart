@@ -1050,8 +1050,15 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         started
-                            ? tr('Начать финал ({n} принял)', {'n': accepted})
-                            : tr('Разослать приглашения'),
+                            ? (accepted == 0 && _hostShoots
+                                ? tr('Начать серию')
+                                : tr('Начать финал ({n} принял)',
+                                    {'n': accepted}))
+                            : (_hostShoots &&
+                                    !_picks.any(
+                                        (p) => p.role == FinalsRole.athlete)
+                                ? tr('Начать соло-финал')
+                                : tr('Разослать приглашения')),
                         maxLines: 1,
                       ),
                     ),
