@@ -782,6 +782,20 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// Почему кнопка старта заблокирована; null — действие доступно.
+  String? _reasonDisabled(bool started, int accepted) {
+    if (_busy) return null;
+    if (!started) {
+      if (_hostShoots) return null;
+      if (_picks.any((p) => p.role == FinalsRole.athlete)) return null;
+      return tr('Нужен хотя бы один участник: включите «Я стреляю» или добавьте спортсмена');
+    }
+    if (accepted == 0 && !_hostShoots) {
+      return tr('Никто ещё не принял приглашение — дождитесь участника');
+    }
+    return null;
+  }
+
   void _start() {
     final sid = _sessionId!;
     final accepted = [
@@ -1001,22 +1015,49 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-            child: SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: _busy
-                    ? null
-                    : started
-                        ? (accepted > 0 || _hostShoots ? _start : null)
-                        : (_hostShoots ||
-                                _picks.any((p) => p.role == FinalsRole.athlete)
-                            ? _createAndInvite
-                            : null),
-                child: Text(started
-                    ? tr('Начать финал ({n} принял)', {'n': accepted})
-                    : tr('Разослать приглашения')),
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Отзыв 09.12: кнопка была недоступна без объяснения. Причина
+                // видна всегда, когда действие заблокировано.
+                if (_reasonDisabled(started, accepted) != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      _reasonDisabled(started, accepted)!,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : started
+                            ? (accepted > 0 || _hostShoots ? _start : null)
+                            : (_hostShoots ||
+                                    _picks
+                                        .any((p) => p.role == FinalsRole.athlete)
+                                ? _createAndInvite
+                                : null),
+                    // Отзыв 09.12 «кнопка без текста»: подпись не должна
+                    // исчезать на узком экране — уменьшаем, но показываем.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        started
+                            ? tr('Начать финал ({n} принял)', {'n': accepted})
+                            : tr('Разослать приглашения'),
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
