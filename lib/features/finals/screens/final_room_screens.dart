@@ -847,6 +847,9 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
       BotDifficulty.unpredictable,
       BotDifficulty.easy
     ];
+    // Соло-финал: участников нет, ведущий стреляет сам — фазы идут по
+    // таймеру (авто-команды), иначе разговор с самим собой и ручные паузы.
+    final solo = athletes.isEmpty;
     final controller = FinalRunController(
       startWithTest: true,
       format: f,
@@ -856,14 +859,14 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
       otherHumans: {for (final a in athletes.skip(1)) a.targetId!},
       // Совместный сетевой финал: окно после «Стоп» включено — компенсация
       // задержки сети (владелец 24.11); по ISSF 2026 в одиночном финале оно выключено.
-      allowGraceAfterStop: true,
+      allowGraceAfterStop: !solo,
       bots: {
         for (var i = 0; i < botCount; i++)
           'b$i': BotShooter(fallback, levels[i % levels.length], face,
               math.Random(rng.nextInt(1 << 30))),
       },
       rng: rng,
-      manual: true,
+      manual: !solo,
     );
     controller.isPublic = _public;
     _handedOff = true;
