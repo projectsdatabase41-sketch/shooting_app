@@ -211,6 +211,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
     final target = await showDialog<Exercise>(
       context: context,
       builder: (ctx) => SimpleDialog(
+        // Отзыв 09.12: окно было полупрозрачным и нечитаемым на обоях —
+        // плотный фон и ограничение высоты, чтобы список не уезжал за экран.
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         title: Text(tr('Перенести тренировки «{name}» в…', {'name': ex.shownName})),
         children: [
           for (final e in others)

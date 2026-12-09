@@ -377,3 +377,61 @@ UPDATE target_faces SET name = '№ 9, пневматический пистол
 
 UPDATE target_faces SET name = '№ 7, малокалиберная винтовка 50 м'
   WHERE code = 'rifle_50m';
+
+-- Дневник нагрузки (модуль fitness). Новые таблицы добавлены после первого
+-- релиза — на уже существующих базах CREATE TABLE IF NOT EXISTS доедет
+-- при следующем запуске, поэтому схемы здесь, а не только в embedded-копии.
+CREATE TABLE IF NOT EXISTS fitness_workouts (
+  id          TEXT PRIMARY KEY,
+  occurred_at TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  sets        INTEGER NOT NULL DEFAULT 0,
+  reps        INTEGER NOT NULL DEFAULT 0,
+  weight_kg   REAL NOT NULL DEFAULT 0,
+  rpe         REAL,
+  note        TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
+  ON fitness_workouts(occurred_at);
+
+-- Дневник питания (модуль nutrition).
+CREATE TABLE IF NOT EXISTS nutrition_meals (
+  id           TEXT PRIMARY KEY,
+  occurred_at  TEXT NOT NULL,
+  description  TEXT NOT NULL,
+  grams        REAL NOT NULL DEFAULT 0,
+  kcal         REAL NOT NULL DEFAULT 0,
+  protein_g    REAL NOT NULL DEFAULT 0,
+  fat_g        REAL NOT NULL DEFAULT 0,
+  carbs_g      REAL NOT NULL DEFAULT 0,
+  confidence   REAL NOT NULL DEFAULT 0,
+  source       TEXT NOT NULL DEFAULT 'manual'
+);
+
+CREATE INDEX IF NOT EXISTS idx_nutrition_meals_time
+  ON nutrition_meals(occurred_at);
+
+-- Медкарта (модуль medical). Только устройство, без синхронизации.
+CREATE TABLE IF NOT EXISTS health_records (
+  id          TEXT PRIMARY KEY,
+  occurred_at TEXT NOT NULL,
+  discipline  TEXT NOT NULL DEFAULT 'other',
+  kind        TEXT NOT NULL DEFAULT 'complaint',
+  title       TEXT NOT NULL,
+  note        TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'owner',
+  icd10       TEXT,
+  sys         INTEGER,
+  dia         INTEGER,
+  pulse       INTEGER,
+  dose        TEXT,
+  frequency   TEXT,
+  days        INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_health_records_time
+  ON health_records(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_health_records_discipline
+  ON health_records(discipline, occurred_at);
