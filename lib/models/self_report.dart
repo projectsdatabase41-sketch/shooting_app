@@ -1,0 +1,123 @@
+/// Самочувствие за день: семь шкал 1–5 и заметка. Это самоотчёт, а не
+/// клиническая оценка: ни диагнозов, ни МКБ, только «как я себя чувствую».
+class SelfReport {
+  final String id;
+  final DateTime date; // день, к которому относится запись
+  final int mood; // настроение
+  final int energy; // энергия
+  final int sleep; // сон
+  final int stress; // стресс
+  final int pain; // боль
+  final int appetite; // аппетит
+  final int focus; // концентрация
+  final String note;
+  final DateTime updatedAt;
+
+  const SelfReport({
+    required this.id,
+    required this.date,
+    required this.mood,
+    required this.energy,
+    required this.sleep,
+    required this.stress,
+    required this.pain,
+    required this.appetite,
+    required this.focus,
+    this.note = '',
+    required this.updatedAt,
+  });
+
+  static const scales = <String>[
+    'mood',
+    'energy',
+    'sleep',
+    'stress',
+    'pain',
+    'appetite',
+    'focus',
+  ];
+
+  static const scaleTitles = <String, String>{
+    'mood': 'Настроение',
+    'energy': 'Энергия',
+    'sleep': 'Сон',
+    'stress': 'Стресс',
+    'pain': 'Боль',
+    'appetite': 'Аппетит',
+    'focus': 'Концентрация',
+  };
+
+  Map<String, int> get values => {
+        'mood': mood,
+        'energy': energy,
+        'sleep': sleep,
+        'stress': stress,
+        'pain': pain,
+        'appetite': appetite,
+        'focus': focus,
+      };
+
+  double get average => values.values.fold<int>(0, (a, b) => a + b) /
+      SelfReport.scales.length;
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'day': dayKey(date),
+        for (final k in scales) k: values[k],
+        'note': note,
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+      };
+
+  static String dayKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  static SelfReport fromMap(Map<String, Object?> m) => SelfReport(
+        id: '${m['id']}',
+        date: DateTime.tryParse('${m['day']}') ?? DateTime.now(),
+        mood: (m['mood'] as num?)?.toInt() ?? 3,
+        energy: (m['energy'] as num?)?.toInt() ?? 3,
+        sleep: (m['sleep'] as num?)?.toInt() ?? 3,
+        stress: (m['stress'] as num?)?.toInt() ?? 3,
+        pain: (m['pain'] as num?)?.toInt() ?? 3,
+        appetite: (m['appetite'] as num?)?.toInt() ?? 3,
+        focus: (m['focus'] as num?)?.toInt() ?? 3,
+        note: '${m['note'] ?? ''}',
+        updatedAt: DateTime.tryParse('${m['updated_at']}')?.toLocal() ??
+            DateTime.now(),
+      );
+}
+
+/// Средние шкалы за период: сумма и число дней, чтобы экран всегда мог
+/// показать n и не рисовать тренд на двух точках.
+class SelfReportAverages {
+  final int days;
+  final Map<String, double> byScale;
+
+  const SelfReportAverages({required this.days, required this.byScale});
+
+  static const empty = SelfReportAverages(days: 0, byScale: {});
+
+  double get overall =>
+      byScale.isEmpty ? 0 : byScale.values.reduce((a, b) => a + b) / byScale.length;
+
+  static SelfReportAverages of(Iterable<SelfReport> reports,
+      {required DateTime from}) {
+    final list = [
+      for (final r in reports)
+        if (!r.date.isBefore(DateTime(from.year, from.month, from.day))) r
+    ];
+    if (list.isEmpty) return empty;
+    final sums = <String, double>{};
+    for (final r in list) {
+      for (final v in r.values.entries) {
+        sums[v.key] = (sums[v.key] ?? 0) + v.value;
+      }
+    }
+    return SelfReportAverages(
+      days: list.length,
+      byScale: {for (final e in sums.entries) e.key: e.value / list.length},
+    );
+  }
+}

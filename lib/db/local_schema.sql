@@ -459,3 +459,19 @@ CREATE TABLE IF NOT EXISTS nutrition_dishes (
   default_portion_g REAL NOT NULL DEFAULT 100,
   created_at        TEXT NOT NULL
 );
+
+-- Самочувствие за день (модуль fitness, пространство «Здоровье»): семь шкал
+-- 1–5 и заметка. Одна запись на день, повторная перезаписывает.
+CREATE TABLE IF NOT EXISTS self_reports (
+  id         TEXT PRIMARY KEY,
+  day        TEXT NOT NULL UNIQUE,
+  mood       INTEGER NOT NULL DEFAULT 3,
+  energy     INTEGER NOT NULL DEFAULT 3,
+  sleep      INTEGER NOT NULL DEFAULT 3,
+  stress     INTEGER NOT NULL DEFAULT 3,
+  pain       INTEGER NOT NULL DEFAULT 3,
+  appetite   INTEGER NOT NULL DEFAULT 3,
+  focus      INTEGER NOT NULL DEFAULT 3,
+  note       TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);

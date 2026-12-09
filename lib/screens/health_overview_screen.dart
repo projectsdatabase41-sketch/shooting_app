@@ -4,14 +4,17 @@ import 'package:provider/provider.dart';
 import '../i18n/i18n.dart';
 import '../models/fitness_workout.dart';
 import '../models/nutrition_meal.dart';
+import '../models/self_report.dart';
 import '../services/fitness_repository.dart';
 import '../services/nutrition_service.dart';
+import '../services/self_report_repository.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
 import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
+import 'health_stats_screen.dart';
 import 'medical_screen.dart';
 import 'nutrition_screen.dart';
 
@@ -27,6 +30,8 @@ class HealthOverviewScreen extends StatefulWidget {
 class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
   late FitnessRepository _fitness;
   late NutritionService _nutrition;
+  late SelfReportRepository _self;
+  SelfReport? _today;
   FitnessWeekSummary _week = FitnessWeekSummary.empty;
   NutritionWeekSummary _food = NutritionWeekSummary.empty;
   List<FitnessWorkout> _lastWorkouts = const [];
@@ -38,6 +43,7 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
     final db = context.read<AppDataStore>().db;
     _fitness = FitnessRepository(db);
     _nutrition = NutritionService(db);
+    _self = SelfReportRepository(db);
     _reload();
   }
 
@@ -51,6 +57,7 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
           from: DateTime.now().subtract(const Duration(days: 6)));
       _lastWorkouts = workouts.take(2).toList();
       _lastMeals = meals.take(2).toList();
+      _today = _self.today();
     });
   }
 
@@ -83,11 +90,17 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
             if (empty) ...[
               _onboarding(theme, cs),
               const SizedBox(height: 10),
+              _selfCard(theme, cs),
+              const SizedBox(height: 10),
               _medicalCard(theme, cs),
             ] else ...[
               _tiles(theme, cs),
               const SizedBox(height: 12),
+              _selfCard(theme, cs),
+              const SizedBox(height: 10),
               _quickActions(theme, cs),
+              const SizedBox(height: 10),
+              _statsCard(theme, cs),
               const SizedBox(height: 10),
               _medicalCard(theme, cs),
               const SizedBox(height: 16),
@@ -205,6 +218,50 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
         ),
       );
 
+  /// Самочувствие: одна отметка в день, повторно — «Изменить».
+  Widget _selfCard(ThemeData theme, ColorScheme cs) {
+    final today = _today;
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.sentiment_satisfied_alt_outlined,
+            color: cs.primary),
+        title: Text(tr('Самочувствие сегодня'),
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
+        subtitle: Text(today == null
+            ? tr('Отметьте 7 шкал — это дешевле любых анализов')
+            : tr('Средняя оценка {v} из 5 · изменять', {
+                'v': today.average.toStringAsFixed(1)
+              })),
+        trailing: Icon(today == null ? Icons.add : Icons.edit, size: 20),
+        onTap: () => _editSelfReport(today),
+      ),
+    );
+  }
+
+  /// Статистика: отдельный экран с n у каждой метрики.
+  Widget _statsCard(ThemeData theme, ColorScheme cs) => Card(
+        child: ListTile(
+          leading: Icon(Icons.insights_outlined, color: cs.primary),
+          title: Text(tr('Статистика здоровья'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Нагрузка, питание и самочувствие за 7 и 30 дней')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(const HealthStatsScreen()),
+        ),
+      );
+
+  Future<void> _editSelfReport(SelfReport? current) async {
+    final report = await showDialog<SelfReport>(
+      context: context,
+      builder: (_) => _SelfReportDialog(initial: current),
+    );
+    if (report == null) return;
+    _self.save(report);
+    if (mounted) _reload();
+  }
+
   /// Медкарта: отдельный вход, чтобы её было видно, даже когда отдельные
   /// вкладки здоровья скрыты. Показывается только при включённом модуле.
   Widget _medicalCard(ThemeData theme, ColorScheme cs) {
@@ -284,4 +341,104 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
           ),
         ),
       );
+}
+
+/// Диалог самочувствия: семь шкал 1–5 и заметка. Кнопки с числами вместо
+/// слайдеров — быстрее и не требует точного попадания пальцем.
+class _SelfReportDialog extends StatefulWidget {
+  final SelfReport? initial;
+  const _SelfReportDialog({this.initial});
+
+  @override
+  State<_SelfReportDialog> createState() => _SelfReportDialogState();
+}
+
+class _SelfReportDialogState extends State<_SelfReportDialog> {
+  late Map<String, int> _v;
+  late final TextEditingController _note;
+
+  @override
+  void initState() {
+    super.initState();
+    _v = {
+      for (final k in SelfReport.scales) k: widget.initial?.values[k] ?? 3
+    };
+    _note = TextEditingController(text: widget.initial?.note ?? '');
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text(tr('Самочувствие за сегодня')),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final k in SelfReport.scales)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(SelfReport.scaleTitles[k] ?? k,
+                          style: theme.textTheme.bodyMedium),
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          for (var i = 1; i <= 5; i++)
+                            ChoiceChip(
+                              label: Text('$i'),
+                              selected: _v[k] == i,
+                              onSelected: (_) => setState(() => _v[k] = i),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              TextField(
+                controller: _note,
+                maxLines: 2,
+                decoration: InputDecoration(
+                    labelText: tr('Заметка (необязательно)')),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            SelfReport(
+              id: widget.initial?.id ??
+                  'sr_${DateTime.now().millisecondsSinceEpoch}',
+              date: DateTime.now(),
+              mood: _v['mood']!,
+              energy: _v['energy']!,
+              sleep: _v['sleep']!,
+              stress: _v['stress']!,
+              pain: _v['pain']!,
+              appetite: _v['appetite']!,
+              focus: _v['focus']!,
+              note: _note.text.trim(),
+              updatedAt: DateTime.now(),
+            ),
+          ),
+          child: Text(tr('Сохранить')),
+        ),
+      ],
+    );
+  }
 }
