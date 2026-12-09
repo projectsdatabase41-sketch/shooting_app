@@ -116,13 +116,18 @@ class FitnessWeekSummary {
   final int sets;
   final double volumeKg;
 
+  /// Сколько записей каждого типа нагрузки за период.
+  final Map<FitnessActivityType, int> byType;
+
   const FitnessWeekSummary({
     required this.workouts,
     required this.sets,
     required this.volumeKg,
+    this.byType = const {},
   });
 
-  static const empty = FitnessWeekSummary(workouts: 0, sets: 0, volumeKg: 0);
+  static const empty = FitnessWeekSummary(
+      workouts: 0, sets: 0, volumeKg: 0, byType: {});
 
   /// Считает итог за 7 дней, начиная с [from] включительно.
   static FitnessWeekSummary of(
@@ -132,16 +137,19 @@ class FitnessWeekSummary {
     var count = 0;
     var sets = 0;
     var volume = 0.0;
+    final byType = <FitnessActivityType, int>{};
     for (final w in workouts) {
       if (w.occurredAt.isBefore(from)) continue;
       count++;
       sets += w.sets;
       volume += w.volumeKg;
+      byType[w.activityType] = (byType[w.activityType] ?? 0) + 1;
     }
     return FitnessWeekSummary(
       workouts: count,
       sets: sets,
       volumeKg: volume,
+      byType: byType,
     );
   }
 }

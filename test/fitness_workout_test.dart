@@ -35,6 +35,33 @@ void main() {
     expect(s.volumeKg, 4 * 10 * 50 + 2 * 5 * 100);
   });
 
+  test('недельный итог считает типы нагрузки', () {
+    final from = DateTime(2026, 12, 2);
+    final s = FitnessWeekSummary.of([
+      FitnessWorkout(
+        id: 'a',
+        occurredAt: DateTime(2026, 12, 3),
+        title: 'Присед',
+        sets: 3,
+        reps: 10,
+        weightKg: 50,
+        activityType: FitnessActivityType.strength,
+      ),
+      FitnessWorkout(
+        id: 'b',
+        occurredAt: DateTime(2026, 12, 4),
+        title: 'Бег',
+        sets: 1,
+        reps: 1,
+        weightKg: 0,
+        activityType: FitnessActivityType.cardio,
+        durationMin: 30,
+      ),
+    ], from: from);
+    expect(s.byType[FitnessActivityType.strength], 1);
+    expect(s.byType[FitnessActivityType.cardio], 1);
+  });
+
   test('пустой список даёт нулевой итог', () {
     final s = FitnessWeekSummary.of(const [], from: DateTime(2026, 12, 1));
     expect(s.workouts, 0);

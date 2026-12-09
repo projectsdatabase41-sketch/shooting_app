@@ -158,6 +158,18 @@ class _FitnessScreenState extends State<FitnessScreen> {
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
+              if (_week.byType.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    [
+                      for (final e in _week.byType.entries)
+                        '${e.key.title}: ${e.value}'
+                    ].join(' · '),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
               Row(
                 children: [
                   _metric(theme, tr('Записей'), '${_week.workouts}'),
