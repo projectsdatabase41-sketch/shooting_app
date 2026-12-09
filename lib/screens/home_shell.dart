@@ -215,8 +215,8 @@ class _HomeShellState extends State<HomeShell> {
       'fitness',
       'nutrition',
       'medical',
-      // Обзор показываем, пока включён хотя бы один модуль здоровья.
-      if (!on(AppModule.fitness) && !on(AppModule.nutrition)) 'health',
+      // Обзор здоровья показываем, пока включено само пространство: пустой
+      // обзор объясняет, что включить, и не оставляет «невидимых» вкладок.
       if (!on(AppModule.pdf)) 'pdf',
       if (!on(AppModule.services)) 'services',
       if (!on(AppModule.notes)) 'notes',

@@ -9,7 +9,10 @@ import '../services/nutrition_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import '../core/module/module_gate.dart';
+import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
+import 'medical_screen.dart';
 import 'nutrition_screen.dart';
 
 /// Экран-обзор пространства «Здоровье»: нагрузка и питание за 7 дней,
@@ -77,10 +80,16 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               16,
               32),
           children: [
-            if (empty) _onboarding(theme, cs) else ...[
+            if (empty) ...[
+              _onboarding(theme, cs),
+              const SizedBox(height: 10),
+              _medicalCard(theme, cs),
+            ] else ...[
               _tiles(theme, cs),
               const SizedBox(height: 12),
               _quickActions(theme, cs),
+              const SizedBox(height: 10),
+              _medicalCard(theme, cs),
               const SizedBox(height: 16),
               _recent(theme, cs),
             ],
@@ -195,6 +204,24 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
           ),
         ),
       );
+
+  /// Медкарта: отдельный вход, чтобы её было видно, даже когда отдельные
+  /// вкладки здоровья скрыты. Показывается только при включённом модуле.
+  Widget _medicalCard(ThemeData theme, ColorScheme cs) {
+    final db = context.read<AppDataStore>().db;
+    if (!ModuleGate.isOn(db, AppModule.medical)) return const SizedBox.shrink();
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.medical_information_outlined, color: cs.primary),
+        title: Text(tr('Медкарта'),
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
+        subtitle: Text(tr('Локальные медзаписи с фильтром по дисциплинам')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _open(const MedicalScreen()),
+      ),
+    );
+  }
 
   Widget _quickActions(ThemeData theme, ColorScheme cs) => Row(children: [
         Expanded(

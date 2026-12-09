@@ -218,7 +218,9 @@ class _HomeTabsBarState extends State<HomeTabsBar> {
   Widget _tile(BuildContext context, String id, double width,
       {required Key key}) {
     final spec = widget.specs[id];
-    if (spec == null) return SizedBox(key: key, width: width);
+    // Неизвестный id не должен оставлять пустое место — иначе на панели
+    // появляется «невидимая кнопка».
+    if (spec == null) return SizedBox.shrink(key: key);
     final theme = Theme.of(context);
     final isSelected = id == widget.selected;
     final color = isSelected
