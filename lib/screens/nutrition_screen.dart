@@ -52,6 +52,17 @@ class _NutritionScreenState extends State<NutritionScreen> {
     _reload();
   }
 
+  /// Ручной ввод без ИИ: работает офлайн и когда анализатор недоступен.
+  Future<void> _manual() async {
+    final meal = await showDialog<NutritionMeal>(
+      context: context,
+      builder: (_) => _AnalyzerDialog(service: _service),
+    );
+    if (meal == null) return;
+    _service.save(meal);
+    _reload();
+  }
+
   Future<void> _delete(NutritionMeal meal) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -82,6 +93,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
       appBar: GlassHeader(
         title: Text(tr('Питание · калории')),
         actions: [
+          IconButton(
+            tooltip: tr('Добавить вручную'),
+            onPressed: _manual,
+            icon: const Icon(Icons.edit_note),
+          ),
           IconButton(
             tooltip: tr('Анализатор калорий'),
             onPressed: _analyze,

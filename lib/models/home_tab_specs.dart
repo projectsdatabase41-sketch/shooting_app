@@ -31,6 +31,7 @@ const allTabIds = [
   'news', // модуль «Новости»
   'pdf', // модуль «PDF-инструменты»
   'services', // модуль «Сервисы»: подключение своих серверов/ИИ
+  'health', // обзор пространства «Здоровье»
   'fitness', // модуль «Здоровье · нагрузка»
   'nutrition', // модуль «Питание · калории»
   'settings',
@@ -71,6 +72,8 @@ const Map<String, HomeTabSpec> homeTabSpecs = {
   'news': HomeTabSpec(icon: Icons.newspaper_outlined, label: /*tr*/ 'Новости'),
   'pdf': HomeTabSpec(
       icon: Icons.picture_as_pdf_outlined, label: /*tr*/ 'PDF-инструменты'),
+  'health': HomeTabSpec(
+      icon: Icons.monitor_heart_outlined, label: /*tr*/ 'Здоровье'),
   'nutrition': HomeTabSpec(
       icon: Icons.restaurant_outlined, label: /*tr*/ 'Питание'),
   'fitness': HomeTabSpec(

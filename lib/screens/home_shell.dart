@@ -2,6 +2,7 @@ import '../gdrive/gdrive_screen.dart';
 import '../viewer/step_viewer_screen.dart';
 import 'news_screen.dart';
 import 'fitness_screen.dart';
+import 'health_overview_screen.dart';
 import 'nutrition_screen.dart';
 import '../services/sync_status.dart';
 import 'sync_progress_screen.dart';
@@ -186,7 +187,7 @@ class _HomeShellState extends State<HomeShell> {
         'athletes',
       },
       if (off.contains(AppSpace.communication)) ...{'messenger', 'news'},
-      if (off.contains(AppSpace.health)) ...{'fitness', 'nutrition'},
+      if (off.contains(AppSpace.health)) ...{'health', 'fitness', 'nutrition'},
       if (off.contains(AppSpace.ai)) 'assistant',
       if (off.contains(AppSpace.knowledge)) ...{
         'notes',
@@ -207,6 +208,8 @@ class _HomeShellState extends State<HomeShell> {
       if (!on(AppModule.news)) 'news',
       if (!on(AppModule.fitness)) 'fitness',
       if (!on(AppModule.nutrition)) 'nutrition',
+      // Обзор показываем, пока включён хотя бы один модуль здоровья.
+      if (!on(AppModule.fitness) && !on(AppModule.nutrition)) 'health',
       if (!on(AppModule.pdf)) 'pdf',
       if (!on(AppModule.services)) 'services',
       if (!on(AppModule.notes)) 'notes',
@@ -363,6 +366,7 @@ class _HomeShellState extends State<HomeShell> {
       // (владелец 24.11: «не в виде 2 разных страниц»).
       'viewer' => const StepViewerScreen(),
       'news' => const NewsScreen(),
+      'health' => const HealthOverviewScreen(),
       'fitness' => const FitnessScreen(),
       'nutrition' => const NutritionScreen(),
       'pdf' => const PdfToolsScreen(),

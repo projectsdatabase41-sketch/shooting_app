@@ -53,6 +53,30 @@ class _FitnessScreenState extends State<FitnessScreen> {
     _reload();
   }
 
+  /// Отзыв/дизайн v1: повторить последнюю запись — поля заполняются, дата
+  /// сегодняшняя, можно поправить вес и сохранить.
+  Future<void> _repeatLast() async {
+    if (_items.isEmpty) return;
+    final last = _items.first;
+    final draft = FitnessWorkout(
+      id: FitnessRepository.newId(),
+      occurredAt: DateTime.now(),
+      title: last.title,
+      sets: last.sets,
+      reps: last.reps,
+      weightKg: last.weightKg,
+      rpe: last.rpe,
+      note: last.note,
+    );
+    final result = await showDialog<FitnessWorkout>(
+      context: context,
+      builder: (_) => _WorkoutDialog(initial: draft),
+    );
+    if (result == null) return;
+    _repo.save(result);
+    _reload();
+  }
+
   Future<void> _delete(FitnessWorkout workout) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -83,6 +107,12 @@ class _FitnessScreenState extends State<FitnessScreen> {
       appBar: GlassHeader(
         title: Text(tr('Здоровье · нагрузка')),
         actions: [
+          if (_items.isNotEmpty)
+            IconButton(
+              tooltip: tr('Повторить последнюю'),
+              onPressed: _repeatLast,
+              icon: const Icon(Icons.repeat),
+            ),
           IconButton(
             tooltip: tr('Добавить запись'),
             onPressed: () => _edit(),
