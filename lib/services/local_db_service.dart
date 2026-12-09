@@ -462,6 +462,14 @@ CREATE TABLE IF NOT EXISTS self_reports (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS reminders (
+  id      TEXT PRIMARY KEY,
+  title   TEXT NOT NULL,
+  hour    INTEGER NOT NULL DEFAULT 8,
+  minute  INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE TABLE IF NOT EXISTS health_plans (
   id         TEXT PRIMARY KEY,
   kind       TEXT NOT NULL DEFAULT 'maintain',

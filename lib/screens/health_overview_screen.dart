@@ -15,6 +15,7 @@ import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
 import 'health_plans_screen.dart';
+import 'health_reminders_screen.dart';
 import 'health_stats_screen.dart';
 import 'medical_screen.dart';
 import 'nutrition_screen.dart';
@@ -95,6 +96,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               const SizedBox(height: 10),
               _plansCard(theme, cs),
               const SizedBox(height: 10),
+              _remindersCard(theme, cs),
+              const SizedBox(height: 10),
               _medicalCard(theme, cs),
             ] else ...[
               _tiles(theme, cs),
@@ -106,6 +109,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               _statsCard(theme, cs),
               const SizedBox(height: 10),
               _plansCard(theme, cs),
+              const SizedBox(height: 10),
+              _remindersCard(theme, cs),
               const SizedBox(height: 10),
               _medicalCard(theme, cs),
               const SizedBox(height: 16),
@@ -254,6 +259,19 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
           subtitle: Text(tr('Набор, похудение, планка и подтягивания')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _open(const HealthPlansScreen()),
+        ),
+      );
+
+  /// Напоминания: локальные уведомления по времени устройства.
+  Widget _remindersCard(ThemeData theme, ColorScheme cs) => Card(
+        child: ListTile(
+          leading: Icon(Icons.alarm, color: cs.primary),
+          title: Text(tr('Напоминания'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Пора есть, утренняя зарядка')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(const HealthRemindersScreen()),
         ),
       );
 

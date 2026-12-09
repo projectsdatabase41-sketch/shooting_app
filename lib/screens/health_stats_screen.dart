@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,8 @@ import '../models/nutrition_meal.dart';
 import '../models/self_report.dart';
 import '../services/fitness_repository.dart';
 import '../services/nutrition_service.dart';
+import '../services/health_plan_repository.dart';
+import '../services/health_repository.dart';
 import '../services/self_report_repository.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -28,6 +32,11 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
   late FitnessRepository _fitness;
   late NutritionService _nutrition;
   late SelfReportRepository _self;
+  late HealthRepository _medical;
+  late HealthPlanRepository _plans;
+  int _medicalCount = 0;
+  int _activePlans = 0;
+  int _testCount = 0;
   FitnessWeekSummary _week = FitnessWeekSummary.empty;
   NutritionWeekSummary _food = NutritionWeekSummary.empty;
   SelfReportAverages _avg7 = SelfReportAverages.empty;
@@ -40,6 +49,11 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
     _fitness = FitnessRepository(db);
     _nutrition = NutritionService(db);
     _self = SelfReportRepository(db);
+    _medical = HealthRepository(db);
+    _plans = HealthPlanRepository(db);
+    _medicalCount = _medical.counts().values.fold<int>(0, (a, b) => a + b);
+    _activePlans = _plans.plans().where((p) => !p.done).length;
+    _testCount = _plans.tests().length;
     final workouts = _fitness.list();
     final meals = _nutrition.list();
     _week = FitnessWeekSummary.of(workouts,
@@ -91,6 +105,7 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
               if (_food.meals < 7)
                 tr('Итог считается по записанным приёмам, не по всем дням'),
             ]),
+            _flowerCard(theme, cs),
             _selfSection(theme, cs, tr('Самочувствие за 7 дней'), _avg7),
             _selfSection(theme, cs, tr('Самочувствие за 30 дней'), _avg30),
             Padding(
@@ -101,6 +116,69 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// «Цветок»: покрытие данными по областям, а не оценка здоровья.
+  Widget _flowerCard(ThemeData theme, ColorScheme cs) {
+    double cap(num v, int max) => (v / max).clamp(0.0, 1.0).toDouble();
+    final petals = <({String title, double value, String caption})>[
+      (
+        title: tr('Нагрузка'),
+        value: cap(_week.workouts, 7),
+        caption: tr('{n} за 7 дней', {'n': _week.workouts})
+      ),
+      (
+        title: tr('Питание'),
+        value: cap(_food.meals, 7),
+        caption: tr('{n} приёмов', {'n': _food.meals})
+      ),
+      (
+        title: tr('Самочувствие'),
+        value: cap(_avg7.days == 0 ? 0 : _avg7.overall, 5),
+        caption: _avg7.days == 0
+            ? tr('нет отметок')
+            : tr('{v} из 5, n = {n}', {
+                'v': _avg7.overall.toStringAsFixed(1),
+                'n': _avg7.days
+              })
+      ),
+      (
+        title: tr('Медкарта'),
+        value: cap(_medicalCount, 5),
+        caption: tr('{n} записей', {'n': _medicalCount})
+      ),
+      (
+        title: tr('Планы'),
+        value: cap(_activePlans, 3),
+        caption: tr('{n} активных', {'n': _activePlans})
+      ),
+      (
+        title: tr('Тесты'),
+        value: cap(_testCount, 5),
+        caption: tr('{n} результатов', {'n': _testCount})
+      ),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Цветок здоровья'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              tr('Длина лепестка — сколько данных накоплено, не оценка здоровья.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Center(child: HealthFlower(petals: petals)),
           ],
         ),
       ),
@@ -141,4 +219,99 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
         '${_scaleLabel(e.key)}: ${e.value.toStringAsFixed(1)} / 5',
     ]);
   }
+}
+
+/// «Цветок здоровья»: лепестки по областям. Длина лепестка — сколько данных
+/// накопилось по области за период (не «качество здоровья»), цвет — та же
+/// величина. Никакого индекса здоровья: это визуализация покрытия данными.
+class HealthFlower extends StatelessWidget {
+  /// Название области, значение 0..1 и подпись под лепестком.
+  final List<({String title, double value, String caption})> petals;
+  const HealthFlower({super.key, required this.petals});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        SizedBox(
+          height: 240,
+          width: 240,
+          child: CustomPaint(
+            painter: _FlowerPainter(
+              values: [for (final p in petals) p.value.clamp(0.0, 1.0)],
+              color: cs.primary,
+              grid: cs.outlineVariant,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            for (final p in petals)
+              Text('${p.title}: ${p.caption}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _FlowerPainter extends CustomPainter {
+  final List<double> values;
+  final Color color;
+  final Color grid;
+  _FlowerPainter(
+      {required this.values, required this.color, required this.grid});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2 - 6;
+    final n = values.isEmpty ? 1 : values.length;
+    final gridPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = grid;
+    final petal = Paint()..color = color.withValues(alpha: 0.35);
+    final petalEdge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = color;
+
+    for (final f in [0.33, 0.66, 1.0]) {
+      canvas.drawCircle(c, r * f, gridPaint);
+    }
+    for (var i = 0; i < n; i++) {
+      final a = -1.5707963267948966 + i * 2 * 3.141592653589793 / n;
+      canvas.drawLine(
+        c,
+        c + Offset(math.cos(a) * r, math.sin(a) * r),
+        gridPaint,
+      );
+    }
+
+    final path = Path();
+    for (var i = 0; i < n; i++) {
+      final a = -1.5707963267948966 + i * 2 * 3.141592653589793 / n;
+      final v = values[i] <= 0 ? 0.04 : values[i];
+      final p = c + Offset(math.cos(a) * r * v, math.sin(a) * r * v);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, petal);
+    canvas.drawPath(path, petalEdge);
+  }
+
+  @override
+  bool shouldRepaint(_FlowerPainter old) =>
+      old.values != values || old.color != color;
 }
