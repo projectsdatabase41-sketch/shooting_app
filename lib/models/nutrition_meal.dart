@@ -27,6 +27,16 @@ class NutritionMeal {
 
   bool get approximate => confidence > 0 && confidence < 0.7;
 
+  /// Название приёма по времени суток: завтрак/обед/ужин/перекус.
+  /// Хранить не нужно, оно выводится из времени приёма.
+  String get mealLabel {
+    final h = occurredAt.hour;
+    if (h >= 5 && h < 11) return 'Завтрак';
+    if (h >= 11 && h < 16) return 'Обед';
+    if (h >= 16 && h < 22) return 'Ужин';
+    return 'Перекус';
+  }
+
   Map<String, Object?> toMap() => {
         'id': id,
         'occurred_at': occurredAt.toUtc().toIso8601String(),

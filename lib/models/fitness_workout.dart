@@ -1,3 +1,20 @@
+/// Тип нагрузки: силовая, кардио или растяжка. От него зависит, как считать
+/// объём: для силовой это подходы×повторы×вес, для кардио и растяжки — время.
+enum FitnessActivityType {
+  strength('strength', 'Силовая'),
+  cardio('cardio', 'Кардио'),
+  stretch('stretch', 'Растяжка');
+
+  final String key;
+  final String title;
+  const FitnessActivityType(this.key, this.title);
+
+  static FitnessActivityType byKey(String key) => values.firstWhere(
+        (t) => t.key == key,
+        orElse: () => FitnessActivityType.strength,
+      );
+}
+
 /// Запись дневника нагрузки пространства «Здоровье».
 ///
 /// Обычная персональная запись, не медицинские данные: упражнение, подходы,
@@ -10,6 +27,10 @@ class FitnessWorkout {
   final int sets;
   final int reps;
   final double weightKg;
+
+  /// Тип нагрузки и длительность (для кардио/растяжки).
+  final FitnessActivityType activityType;
+  final int? durationMin;
   final double? rpe;
   final String note;
   final DateTime? updatedAt;
@@ -21,6 +42,8 @@ class FitnessWorkout {
     required this.sets,
     required this.reps,
     required this.weightKg,
+    this.activityType = FitnessActivityType.strength,
+    this.durationMin,
     this.rpe,
     this.note = '',
     this.updatedAt,
@@ -35,6 +58,8 @@ class FitnessWorkout {
     int? sets,
     int? reps,
     double? weightKg,
+    FitnessActivityType? activityType,
+    int? durationMin,
     double? rpe,
     String? note,
     DateTime? updatedAt,
@@ -46,6 +71,8 @@ class FitnessWorkout {
         sets: sets ?? this.sets,
         reps: reps ?? this.reps,
         weightKg: weightKg ?? this.weightKg,
+        activityType: activityType ?? this.activityType,
+        durationMin: durationMin ?? this.durationMin,
         rpe: rpe ?? this.rpe,
         note: note ?? this.note,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -58,6 +85,8 @@ class FitnessWorkout {
         'sets': sets,
         'reps': reps,
         'weight_kg': weightKg,
+        'activity': activityType.key,
+        'duration_min': durationMin,
         'rpe': rpe,
         'note': note,
         'updated_at':
@@ -71,6 +100,8 @@ class FitnessWorkout {
         sets: (m['sets'] as num?)?.toInt() ?? 0,
         reps: (m['reps'] as num?)?.toInt() ?? 0,
         weightKg: (m['weight_kg'] as num?)?.toDouble() ?? 0,
+        activityType: FitnessActivityType.byKey(''),
+        durationMin: (m['duration_min'] as num?)?.toInt(),
         rpe: (m['rpe'] as num?)?.toDouble(),
         note: '${m['note'] ?? ''}',
         updatedAt: m['updated_at'] == null

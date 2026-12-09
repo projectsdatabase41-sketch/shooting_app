@@ -39,12 +39,14 @@ class FitnessRepository {
   String save(FitnessWorkout workout) {
     db.db.execute(
       'INSERT INTO fitness_workouts '
-      '(id, occurred_at, title, sets, reps, weight_kg, rpe, note, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      '(id, occurred_at, title, sets, reps, weight_kg, rpe, note, updated_at, '
+      'activity, duration_min) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(id) DO UPDATE SET occurred_at = excluded.occurred_at, '
       'title = excluded.title, sets = excluded.sets, reps = excluded.reps, '
       'weight_kg = excluded.weight_kg, rpe = excluded.rpe, '
-      'note = excluded.note, updated_at = excluded.updated_at',
+      'note = excluded.note, updated_at = excluded.updated_at, '
+      'activity = excluded.activity, duration_min = excluded.duration_min',
       [
         workout.id,
         workout.occurredAt.toUtc().toIso8601String(),
@@ -55,6 +57,8 @@ class FitnessRepository {
         workout.rpe,
         workout.note,
         (workout.updatedAt ?? DateTime.now()).toUtc().toIso8601String(),
+        workout.activityType.key,
+        workout.durationMin,
       ],
     );
     return workout.id;

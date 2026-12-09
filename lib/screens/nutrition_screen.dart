@@ -53,6 +53,19 @@ class _NutritionScreenState extends State<NutritionScreen> {
   }
 
   /// Ручной ввод без ИИ: работает офлайн и когда анализатор недоступен.
+  /// Повторить последний приём: значения из последней записи, время — сейчас.
+  Future<void> _repeatLast() async {
+    if (_items.isEmpty) return;
+    final last = _items.first;
+    final meal = await showDialog<NutritionMeal>(
+      context: context,
+      builder: (_) => _AnalyzerDialog(service: _service, initial: last),
+    );
+    if (meal == null) return;
+    _service.save(meal);
+    _reload();
+  }
+
   Future<void> _manual() async {
     final meal = await showDialog<NutritionMeal>(
       context: context,
@@ -93,6 +106,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
       appBar: GlassHeader(
         title: Text(tr('Питание · калории')),
         actions: [
+          if (_items.isNotEmpty)
+            IconButton(
+              tooltip: tr('Повторить последний приём'),
+              onPressed: _repeatLast,
+              icon: const Icon(Icons.repeat),
+            ),
           IconButton(
             tooltip: tr('Добавить вручную'),
             onPressed: _manual,
@@ -244,19 +263,29 @@ class _NutritionScreenState extends State<NutritionScreen> {
 /// Диалог анализатора: описание → оценка ИИ → правка → сохранение.
 class _AnalyzerDialog extends StatefulWidget {
   final NutritionService service;
-  const _AnalyzerDialog({required this.service});
+  final NutritionMeal? initial;
+  const _AnalyzerDialog({required this.service, this.initial});
 
   @override
   State<_AnalyzerDialog> createState() => _AnalyzerDialogState();
 }
 
 class _AnalyzerDialogState extends State<_AnalyzerDialog> {
-  final _desc = TextEditingController();
-  final _grams = TextEditingController();
-  final _kcal = TextEditingController();
-  final _protein = TextEditingController();
-  final _fat = TextEditingController();
-  final _carbs = TextEditingController();
+  late final TextEditingController _desc = TextEditingController(
+      text: widget.initial?.description ?? '');
+  late final TextEditingController _grams = TextEditingController(
+      text: widget.initial == null || widget.initial!.grams == 0
+          ? ''
+          : widget.initial!.grams.toStringAsFixed(0));
+  late final TextEditingController _kcal = _numController(widget.initial?.kcal);
+  late final TextEditingController _protein =
+      _numController(widget.initial?.proteinG);
+  late final TextEditingController _fat = _numController(widget.initial?.fatG);
+  late final TextEditingController _carbs = _numController(widget.initial?.carbsG);
+
+  static TextEditingController _numController(double? v) =>
+      TextEditingController(
+          text: v == null || v == 0 ? '' : v.toStringAsFixed(1));
 
   bool _busy = false;
   String? _error;

@@ -66,6 +66,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
       reps: last.reps,
       weightKg: last.weightKg,
       rpe: last.rpe,
+      activityType: last.activityType,
+      durationMin: last.durationMin,
       // Заметку не копируем: она про конкретный день, а не про запись.
       note: '',
     );
@@ -256,6 +258,8 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
   late final TextEditingController _weight;
   late final TextEditingController _rpe;
   late final TextEditingController _note;
+  late final TextEditingController _duration;
+  late FitnessActivityType _type;
 
   @override
   void initState() {
@@ -269,6 +273,9 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
     _rpe = TextEditingController(
         text: w?.rpe == null ? '' : w!.rpe!.toStringAsFixed(0));
     _note = TextEditingController(text: w?.note ?? '');
+    _duration =
+        TextEditingController(text: w?.durationMin?.toString() ?? '');
+    _type = w?.activityType ?? FitnessActivityType.strength;
   }
 
   @override
@@ -279,6 +286,7 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
     _weight.dispose();
     _rpe.dispose();
     _note.dispose();
+    _duration.dispose();
     super.dispose();
   }
 
@@ -298,6 +306,16 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
               autofocus: true,
               decoration: InputDecoration(
                   labelText: tr('Упражнение'), hintText: tr('Присед, жим…')),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<FitnessActivityType>(
+              initialValue: _type,
+              decoration: InputDecoration(labelText: tr('Тип нагрузки')),
+              items: [
+                for (final t in FitnessActivityType.values)
+                  DropdownMenuItem(value: t, child: Text(t.title)),
+              ],
+              onChanged: (v) => setState(() => _type = v ?? _type),
             ),
             const SizedBox(height: 8),
             Row(children: [
@@ -335,6 +353,14 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
                   decoration: InputDecoration(labelText: tr('RPE 1–10')),
                 ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _duration,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: tr('Минут')),
+                ),
+              ),
             ]),
             const SizedBox(height: 8),
             TextField(
@@ -369,6 +395,8 @@ class _WorkoutDialogState extends State<_WorkoutDialog> {
               sets: int.tryParse(_sets.text.trim()) ?? 0,
               reps: int.tryParse(_reps.text.trim()) ?? 0,
               weightKg: double.tryParse(_weight.text.trim().replaceAll(',', '.')) ?? 0,
+              activityType: _type,
+              durationMin: int.tryParse(_duration.text.trim()),
               rpe: double.tryParse(_rpe.text.trim().replaceAll(',', '.')),
               note: _note.text.trim(),
             );

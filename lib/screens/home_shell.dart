@@ -210,6 +210,11 @@ class _HomeShellState extends State<HomeShell> {
       if (!on(AppModule.fitness)) 'fitness',
       if (!on(AppModule.nutrition)) 'nutrition',
       if (!on(AppModule.medical)) 'medical',
+      // Отзыв 11: отдельные вкладки здоровья дублировали обзор — оставляем
+      // только «Здоровье», модули открываются карточками внутри него.
+      'fitness',
+      'nutrition',
+      'medical',
       // Обзор показываем, пока включён хотя бы один модуль здоровья.
       if (!on(AppModule.fitness) && !on(AppModule.nutrition)) 'health',
       if (!on(AppModule.pdf)) 'pdf',

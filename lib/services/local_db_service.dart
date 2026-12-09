@@ -81,6 +81,10 @@ class LocalDbService {
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
+      'fitness_workouts': {
+        'activity': "TEXT NOT NULL DEFAULT 'strength'",
+        'duration_min': 'INTEGER',
+      },
       'health_records': {
         'icd10': 'TEXT',
         'sys': 'INTEGER',
@@ -428,7 +432,9 @@ CREATE TABLE IF NOT EXISTS fitness_workouts (
   weight_kg   REAL NOT NULL DEFAULT 0,
   rpe         REAL,
   note        TEXT NOT NULL DEFAULT '',
-  updated_at  TEXT
+  updated_at  TEXT,
+  activity    TEXT NOT NULL DEFAULT 'strength',
+  duration_min INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
