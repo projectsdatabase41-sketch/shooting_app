@@ -34,6 +34,7 @@ const allTabIds = [
   'health', // обзор пространства «Здоровье»
   'fitness', // модуль «Здоровье · нагрузка»
   'nutrition', // модуль «Питание · калории»
+  'medical', // модуль «Медкарта»
   'settings',
 ];
 
@@ -74,6 +75,8 @@ const Map<String, HomeTabSpec> homeTabSpecs = {
       icon: Icons.picture_as_pdf_outlined, label: /*tr*/ 'PDF-инструменты'),
   'health': HomeTabSpec(
       icon: Icons.monitor_heart_outlined, label: /*tr*/ 'Здоровье'),
+  'medical': HomeTabSpec(
+      icon: Icons.medical_information_outlined, label: /*tr*/ 'Медкарта'),
   'nutrition': HomeTabSpec(
       icon: Icons.restaurant_outlined, label: /*tr*/ 'Питание'),
   'fitness': HomeTabSpec(

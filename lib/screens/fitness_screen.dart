@@ -66,7 +66,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
       reps: last.reps,
       weightKg: last.weightKg,
       rpe: last.rpe,
-      note: last.note,
+      // Заметку не копируем: она про конкретный день, а не про запись.
+      note: '',
     );
     final result = await showDialog<FitnessWorkout>(
       context: context,

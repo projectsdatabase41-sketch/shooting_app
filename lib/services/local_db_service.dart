@@ -81,6 +81,15 @@ class LocalDbService {
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
+      'health_records': {
+        'icd10': 'TEXT',
+        'sys': 'INTEGER',
+        'dia': 'INTEGER',
+        'pulse': 'INTEGER',
+        'dose': 'TEXT',
+        'frequency': 'TEXT',
+        'days': 'INTEGER',
+      },
       'project_settings': {
         'remote_config_json': 'TEXT',
         'chat_about': 'TEXT',
@@ -442,6 +451,30 @@ CREATE TABLE IF NOT EXISTS nutrition_meals (
 
 CREATE INDEX IF NOT EXISTS idx_nutrition_meals_time
   ON nutrition_meals(occurred_at);
+
+-- Медкарта (модуль medical). Только устройство: эти строки не синхронизируются
+-- с личной базой. Дисциплина и тип записи — закрытые списки в модели.
+CREATE TABLE IF NOT EXISTS health_records (
+  id          TEXT PRIMARY KEY,
+  occurred_at TEXT NOT NULL,
+  discipline  TEXT NOT NULL DEFAULT 'other',
+  kind        TEXT NOT NULL DEFAULT 'complaint',
+  title       TEXT NOT NULL,
+  note        TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'owner',
+  icd10       TEXT,
+  sys         INTEGER,
+  dia         INTEGER,
+  pulse       INTEGER,
+  dose        TEXT,
+  frequency   TEXT,
+  days        INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_health_records_time
+  ON health_records(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_health_records_discipline
+  ON health_records(discipline, occurred_at);
 
 CREATE TABLE IF NOT EXISTS coach_athletes (
   id                  TEXT PRIMARY KEY,

@@ -28,7 +28,9 @@ enum AppModule {
   // записи, не медицинские данные. Выключен на новых установках.
   fitness('module_fitness'),
   // Анализатор калорий пространства «Здоровье»: приёмы пищи и КБЖУ.
-  nutrition('module_nutrition');
+  nutrition('module_nutrition'),
+  // Медкарта: медицинские записи с дисциплинами. Только устройство.
+  medical('module_medical');
 
   final String key;
   const AppModule(this.key);

@@ -40,6 +40,7 @@ enum AppSpace {
         AppSpace.health => const [
             'Дневник нагрузки',
             'Анализатор калорий',
+            'Медкарта с дисциплинами',
           ],
       };
 
@@ -47,7 +48,11 @@ enum AppSpace {
         AppSpace.shooting => const [AppModule.finals, AppModule.voice],
         AppSpace.communication => const [AppModule.messenger, AppModule.news],
         AppSpace.ai => const [AppModule.assistant],
-        AppSpace.health => const [AppModule.fitness, AppModule.nutrition],
+        AppSpace.health => const [
+            AppModule.fitness,
+            AppModule.nutrition,
+            AppModule.medical,
+          ],
         AppSpace.knowledge => const [
             AppModule.services,
             AppModule.notes,

@@ -4,6 +4,7 @@ import 'news_screen.dart';
 import 'fitness_screen.dart';
 import 'health_overview_screen.dart';
 import 'nutrition_screen.dart';
+import 'medical_screen.dart';
 import '../services/sync_status.dart';
 import 'sync_progress_screen.dart';
 import 'package:shooting_app/features/knowledge/screens/pdf_tools_screen.dart';
@@ -187,7 +188,7 @@ class _HomeShellState extends State<HomeShell> {
         'athletes',
       },
       if (off.contains(AppSpace.communication)) ...{'messenger', 'news'},
-      if (off.contains(AppSpace.health)) ...{'health', 'fitness', 'nutrition'},
+      if (off.contains(AppSpace.health)) ...{'health', 'fitness', 'nutrition', 'medical'},
       if (off.contains(AppSpace.ai)) 'assistant',
       if (off.contains(AppSpace.knowledge)) ...{
         'notes',
@@ -208,6 +209,7 @@ class _HomeShellState extends State<HomeShell> {
       if (!on(AppModule.news)) 'news',
       if (!on(AppModule.fitness)) 'fitness',
       if (!on(AppModule.nutrition)) 'nutrition',
+      if (!on(AppModule.medical)) 'medical',
       // Обзор показываем, пока включён хотя бы один модуль здоровья.
       if (!on(AppModule.fitness) && !on(AppModule.nutrition)) 'health',
       if (!on(AppModule.pdf)) 'pdf',
@@ -369,6 +371,7 @@ class _HomeShellState extends State<HomeShell> {
       'health' => const HealthOverviewScreen(),
       'fitness' => const FitnessScreen(),
       'nutrition' => const NutritionScreen(),
+      'medical' => const MedicalScreen(),
       'pdf' => const PdfToolsScreen(),
       'services' => SettingsServicesScreen(repo: _services),
       // Экран модуля озвучки: движок (пакет/ИИ/TTS) и скачивание пакетов.

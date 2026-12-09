@@ -32,6 +32,7 @@ class SpacesScreen extends StatelessWidget {
         AppModule.voice => tr('Озвучка финалов'),
         AppModule.fitness => tr('Дневник нагрузки'),
         AppModule.nutrition => tr('Анализатор калорий'),
+        AppModule.medical => tr('Медкарта'),
       };
 
   static String spaceDescription(AppSpace s) => switch (s) {
