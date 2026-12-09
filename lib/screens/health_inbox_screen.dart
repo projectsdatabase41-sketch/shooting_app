@@ -1,0 +1,330 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../i18n/i18n.dart';
+import '../models/fitness_workout.dart';
+import '../models/health_inbox.dart';
+import '../models/nutrition_meal.dart';
+import '../models/self_report.dart';
+import '../services/fitness_repository.dart';
+import '../services/health_inbox_repository.dart';
+import '../services/inbox_parser.dart';
+import '../services/nutrition_service.dart';
+import '../services/self_report_repository.dart';
+import '../state/app_data_store.dart';
+import '../widgets/app_backdrop.dart';
+import '../widgets/glass_pill.dart';
+
+/// «Бардак заметок»: сюда кидают текст как есть, разбор запускается вручную,
+/// и любое предложение ИИ применяется только после подтверждения.
+class HealthInboxScreen extends StatefulWidget {
+  const HealthInboxScreen({super.key});
+
+  @override
+  State<HealthInboxScreen> createState() => _HealthInboxScreenState();
+}
+
+class _HealthInboxScreenState extends State<HealthInboxScreen> {
+  late HealthInboxRepository _repo;
+  late InboxParser _parser;
+  late FitnessRepository _fitness;
+  late NutritionService _nutrition;
+  late SelfReportRepository _self;
+  List<InboxNote> _notes = const [];
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final db = context.read<AppDataStore>().db;
+    _repo = HealthInboxRepository(db);
+    _parser = InboxParser(db);
+    _fitness = FitnessRepository(db);
+    _nutrition = NutritionService(db);
+    _self = SelfReportRepository(db);
+    _reload();
+  }
+
+  void _reload() => setState(() => _notes = _repo.notes());
+
+  Future<void> _add() async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NoteDialog(),
+    );
+    if (text == null || text.trim().isEmpty) return;
+    _repo.saveNote(InboxNote(
+      id: 'in_${DateTime.now().millisecondsSinceEpoch}',
+      createdAt: DateTime.now(),
+      source: 'text',
+      rawText: text.trim(),
+    ));
+    _reload();
+  }
+
+  Future<void> _parse(InboxNote note) async {
+    setState(() => _busy.add(note.id));
+    try {
+      final suggestions = await _parser.parse(note);
+      _repo.replaceSuggestions(note.id, suggestions);
+      _repo.saveNote(InboxNote(
+        id: note.id,
+        createdAt: note.createdAt,
+        source: note.source,
+        rawText: note.rawText,
+        status: 'parsed',
+      ));
+    } catch (e) {
+      _repo.saveNote(InboxNote(
+        id: note.id,
+        createdAt: note.createdAt,
+        source: note.source,
+        rawText: note.rawText,
+        status: 'parsed_failed',
+        error: '$e',
+      ));
+    } finally {
+      if (mounted) setState(() => _busy.remove(note.id));
+      _reload();
+    }
+  }
+
+  Future<void> _apply(InboxNote note, InboxSuggestion s) async {
+    if (s.targetType == 'nothing') {
+      _repo.decide(s.id, 'rejected');
+      _reload();
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Применить «{t}»?', {'t': s.title})),
+        content: Text([
+          s.summary,
+          tr('Запись появится в модуле после подтверждения. Проверьте данные.'),
+        ].join('\n\n')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Отклонить'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Применить'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    switch (s.targetType) {
+      case 'fitness_workout':
+        _fitness.save(FitnessWorkout(
+          id: FitnessRepository.newId(),
+          occurredAt: DateTime.now(),
+          title: '${s.payload['title'] ?? 'Тренировка'}',
+          sets: (s.payload['sets'] as num?)?.toInt() ?? 1,
+          reps: (s.payload['reps'] as num?)?.toInt() ?? 1,
+          weightKg: (s.payload['weight_kg'] as num?)?.toDouble() ?? 0,
+        ));
+      case 'nutrition_meal':
+        _nutrition.save(NutritionMeal(
+          id: NutritionService.newId(),
+          occurredAt: DateTime.now(),
+          description: '${s.payload['description'] ?? 'Приём пищи'}',
+          grams: (s.payload['grams'] as num?)?.toDouble() ?? 0,
+          kcal: (s.payload['kcal'] as num?)?.toDouble() ?? 0,
+          proteinG: (s.payload['protein_g'] as num?)?.toDouble() ?? 0,
+          fatG: (s.payload['fat_g'] as num?)?.toDouble() ?? 0,
+          carbsG: (s.payload['carbs_g'] as num?)?.toDouble() ?? 0,
+          confidence: s.confidence,
+          source: 'inbox',
+        ));
+      case 'self_report':
+        int scale(String k) =>
+            ((s.payload[k] as num?)?.toInt() ?? 3).clamp(1, 5);
+        _self.save(SelfReport(
+          id: 'sr_${DateTime.now().millisecondsSinceEpoch}',
+          date: DateTime.now(),
+          mood: scale('mood'),
+          energy: scale('energy'),
+          sleep: scale('sleep'),
+          stress: scale('stress'),
+          pain: scale('pain'),
+          appetite: scale('appetite'),
+          focus: scale('focus'),
+          note: note.rawText,
+          updatedAt: DateTime.now(),
+        ));
+    }
+    _repo.decide(s.id, 'accepted');
+    _repo.saveNote(InboxNote(
+      id: note.id,
+      createdAt: note.createdAt,
+      source: note.source,
+      rawText: note.rawText,
+      status: 'applied',
+    ));
+    _reload();
+  }
+
+  String _df(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')} '
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: GlassHeader(title: Text(tr('Заметки-разбор'))),
+      body: AppBackdrop(
+        kind: 'settings',
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.paddingOf(context).top + GlassHeader.height + 12,
+              16,
+              32),
+          children: [
+            Text(
+              tr('Кидайте сюда всё как есть: текст без разбора. ИИ предложит, '
+                  'куда это положить, но запишет только после вашего '
+                  'подтверждения.'),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _add,
+              icon: const Icon(Icons.note_add_outlined),
+              label: Text(tr('Добавить заметку')),
+            ),
+            const SizedBox(height: 12),
+            if (_notes.isEmpty)
+              Text(tr('Инбокс пуст.'),
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant)),
+            for (final n in _notes) _noteCard(theme, cs, n),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _noteCard(ThemeData theme, ColorScheme cs, InboxNote n) {
+    final suggestions = _repo.suggestions(n.id);
+    final pending = suggestions.where((s) => s.decision == 'pending').toList();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(n.rawText,
+                      style: theme.textTheme.bodyMedium),
+                ),
+                IconButton(
+                  tooltip: tr('Удалить'),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () {
+                    _repo.deleteNote(n.id);
+                    _reload();
+                  },
+                ),
+              ],
+            ),
+            Text(_df(n.createdAt),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 6),
+            if (_busy.contains(n.id))
+              const LinearProgressIndicator(minHeight: 2)
+            else if (n.isNew || n.failed)
+              OutlinedButton.icon(
+                onPressed: () => _parse(n),
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                label: Text(n.failed ? tr('Повторить разбор') : tr('Разобрать')),
+              ),
+            if (n.failed && n.error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(n.error,
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.error)),
+              ),
+            for (final s in pending) ...[
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(Icons.lightbulb_outline, color: cs.primary),
+                title: Text('${s.title} · ${(s.confidence * 100).round()}%'),
+                subtitle: Text(s.summary),
+                trailing: Wrap(spacing: 2, children: [
+                  IconButton(
+                    tooltip: tr('Отклонить'),
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      _repo.decide(s.id, 'rejected');
+                      _reload();
+                    },
+                  ),
+                  IconButton(
+                    tooltip: tr('Применить'),
+                    icon: const Icon(Icons.check),
+                    onPressed: () => _apply(n, s),
+                  ),
+                ]),
+              ),
+            ],
+            if (n.status == 'applied')
+              Text(tr('Разложено по записям'),
+                  style: theme.textTheme.labelSmall?.copyWith(color: cs.primary)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteDialog extends StatefulWidget {
+  const _NoteDialog();
+
+  @override
+  State<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends State<_NoteDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('Новая заметка')),
+      content: TextField(
+        controller: _text,
+        autofocus: true,
+        maxLines: 5,
+        decoration: InputDecoration(
+            hintText: tr('Бегал 20 минут, потом омлет и кофе…')),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, _text.text),
+            child: Text(tr('Сохранить'))),
+      ],
+    );
+  }
+}

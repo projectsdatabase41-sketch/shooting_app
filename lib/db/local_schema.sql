@@ -504,3 +504,23 @@ CREATE TABLE IF NOT EXISTS reminders (
   minute  INTEGER NOT NULL DEFAULT 0,
   enabled INTEGER NOT NULL DEFAULT 1
 );
+
+-- Инбокс «бардака»: заметки как есть и предложения разбора ИИ.
+-- Ничего не применяется автоматически.
+CREATE TABLE IF NOT EXISTS health_inbox (
+  id         TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  source     TEXT NOT NULL DEFAULT 'text',
+  raw_text   TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'new',
+  error      TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS health_inbox_suggestions (
+  id          TEXT PRIMARY KEY,
+  inbox_id    TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  confidence  REAL NOT NULL DEFAULT 0.5,
+  decision    TEXT NOT NULL DEFAULT 'pending'
+);

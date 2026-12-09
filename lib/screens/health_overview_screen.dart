@@ -15,6 +15,7 @@ import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
 import 'health_plans_screen.dart';
+import 'health_inbox_screen.dart';
 import 'health_reminders_screen.dart';
 import 'health_stats_screen.dart';
 import 'medical_screen.dart';
@@ -98,6 +99,10 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               const SizedBox(height: 10),
               _remindersCard(theme, cs),
               const SizedBox(height: 10),
+              _inboxCard(theme, cs),
+              const SizedBox(height: 10),
+              _inboxCard(theme, cs),
+              const SizedBox(height: 10),
               _medicalCard(theme, cs),
             ] else ...[
               _tiles(theme, cs),
@@ -111,6 +116,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               _plansCard(theme, cs),
               const SizedBox(height: 10),
               _remindersCard(theme, cs),
+              const SizedBox(height: 10),
+              _inboxCard(theme, cs),
               const SizedBox(height: 10),
               _medicalCard(theme, cs),
               const SizedBox(height: 16),
@@ -272,6 +279,19 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
           subtitle: Text(tr('Пора есть, утренняя зарядка')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _open(const HealthRemindersScreen()),
+        ),
+      );
+
+  /// «Бардак заметок»: захват как есть и разбор с подтверждением.
+  Widget _inboxCard(ThemeData theme, ColorScheme cs) => Card(
+        child: ListTile(
+          leading: Icon(Icons.inbox_outlined, color: cs.primary),
+          title: Text(tr('Заметки-разбор'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Кинуть как есть, разобрать потом')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(const HealthInboxScreen()),
         ),
       );
 
