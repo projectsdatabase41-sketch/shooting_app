@@ -15,7 +15,6 @@ import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'fitness_screen.dart';
 import 'health_plans_screen.dart';
-import 'health_assistant_screen.dart';
 import 'health_inbox_screen.dart';
 import 'health_reminders_screen.dart';
 import 'health_stats_screen.dart';
@@ -102,8 +101,6 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               const SizedBox(height: 10),
               _inboxCard(theme, cs),
               const SizedBox(height: 10),
-              _assistantCard(theme, cs),
-              const SizedBox(height: 10),
               _medicalCard(theme, cs),
             ] else ...[
               _tiles(theme, cs),
@@ -119,8 +116,6 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               _remindersCard(theme, cs),
               const SizedBox(height: 10),
               _inboxCard(theme, cs),
-              const SizedBox(height: 10),
-              _assistantCard(theme, cs),
               const SizedBox(height: 10),
               _medicalCard(theme, cs),
               const SizedBox(height: 16),
@@ -286,17 +281,6 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
       );
 
   /// ИИ-ассистент: отвечает по цифрам сводки, без медзаписей.
-  Widget _assistantCard(ThemeData theme, ColorScheme cs) => Card(
-        child: ListTile(
-          leading: Icon(Icons.auto_awesome, color: cs.primary),
-          title: Text(tr('ИИ о здоровье'),
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          subtitle: Text(tr('Вопросы по цифрам: тренировки, питание, самочувствие')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _open(const HealthAssistantScreen()),
-        ),
-      );
 
   /// «Бардак заметок»: захват как есть и разбор с подтверждением.
   Widget _inboxCard(ThemeData theme, ColorScheme cs) => Card(

@@ -23,12 +23,19 @@ class ReminderRepository {
   }
 
   void save(Reminder r) => db.db.execute(
-        'INSERT INTO reminders (id, title, hour, minute, enabled) '
-        'VALUES (?, ?, ?, ?, ?) '
+        'INSERT INTO reminders (id, title, hour, minute, enabled, weekdays) '
+        'VALUES (?, ?, ?, ?, ?, ?) '
         'ON CONFLICT(id) DO UPDATE SET title = excluded.title, '
         'hour = excluded.hour, minute = excluded.minute, '
-        'enabled = excluded.enabled',
-        [r.id, r.title, r.hour, r.minute, r.enabled ? 1 : 0],
+        'enabled = excluded.enabled, weekdays = excluded.weekdays',
+        [
+          r.id,
+          r.title,
+          r.hour,
+          r.minute,
+          r.enabled ? 1 : 0,
+          r.weekdays.isEmpty ? null : (r.weekdays.toList()..sort()).join(','),
+        ],
       );
 
   void delete(String id) =>
@@ -77,31 +84,48 @@ class ReminderService {
     await init();
     for (var i = 0; i < reminders.length; i++) {
       final r = reminders[i];
-      await _plugin.cancel(_baseId + i);
+      // По дню недели — свой будильник: у пакета нет «несколько дней сразу»,
+      // поэтому на каждый выбранный день свой id и повтор по дню недели.
+      for (var d = 1; d <= 7; d++) {
+        await _plugin.cancel(_idFor(i, d));
+      }
       if (!r.enabled) continue;
-      await _plugin.zonedSchedule(
-        _baseId + i,
-        r.title,
-        'Напоминание',
-        _next(r.hour, r.minute),
-        const NotificationDetails(
-          android: AndroidNotificationDetails(_channelId, 'Напоминания',
-              channelDescription: 'Пора есть, зарядка и другие напоминания',
-              importance: Importance.defaultImportance),
-          iOS: DarwinNotificationDetails(),
-        ),
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
+      for (final d in r.scheduleDays) {
+        await _plugin.zonedSchedule(
+          _idFor(i, d),
+          r.title,
+          'Напоминание',
+          _next(d, r.hour, r.minute),
+          const NotificationDetails(
+            android: AndroidNotificationDetails(_channelId, 'Напоминания',
+                channelDescription: 'Пора есть, зарядка и другие напоминания',
+                importance: Importance.defaultImportance),
+            iOS: DarwinNotificationDetails(),
+          ),
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          // Каждый день — по времени; выбранные дни — по дню недели и времени.
+          matchDateTimeComponents: r.daily
+              ? DateTimeComponents.time
+              : DateTimeComponents.dayOfWeekAndTime,
+        );
+      }
     }
   }
 
-  tz.TZDateTime _next(int hour, int minute) {
+  /// Уникальный id уведомления: напоминание × день недели.
+  int _idFor(int reminderIndex, int weekday) =>
+      _baseId + reminderIndex * 7 + (weekday - 1);
+
+  /// Ближайший момент этого дня недели в [hour]:[minute] (не в прошлом).
+  tz.TZDateTime _next(int weekday, int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
     var at = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
-    if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
+    var shift = (weekday - at.weekday) % 7;
+    if (shift < 0) shift += 7;
+    at = at.add(Duration(days: shift));
+    if (!at.isAfter(now)) at = at.add(const Duration(days: 7));
     return at;
   }
 }

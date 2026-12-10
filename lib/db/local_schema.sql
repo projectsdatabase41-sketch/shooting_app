@@ -508,7 +508,10 @@ CREATE TABLE IF NOT EXISTS reminders (
   title   TEXT NOT NULL,
   hour    INTEGER NOT NULL DEFAULT 8,
   minute  INTEGER NOT NULL DEFAULT 0,
-  enabled INTEGER NOT NULL DEFAULT 1
+  enabled INTEGER NOT NULL DEFAULT 1,
+  -- Дни недели через запятую, 1 = понедельник … 7 = воскресенье (отзыв 12,
+  -- 10.12: не хватало выбора дня недели). Пусто — каждый день.
+  weekdays TEXT
 );
 
 -- Инбокс «бардака»: заметки как есть и предложения разбора ИИ.

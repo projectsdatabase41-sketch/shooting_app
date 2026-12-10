@@ -331,7 +331,7 @@ class TargetPainter extends CustomPainter {
     var counting = 0;
     var sighting = 0;
     for (final shot in visibleShots) {
-      labels[shot.id] = shot.counts ? '${++counting}' : 'П${++sighting}';
+      labels[shot.id] = shot.counts ? '${++counting}' : 'P${++sighting}';
     }
     // Порядок отрисовки: прошлые серии, затем текущая, затем выбранный.
     // Раньше текущий выстрел мог оказаться под кружком более позднего из той

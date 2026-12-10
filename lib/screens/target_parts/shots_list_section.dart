@@ -56,7 +56,7 @@ class _ShotsListSection extends StatelessWidget {
         // своя нумерация П1…Пn, у зачётных 1…N по зачётным выстрелам
         // (отзыв 05.12: «первый зачётный в лупе как 14-й»).
         final label = sighting
-            ? 'П${i + 1}'
+            ? 'P${i + 1}'
             : '${vm.session.countingShots.indexOf(rows[i]) + 1}';
         blocks.add(_row(context, rows[i],
             last: i == rows.length - 1, sighting: sighting, label: label));

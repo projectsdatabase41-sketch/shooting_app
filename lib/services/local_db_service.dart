@@ -86,6 +86,7 @@ class LocalDbService {
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
+      'reminders': {'weekdays': 'TEXT'},
       'health_inbox': {
         'file_path': "TEXT NOT NULL DEFAULT ''",
       },

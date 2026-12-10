@@ -80,18 +80,12 @@ class _HealthRemindersScreenState extends State<HealthRemindersScreen> {
                     leading: Icon(Icons.alarm,
                         color: r.enabled ? cs.primary : null),
                     title: Text(r.title),
-                    subtitle: Text(r.time),
+                    subtitle: Text('${r.time} · ${tr(r.daysLabel)}'),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Switch(
                         value: r.enabled,
                         onChanged: (v) {
-                          _repo.save(Reminder(
-                            id: r.id,
-                            title: r.title,
-                            hour: r.hour,
-                            minute: r.minute,
-                            enabled: v,
-                          ));
+                          _repo.save(r.copyWith(enabled: v));
                           _reload();
                         },
                       ),
@@ -139,18 +133,29 @@ class _ReminderDialogState extends State<_ReminderDialog> {
   final _title = TextEditingController(text: 'Пора поесть');
   TimeOfDay _time = const TimeOfDay(hour: 12, minute: 30);
 
+  /// Пусто — каждый день (отзыв 12, 10.12: не хватало выбора дней).
+  final Set<int> _days = {};
+
   @override
   void dispose() {
     _title.dispose();
     super.dispose();
   }
 
+  void _toggle(int day) {
+    setState(() {
+      if (!_days.remove(day)) _days.add(day);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AlertDialog(
       title: Text(tr('Новое напоминание')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TextField(
             controller: _title,
@@ -166,6 +171,25 @@ class _ReminderDialogState extends State<_ReminderDialog> {
             icon: const Icon(Icons.schedule),
             label: Text('${_time.hour.toString().padLeft(2, '0')}:'
                 '${_time.minute.toString().padLeft(2, '0')}'),
+          ),
+          const SizedBox(height: 12),
+          Text(tr('Дни недели'), style: theme.textTheme.labelMedium),
+          Text(
+            _days.isEmpty ? tr('каждый день') : tr('только выбранные дни'),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var d = 1; d <= 7; d++)
+                FilterChip(
+                  label: Text(tr(Reminder.weekdayShort[d - 1])),
+                  selected: _days.contains(d),
+                  onSelected: (_) => _toggle(d),
+                ),
+            ],
           ),
         ],
       ),
@@ -183,6 +207,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
                 title: title,
                 hour: _time.hour,
                 minute: _time.minute,
+                weekdays: Set.of(_days),
               ),
             );
           },
