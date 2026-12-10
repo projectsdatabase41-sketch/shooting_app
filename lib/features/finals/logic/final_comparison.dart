@@ -1,3 +1,4 @@
+import '../../../models/exercise.dart';
 import '../../../models/training_session.dart';
 import 'plausibility.dart';
 
@@ -38,24 +39,29 @@ class FinalComparison {
   bool get enoughData => trainingShots >= minTrainingShots;
   bool get suspicious => verdict == Plausibility.suspicious;
 
-  /// Собрать сравнение: **расчётные** тренировки на этой мишени против
-  /// выстрелов финала.
+  /// Собрать сравнение: тренировки **помеченных упражнений** на этой мишени
+  /// против выстрелов финала.
   ///
-  /// Не всякая тренировка показывает уровень: «стрельба на одной ноге» или
-  /// работа без костюма дают занижённые результаты. Если их пустить в
-  /// сравнение, честный финал выглядел бы «выше тренировок», а боты —
-  /// стреляли бы по самодельному режиму. Поэтому в расчёт идёт только то, что
-  /// спортсмен сам отметил как стрельбу по правилам (`calcForBots`).
+  /// Не всякое упражнение показывает уровень: «стрельба на одной ноге» или
+  /// работа без костюма дают заниженные результаты. Если их пустить в
+  /// сравнение, честный финал выглядел бы «выше тренировок», а боты — стреляли
+  /// бы по самодельному упражнению. Поэтому в расчёт идёт только то, что
+  /// спортсмен сам пометил эмблемой у упражнения (`Exercise.calcForBots`).
   static FinalComparison of(
     Iterable<TrainingSession> sessions, {
+    required Iterable<Exercise> exercises,
     required String face,
     required List<double> finalShots,
   }) {
+    final marked = {
+      for (final e in exercises)
+        if (e.calcForBots) e.id
+    };
     final picked = <TrainingSession>[];
     final training = <double>[];
     for (final s in sessions) {
       if (s.targetFaceCode != face) continue;
-      if (!s.calcForBots) continue;
+      if (!marked.contains(s.exerciseId)) continue;
       final shots = [for (final sh in s.countingShots) sh.score];
       if (shots.isEmpty) continue;
       picked.add(s);
@@ -73,9 +79,13 @@ class FinalComparison {
   /// Сравнение по уже записанному финалу: свои выстрелы берутся из протокола.
   static FinalComparison ofRecord(
     Iterable<TrainingSession> sessions,
-    Map<String, dynamic> record,
-  ) =>
-      of(sessions, face: '${record['face']}', finalShots: myShots(record));
+    Map<String, dynamic> record, {
+    required Iterable<Exercise> exercises,
+  }) =>
+      of(sessions,
+          exercises: exercises,
+          face: '${record['face']}',
+          finalShots: myShots(record));
 
   /// Свои зачётные выстрелы из записи финала.
   static List<double> myShots(Map<String, dynamic> record) {

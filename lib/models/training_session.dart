@@ -71,16 +71,6 @@ class TrainingSession {
   /// следующий `pull()` привёз бы её обратно.
   final bool pendingDelete;
 
-  /// Тренировка «по правилам» — её результаты можно брать в расчёт сложности
-  /// ботов в финале (решение владельца 10.12).
-  ///
-  /// Не всякая стрельба показывает уровень: самодельные режимы («стрельба на
-  /// одной ноге», работа без костюма) дают заниженные результаты, и если
-  /// пустить их в расчёт, боты в финале будут стрелять так же плохо. Поэтому
-  /// в расчёт идёт только то, что спортсмен сам отметил как соблюдаемое по
-  /// правилам — изготовка, дистанция, калибр, экипировка. По умолчанию нет.
-  final bool calcForBots;
-
   /// Показатели тренировки, для которых нет своих колонок.
   ///
   /// Из отчёта SCATT сюда уезжают средняя скорость и раздельно по
@@ -103,7 +93,6 @@ class TrainingSession {
     this.trash = const [],
     this.syncedToCloud = false,
     this.pendingDelete = false,
-    this.calcForBots = false,
     this.extra,
   });
 
@@ -119,7 +108,6 @@ class TrainingSession {
     List<Shot>? trash,
     bool? syncedToCloud,
     bool? pendingDelete,
-    bool? calcForBots,
     Map<String, dynamic>? extra,
   }) {
     return TrainingSession(
@@ -134,7 +122,6 @@ class TrainingSession {
       trash: trash ?? this.trash,
       syncedToCloud: syncedToCloud ?? this.syncedToCloud,
       pendingDelete: pendingDelete ?? this.pendingDelete,
-      calcForBots: calcForBots ?? this.calcForBots,
       extra: extra ?? this.extra,
     );
   }
@@ -166,7 +153,6 @@ class TrainingSession {
       syncedToCloud: json['synced_to_cloud'] == true ||
           json['synced_to_cloud'] == 1,
       pendingDelete: json['pending_delete'] == true || json['pending_delete'] == 1,
-      calcForBots: json['calc_for_bots'] == true || json['calc_for_bots'] == 1,
       extra: extraFromJson(json['extra']),
     );
   }
@@ -183,7 +169,6 @@ class TrainingSession {
         'trash': trash.map((e) => e.toJson()).toList(),
         'synced_to_cloud': syncedToCloud,
         'pending_delete': pendingDelete,
-        'calc_for_bots': calcForBots,
         'extra': extra,
       };
 

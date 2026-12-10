@@ -177,12 +177,6 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
                           0, (a, sh) => a + sh.score),
                       totalWhole: _wholeScore(counted),
                       status: s.status,
-                      calcForBots: s.calcForBots,
-                      // Отметить можно только завершённую тренировку: у
-                      // незавершённой результаты ещё изменятся.
-                      onCalcChanged: s.status == SessionStatus.finished
-                          ? (v) => store.setCalcForBots(s.id, v)
-                          : null,
                       // Завершённую тренировку открываем новым экраном
                       // просмотра (раздел 8 ТЗ: перестраиваемые блоки —
                       // мишень со слайдером, серии, статистика, чат),
@@ -257,12 +251,6 @@ class _SessionCard extends StatelessWidget {
   final SessionStatus status;
   final VoidCallback? onTap;
 
-  /// Тренировка «по правилам» — её результаты идут в расчёт сложности ботов.
-  final bool calcForBots;
-
-  /// `null` — отметить нельзя (незавершённая или сюда не передан обработчик).
-  final ValueChanged<bool>? onCalcChanged;
-
   const _SessionCard({
     required this.title,
     required this.subtitle,
@@ -270,8 +258,6 @@ class _SessionCard extends StatelessWidget {
     required this.totalScore,
     required this.totalWhole,
     required this.status,
-    this.calcForBots = false,
-    this.onCalcChanged,
     this.onTap,
   });
 
@@ -305,17 +291,7 @@ class _SessionCard extends StatelessWidget {
                             {'subtitle': subtitle, 'shots': shots}),
                         style: theme.textTheme.bodySmall),
                     const SizedBox(height: 8),
-                    Row(children: [
-                      _StatusChip(status: status),
-                      if (calcForBots) ...[
-                        const SizedBox(width: 6),
-                        _CalcChip(selected: true, onChanged: onCalcChanged),
-                      ],
-                    ]),
-                    if (!calcForBots && onCalcChanged != null) ...[
-                      const SizedBox(height: 6),
-                      _CalcChip(selected: false, onChanged: onCalcChanged),
-                    ],
+                    _StatusChip(status: status),
                   ],
                 ),
               ),
@@ -352,48 +328,6 @@ class _SessionCard extends StatelessWidget {
   }
 }
 
-/// Отметка «по правилам»: тренировка идёт в расчёт сложности ботов.
-///
-/// Так спортсмен сам отделяет стрельбу по правилам (изготовка, дистанция,
-/// калибр, экипировка) от самодельных режимов вроде «стрельбы на одной ноге»:
-/// занижённые результаты не должны настраивать ботов в финале.
-class _CalcChip extends StatelessWidget {
-  final bool selected;
-  final ValueChanged<bool>? onChanged;
-
-  const _CalcChip({required this.selected, this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final color = selected ? cs.primary : cs.outline;
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: onChanged == null ? null : () => onChanged!(!selected),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: selected ? cs.primaryContainer : null,
-          border: Border.all(color: color),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(selected ? Icons.check_circle : Icons.add_circle_outline,
-              size: 12,
-              color: selected ? cs.onPrimaryContainer : cs.outline),
-          const SizedBox(width: 4),
-          Text(
-            selected ? tr('в расчёт ботов') : tr('по правилам?'),
-            style: theme.textTheme.labelSmall?.copyWith(
-                color: selected ? cs.onPrimaryContainer : cs.outline,
-                fontWeight: FontWeight.w600),
-          ),
-        ]),
-      ),
-    );
-  }
-}
 
 class _StatusChip extends StatelessWidget {  final SessionStatus status;
 

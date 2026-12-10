@@ -107,7 +107,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       _saved = true;
       _timer?.cancel();
       final rec = c.toRecord()..['custom'] = widget.custom;
-      FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
+      FinalComparison.ofRecord(widget.store.sessions, rec, exercises: widget.store.exercises).writeTo(rec);
       FinalsRepository(widget.store.db).save(rec);
       Future.microtask(() {
         if (mounted) {
@@ -1625,7 +1625,7 @@ class FinalResultScreen extends StatelessWidget {
     final shots = (record['shots'] as List).cast<Map<String, dynamic>>();
     final myId = (record['standings'] as List).cast<Map<String, dynamic>>().firstWhere((e) => e['user'] == true)['id'];
     final mine = [for (final s in shots) if (s['who'] == myId && s['so'] != true) s];
-    final cmp = FinalComparison.ofRecord(store.sessions, record);
+    final cmp = FinalComparison.ofRecord(store.sessions, record, exercises: store.exercises);
     if (cmp.suspicious) {
       return say(tr('Результат намного выше ваших тренировок — публикация невозможна без подтверждения тренера на месте'));
     }
@@ -1732,9 +1732,9 @@ class FinalResultScreen extends StatelessWidget {
           ],
           const SizedBox(height: 6),
           Text(
-            tr('В расчёт идут только тренировки, отмеченные как «по правилам» '
-                '(вкладка «Тренировки», отметка у записи). Самодельные режимы '
-                'в сравнение не попадают.'),
+            tr('В расчёт идут только упражнения с эмблемой «учитывать в расчёте '
+                'ботов» (вкладка «Упражнения»). Остальные результаты, в том числе '
+                'самодельные упражнения, в сравнение не попадают.'),
             style: theme.textTheme.bodySmall,
           ),
         ]),
@@ -1746,7 +1746,7 @@ class FinalResultScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final st = (record['standings'] as List).cast<Map<String, dynamic>>();
-    final cmp = FinalComparison.ofRecord(context.read<AppDataStore>().sessions, record);
+    final cmp = FinalComparison.ofRecord(context.read<AppDataStore>().sessions, record, exercises: context.read<AppDataStore>().exercises);
     final mine = [
       for (final s in (record['shots'] as List).cast<Map<String, dynamic>>())
         if (s['who'] == st.firstWhere((e) => e['user'] == true)['id'] && s['so'] != true) (s['s'] as num).toDouble()

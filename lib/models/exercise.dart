@@ -24,6 +24,14 @@ class Exercise {
 
   bool get isDeleted => deletedAt != null;
 
+  /// Упражнение учитывается в расчёте сложности ботов в финале (решение
+  /// владельца 10.12). Помечается эмблемой у самого упражнения: раз оно
+  /// стреляется по правилам (изготовка, дистанция, калибр, экипировка), его
+  /// результаты показывают настоящий уровень. Самодельные упражнения
+  /// («стрельба на одной ноге») не отмечаются, иначе боты в финале
+  /// подстроятся под них.
+  final bool calcForBots;
+
   /// Официальное упражнение ISSF/нормативов: его нельзя переименовывать,
   /// сливать или удалять, чтобы боты и нормативы не теряли эталон (отзыв 02.12).
   bool get isOfficial {
@@ -97,6 +105,7 @@ class Exercise {
     this.gender = ExerciseGender.mixed,
     this.deletedAt,
     this.series = const [],
+    this.calcForBots = false,
   });
 
   Exercise copyWith({
@@ -108,6 +117,7 @@ class Exercise {
     ExerciseGender? gender,
     DateTime? deletedAt,
     List<SeriesSpec>? series,
+    bool? calcForBots,
   }) {
     return Exercise(
       id: id ?? this.id,
@@ -118,6 +128,7 @@ class Exercise {
       gender: gender ?? this.gender,
       deletedAt: deletedAt ?? this.deletedAt,
       series: series ?? this.series,
+      calcForBots: calcForBots ?? this.calcForBots,
     );
   }
 
@@ -135,6 +146,7 @@ class Exercise {
             ? null
             : DateTime.parse(json['deleted_at'] as String),
         series: seriesFromJson(json['series']),
+        calcForBots: json['calc_for_bots'] == true || json['calc_for_bots'] == 1,
       );
 
   Map<String, dynamic> toJson() => {
@@ -146,5 +158,6 @@ class Exercise {
         'gender': gender.name,
         'deleted_at': deletedAt?.toIso8601String(),
         'series': [for (final s in series) s.toJson()],
+        'calc_for_bots': calcForBots,
       };
 }

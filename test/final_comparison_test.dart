@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/features/finals/logic/final_comparison.dart';
 import 'package:shooting_app/features/finals/logic/plausibility.dart';
+import 'package:shooting_app/models/exercise.dart';
 import 'package:shooting_app/models/shot.dart';
 import 'package:shooting_app/models/training_session.dart';
 
@@ -15,19 +16,33 @@ Shot _shot(int i, double score, {bool counts = true}) => Shot(
       counts: counts,
     );
 
-TrainingSession _session(String id, String face, List<double> scores,
-        {Set<int> practice = const {}, bool calc = true}) =>
+TrainingSession _session(
+  String id,
+  String face,
+  List<double> scores, {
+  Set<int> practice = const {},
+  String exerciseId = 'ex-a',
+}) =>
     TrainingSession(
       id: id,
-      exerciseId: 'ex-$id',
+      exerciseId: exerciseId,
       targetFaceCode: face,
       status: SessionStatus.finished,
-      calcForBots: calc,
       finishedAt: DateTime(2026, 12, 9, 10),
       shots: [
         for (var i = 0; i < scores.length; i++)
           _shot(i, scores[i], counts: !practice.contains(i))
       ],
+    );
+
+/// Упражнение с эмблемой «учитывать в расчёте ботов» или без неё.
+Exercise _ex(String id, {bool calc = true}) => Exercise(
+      id: id,
+      name: 'ВП-4, стоя',
+      targetFaceCode: 'rifle_10m',
+      totalShots: 60,
+      seriesSize: 10,
+      calcForBots: calc,
     );
 
 Map<String, dynamic> _record({double score = 10.6, int n = 12}) => {
@@ -50,6 +65,7 @@ void main() {
         _session('b', 'pistol_10m', [8.0, 8.0]), // другая мишень
         _session('c', 'rifle_10m', []), // без выстрелов
       ],
+      exercises: [_ex('ex-a')],
       face: 'rifle_10m',
       finalShots: [10.5, 10.4],
     );
@@ -59,7 +75,9 @@ void main() {
 
   test('мало тренировок — «не знаем», а не «подозрительно»', () {
     final cmp = FinalComparison.of([_session('a', 'rifle_10m', [9.0, 9.1])],
-        face: 'rifle_10m', finalShots: [10.6, 10.7]);
+        exercises: [_ex('ex-a')],
+        face: 'rifle_10m',
+        finalShots: [10.6, 10.7]);
     expect(cmp.verdict, Plausibility.unknown);
     expect(cmp.enoughData, false);
     expect(cmp.suspicious, false);
@@ -68,34 +86,39 @@ void main() {
   test('явно выше тренировок — подозрительно, и это видно по флагу', () {
     final many = [for (var i = 0; i < 40; i++) 8.0 + (i % 3) * 0.1];
     final cmp = FinalComparison.of([_session('a', 'rifle_10m', many)],
-        face: 'rifle_10m', finalShots: [10.7, 10.8, 10.6, 10.7, 10.5, 10.8, 10.6, 10.7, 10.9, 10.6]);
+        exercises: [_ex('ex-a')],
+        face: 'rifle_10m',
+        finalShots: [10.7, 10.8, 10.6, 10.7, 10.5, 10.8, 10.6, 10.7, 10.9, 10.6]);
     expect(cmp.suspicious, true);
   });
 
   test('из записи финала берутся свои выстрелы; пристрелка отбрасывается', () {
     expect(FinalComparison.myShots(_record()).length, 12);
     final cmp = FinalComparison.ofRecord(
-        [_session('a', 'rifle_10m', [9.0, 9.1, 9.2])], _record());
+        [_session('a', 'rifle_10m', [9.0, 9.1, 9.2])], _record(),
+        exercises: [_ex('ex-a')]);
     expect(cmp.face, 'rifle_10m');
     expect(cmp.sessionIds, ['a']);
   });
 
-  test('самодельный режим (не «по правилам») в сравнение не попадает', () {
+  test('упражнение без эмблемы в сравнение не попадает', () {
     final cmp = FinalComparison.of(
       [
-        _session('good', 'rifle_10m', [9.6, 9.4, 9.5]),
-        _session('one_leg', 'rifle_10m', [3.0, 2.5], calc: false),
+        _session('good', 'rifle_10m', [9.6, 9.4, 9.5], exerciseId: 'ex-a'),
+        _session('one_leg', 'rifle_10m', [3.0, 2.5], exerciseId: 'ex-leg'),
       ],
+      exercises: [_ex('ex-a'), _ex('ex-leg', calc: false)],
       face: 'rifle_10m',
       finalShots: [10.5, 10.4],
     );
     expect(cmp.sessionIds, ['good']);
-    expect(cmp.trainingShots, 3, reason: 'выстрелы «на одной ноге» не считаются');
+    expect(cmp.trainingShots, 3, reason: '«на одной ноге» не считается');
   });
 
-  test('без расчётных тренировок сравнение пустое и не обвиняет', () {
+  test('без помеченных упражнений сравнение пустое и не обвиняет', () {
     final cmp = FinalComparison.of(
-      [_session('one_leg', 'rifle_10m', [3.0, 2.5], calc: false)],
+      [_session('one_leg', 'rifle_10m', [3.0, 2.5], exerciseId: 'ex-leg')],
+      exercises: [_ex('ex-leg', calc: false)],
       face: 'rifle_10m',
       finalShots: [10.5, 10.4],
     );
@@ -108,7 +131,9 @@ void main() {
   test('writeTo кладёт в запись список тренировок и вердикт', () {
     final rec = _record();
     FinalComparison.of([_session('a', 'rifle_10m', [9.0])],
-            face: 'rifle_10m', finalShots: [10.1])
+            exercises: [_ex('ex-a')],
+            face: 'rifle_10m',
+            finalShots: [10.1])
         .writeTo(rec);
     expect(rec['comparedSessionIds'], ['a']);
     expect(rec['plausibility'], Plausibility.unknown.name);

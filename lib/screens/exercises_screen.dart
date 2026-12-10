@@ -10,6 +10,7 @@ import '../services/supabase_auth_service.dart';
 import '../services/supabase_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/empty_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/stance_icon.dart';
 import '../widgets/swipe_to_delete.dart';
@@ -135,6 +136,9 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                       stance: _stanceFor(ex),
                       weapon: _weaponFor(face),
                       official: ex.isOfficial,
+                      calcForBots: ex.calcForBots,
+                      onCalcToggle: () =>
+                          store.setExerciseCalcForBots(ex.id, !ex.calcForBots),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                             builder: (_) =>
@@ -287,6 +291,10 @@ class _ExerciseCard extends StatelessWidget {
   final StanceKind stance;
   final WeaponKind weapon;
   final bool official;
+
+  /// Эмблема «учитывать в расчёте сложности ботов» (решение владельца 10.12).
+  final bool calcForBots;
+  final VoidCallback onCalcToggle;
   final VoidCallback onTap;
   final VoidCallback onRename;
   final VoidCallback onMerge;
@@ -302,6 +310,8 @@ class _ExerciseCard extends StatelessWidget {
     required this.stance,
     required this.weapon,
     required this.onTap,
+    required this.onCalcToggle,
+    this.calcForBots = false,
     this.official = false,
   });
 
@@ -398,6 +408,19 @@ class _ExerciseCard extends StatelessWidget {
                   PopupMenuItem(value: 'rename', child: Text(tr('Переименовать'))),
                   PopupMenuItem(value: 'merge', child: Text(tr('Объединить с другим…'))),
                 ],
+              ),
+              // Эмблема финала: этим упражнением настраивают сложность ботов.
+              // Не вопрос «по правилам или нет» — просто знак, что результаты
+              // этого упражнения можно брать в расчёт.
+              IconButton(
+                tooltip: calcForBots
+                    ? tr('Учитывается в расчёте сложности ботов — нажмите, чтобы снять')
+                    : tr('Учитывать в расчёте сложности ботов'),
+                onPressed: onCalcToggle,
+                icon: Icon(
+                  calcForBots ? Icons.military_tech : Icons.military_tech_outlined,
+                  color: calcForBots ? AppTheme.accentFor(cs) : cs.outline,
+                ),
               ),
               // Стрелка справа убрана: тап по всей плитке и так открывает
               // упражнение (отзыв 16.11 «убрать её, и так понятно»).

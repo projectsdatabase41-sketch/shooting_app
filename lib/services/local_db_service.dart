@@ -69,7 +69,12 @@ class LocalDbService {
   void _addMissingColumns() {
     const additions = <String, Map<String, String>>{
       'share_grants': {'policy': "TEXT NOT NULL DEFAULT 'basic'", 'shared_tables': "TEXT NOT NULL DEFAULT ''"},
-      'exercises': {'deleted_at': 'TEXT', 'series': 'TEXT', 'updated_at': 'TEXT'},
+      'exercises': {
+        'deleted_at': 'TEXT',
+        'series': 'TEXT',
+        'updated_at': 'TEXT',
+        'calc_for_bots': 'INTEGER NOT NULL DEFAULT 0',
+      },
       'shots': {
         'extra': 'TEXT',
         'counts': 'INTEGER NOT NULL DEFAULT 1',
@@ -79,7 +84,6 @@ class LocalDbService {
         'extra': 'TEXT',
         'updated_at': 'TEXT',
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
-        'calc_for_bots': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
       'health_inbox': {

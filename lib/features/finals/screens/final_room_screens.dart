@@ -1318,7 +1318,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
       final rec = c.toRecord()
         ..['custom'] = !isPublic // непубличный финал тренера в рейтинг не идёт
         ..['public'] = isPublic;
-      FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
+      FinalComparison.ofRecord(widget.store.sessions, rec, exercises: widget.store.exercises).writeTo(rec);
       FinalsRepository(widget.store.db).save(rec);
       if (isPublic) {
         if (widget.boardId != null) {
@@ -1530,7 +1530,7 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
       'log': const [],
     };
     final store = context.read<AppDataStore>();
-    FinalComparison.ofRecord(store.sessions, rec).writeTo(rec);
+    FinalComparison.ofRecord(store.sessions, rec, exercises: store.exercises).writeTo(rec);
     FinalsRepository(store.db).save(rec);
     // Публичный финал: результат участника сам уходит в таблицу чемпионов.
     if (isPublic && widget.member.role == FinalsRole.athlete) {

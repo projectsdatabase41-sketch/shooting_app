@@ -22,7 +22,7 @@ Future<String?> autoPublishFinal(AppDataStore store, Map<String, dynamic> record
   final mine = [for (final s in shots) if (s['who'] == me['id'] && s['so'] != true) s];
   if (mine.isEmpty) return 'нет выстрелов';
   final scores = [for (final s in mine) (s['s'] as num).toDouble()];
-  final cmp = FinalComparison.ofRecord(store.sessions, record);
+  final cmp = FinalComparison.ofRecord(store.sessions, record, exercises: store.exercises);
   final verdict = cmp.verdict;
   if (verdict == Plausibility.suspicious) return 'результат выше тренировок';
   final hasPoints = mine.any((s) => (s['x'] as num) != 0 || (s['y'] as num) != 0);
