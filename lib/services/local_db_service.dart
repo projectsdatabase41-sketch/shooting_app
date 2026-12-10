@@ -79,6 +79,7 @@ class LocalDbService {
         'extra': 'TEXT',
         'updated_at': 'TEXT',
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
+        'calc_for_bots': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
       'health_inbox': {

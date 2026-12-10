@@ -16,12 +16,13 @@ Shot _shot(int i, double score, {bool counts = true}) => Shot(
     );
 
 TrainingSession _session(String id, String face, List<double> scores,
-        {Set<int> practice = const {}}) =>
+        {Set<int> practice = const {}, bool calc = true}) =>
     TrainingSession(
       id: id,
       exerciseId: 'ex-$id',
       targetFaceCode: face,
       status: SessionStatus.finished,
+      calcForBots: calc,
       finishedAt: DateTime(2026, 12, 9, 10),
       shots: [
         for (var i = 0; i < scores.length; i++)
@@ -77,6 +78,31 @@ void main() {
         [_session('a', 'rifle_10m', [9.0, 9.1, 9.2])], _record());
     expect(cmp.face, 'rifle_10m');
     expect(cmp.sessionIds, ['a']);
+  });
+
+  test('самодельный режим (не «по правилам») в сравнение не попадает', () {
+    final cmp = FinalComparison.of(
+      [
+        _session('good', 'rifle_10m', [9.6, 9.4, 9.5]),
+        _session('one_leg', 'rifle_10m', [3.0, 2.5], calc: false),
+      ],
+      face: 'rifle_10m',
+      finalShots: [10.5, 10.4],
+    );
+    expect(cmp.sessionIds, ['good']);
+    expect(cmp.trainingShots, 3, reason: 'выстрелы «на одной ноге» не считаются');
+  });
+
+  test('без расчётных тренировок сравнение пустое и не обвиняет', () {
+    final cmp = FinalComparison.of(
+      [_session('one_leg', 'rifle_10m', [3.0, 2.5], calc: false)],
+      face: 'rifle_10m',
+      finalShots: [10.5, 10.4],
+    );
+    expect(cmp.sessionIds, isEmpty);
+    expect(cmp.trainingShots, 0);
+    expect(cmp.suspicious, false);
+    expect(cmp.verdict, Plausibility.unknown);
   });
 
   test('writeTo кладёт в запись список тренировок и вердикт', () {

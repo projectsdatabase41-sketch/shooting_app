@@ -218,6 +218,20 @@ class AppDataStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Отметить тренировку как расчётную для сложности ботов (или снять
+  /// отметку). Считается только то, что спортсмен сам признал стрельбой по
+  /// правилам: самодельные режимы не должны занижать ботов в финале.
+  void setCalcForBots(String id, bool value) {
+    db.db.execute(
+        'UPDATE training_sessions SET calc_for_bots = ? WHERE id = ?',
+        [value ? 1 : 0, id]);
+    sessions = [
+      for (final s in sessions)
+        if (s.id == id) s.copyWith(calcForBots: value) else s
+    ];
+    notifyListeners();
+  }
+
   /// Удаляет ТОЛЬКО с этого телефона — облачная копия остаётся
   /// нетронутой (пункт списка правок: "удаление двойное"). Если
   /// тренировка никогда не синхронизировалась, разницы с
@@ -495,6 +509,7 @@ class AppDataStore extends ChangeNotifier {
         trash: trashRows.map(_shotFromRow).toList(),
         pauseIntervals: _pauseFromJson(r['pause_intervals']),
         syncedToCloud: r['synced_to_cloud'] == 1,
+        calcForBots: r['calc_for_bots'] == 1,
         extra: extraFromJson(r['extra']),
       );
     }).toList();
@@ -582,13 +597,13 @@ class AppDataStore extends ChangeNotifier {
     db.db.execute('BEGIN');
     try {
       db.db.execute(
-        'INSERT INTO training_sessions (id, exercise_id, target_face_code, status, started_at, finished_at, pause_intervals, synced_to_cloud, extra) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+        'INSERT INTO training_sessions (id, exercise_id, target_face_code, status, started_at, finished_at, pause_intervals, synced_to_cloud, calc_for_bots, extra) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
         'ON CONFLICT(id) DO UPDATE SET exercise_id=excluded.exercise_id, '
         'target_face_code=excluded.target_face_code, status=excluded.status, '
         'started_at=excluded.started_at, finished_at=excluded.finished_at, '
         'pause_intervals=excluded.pause_intervals, '
-        'synced_to_cloud=excluded.synced_to_cloud, extra=excluded.extra',
+        'synced_to_cloud=excluded.synced_to_cloud, calc_for_bots=excluded.calc_for_bots, extra=excluded.extra',
         [
           session.id,
           session.exerciseId,
@@ -598,6 +613,7 @@ class AppDataStore extends ChangeNotifier {
           session.finishedAt?.toIso8601String(),
           jsonEncode([for (final p in session.pauseIntervals) p.toJson()]),
           session.syncedToCloud ? 1 : 0,
+          session.calcForBots ? 1 : 0,
           session.extra == null ? null : jsonEncode(session.extra),
         ],
       );
@@ -784,8 +800,8 @@ class AppDataStore extends ChangeNotifier {
         // DO NOTHING: тренировка может уже лежать в базе, но не в списке
         // [sessions] (например, удалена в корзину) — не падаем на дубле и не
         // «воскрешаем» её из облака.
-        'INSERT INTO training_sessions (id, exercise_id, target_face_code, status, started_at, finished_at, pause_intervals, synced_to_cloud, extra) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(id) DO NOTHING',
+        'INSERT INTO training_sessions (id, exercise_id, target_face_code, status, started_at, finished_at, pause_intervals, synced_to_cloud, calc_for_bots, extra) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING',
         [
           session.id,
           session.exerciseId,
@@ -794,6 +810,7 @@ class AppDataStore extends ChangeNotifier {
           session.startedAt?.toIso8601String(),
           session.finishedAt?.toIso8601String(),
           jsonEncode([for (final p in session.pauseIntervals) p.toJson()]),
+          session.calcForBots ? 1 : 0,
           session.extra == null ? null : jsonEncode(session.extra),
         ],
       );

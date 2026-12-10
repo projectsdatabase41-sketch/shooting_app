@@ -217,6 +217,10 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     final out = <({List<(double, double)> pts, String? stance})>[];
     for (final s in store.sessions) {
       if (s.targetFaceCode != widget.format.faceCode) continue;
+      // Только расчётные тренировки (решение владельца 10.12): самодельные
+      // режимы и работа не по правилам дают заниженные результаты, и боты по
+      // ним стреляли бы так же плохо.
+      if (!s.calcForBots) continue;
       final ex = store.exerciseFor(s);
       out.add((
         pts: [for (final sh in s.countingShots) (sh.xMm, sh.yMm)],
@@ -325,8 +329,10 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       showGlassDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('Нет истории тренировок')),
-          content: Text(tr('У вас меньше 20 выстрелов на этой мишени. Сила ботов будет угадана. Продолжить?')),
+          title: Text(tr('Нет расчётных тренировок')),
+          content: Text(tr('На этой мишени меньше 20 зачётных выстрелов в тренировках, '
+              'отмеченных «по правилам». Сила ботов будет взята из разряда и нормативов. '
+              'Отметить тренировки можно во вкладке «Тренировки». Продолжить?')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена'))),
             TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Продолжить'))),

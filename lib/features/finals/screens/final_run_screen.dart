@@ -18,7 +18,6 @@ import '../../../finals/final_run.dart';
 import '../../../finals/bot.dart';
 import '../../../finals/champions_service.dart';
 import '../../../finals/finals_repository.dart';
-import '../logic/final_as_training.dart';
 import '../logic/final_comparison.dart';
 import '../../../models/training_session.dart';
 import '../../../finals/plausibility.dart';
@@ -109,11 +108,11 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       _timer?.cancel();
       final rec = c.toRecord()..['custom'] = widget.custom;
       FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
-      final finalId = FinalsRepository(widget.store.db).save(rec);
+      FinalsRepository(widget.store.db).save(rec);
       Future.microtask(() {
         if (mounted) {
           Navigator.of(context).pushReplacement(MaterialPageRoute(
-              builder: (_) => FinalResultScreen(record: rec, finalId: finalId)));
+              builder: (_) => FinalResultScreen(record: rec)));
         }
       });
       return;
@@ -1532,10 +1531,6 @@ class FinalResultScreen extends StatelessWidget {
   final bool readOnly;
   final String? title;
 
-  /// id сохранённой записи финала — нужен, чтобы сделать результат
-  /// расчётным для ботов (из него создаётся тренировка).
-  final String? finalId;
-
   /// Озвучивать ли итог при открытии. Из списка финалов — нет (отзыв
   /// 82e01b13), после самого финала — да.
   final bool announce;
@@ -1544,7 +1539,6 @@ class FinalResultScreen extends StatelessWidget {
     required this.record,
     this.readOnly = false,
     this.title,
-    this.finalId,
     this.announce = true,
   });
 
@@ -1736,54 +1730,16 @@ class FinalResultScreen extends StatelessWidget {
                     style: theme.textTheme.bodySmall),
               ),
           ],
-          if (finalId != null) ...[
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              onPressed: () => _makeCountable(context),
-              icon: const Icon(Icons.insights_outlined),
-              label: Text(tr('Сделать расчётным для ботов')),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                tr('Боты в следующих финалах считают сложность по вашим тренировкам. '
-                    'Если это ваш настоящий уровень — отметьте финал расчётным: '
-                    'из него получится тренировка с той же изготовкой, дистанцией и калибром.'),
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          ],
+          const SizedBox(height: 6),
+          Text(
+            tr('В расчёт идут только тренировки, отмеченные как «по правилам» '
+                '(вкладка «Тренировки», отметка у записи). Самодельные режимы '
+                'в сравнение не попадают.'),
+            style: theme.textTheme.bodySmall,
+          ),
         ]),
       ),
     );
-  }
-
-  /// «Сделать расчётным»: финал становится тренировкой для расчёта ботов.
-  Future<void> _makeCountable(BuildContext context) async {
-    final store = context.read<AppDataStore>();
-    final id = finalId;
-    if (id == null) return;
-    final msg = ScaffoldMessenger.of(context);
-    void say(String t) => msg.showSnackBar(SnackBar(content: Text(t)));
-    final blockerText = FinalAsTraining.blocker(store, id, record);
-    if (blockerText != null) return say(tr(blockerText));
-    final ex = FinalAsTraining.exerciseOf(store, '${record['face']}');
-    final ok = await showGlassDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Сделать расчётным?')),
-        content: Text(tr('Этот финал станет тренировкой «{e}» — с той же изготовкой, дистанцией и калибром. '
-            'Боты следующих финалов будут считать сложность по ней, и она попадёт в вашу статистику.',
-            {'e': ex?.name ?? ''})),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена'))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Добавить'))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final err = FinalAsTraining.makeCountable(store, finalId: id, record: record);
-    say(err == null ? tr('Добавлено в расчёт: боты будут считать по этому финалу') : tr(err));
   }
 
   @override

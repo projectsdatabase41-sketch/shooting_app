@@ -38,7 +38,14 @@ class FinalComparison {
   bool get enoughData => trainingShots >= minTrainingShots;
   bool get suspicious => verdict == Plausibility.suspicious;
 
-  /// Собрать сравнение: тренировки на этой мишени против выстрелов финала.
+  /// Собрать сравнение: **расчётные** тренировки на этой мишени против
+  /// выстрелов финала.
+  ///
+  /// Не всякая тренировка показывает уровень: «стрельба на одной ноге» или
+  /// работа без костюма дают занижённые результаты. Если их пустить в
+  /// сравнение, честный финал выглядел бы «выше тренировок», а боты —
+  /// стреляли бы по самодельному режиму. Поэтому в расчёт идёт только то, что
+  /// спортсмен сам отметил как стрельбу по правилам (`calcForBots`).
   static FinalComparison of(
     Iterable<TrainingSession> sessions, {
     required String face,
@@ -48,6 +55,7 @@ class FinalComparison {
     final training = <double>[];
     for (final s in sessions) {
       if (s.targetFaceCode != face) continue;
+      if (!s.calcForBots) continue;
       final shots = [for (final sh in s.countingShots) sh.score];
       if (shots.isEmpty) continue;
       picked.add(s);
