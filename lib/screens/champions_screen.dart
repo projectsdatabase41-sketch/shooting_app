@@ -66,6 +66,9 @@ class _ChampionsScreenState extends State<ChampionsScreen> {
   void initState() {
     super.initState();
     _svc = ChampionsService(ChatAuthService(context.read<AppDataStore>().db));
+    // Раз в запуск — серверная чистка просроченных пометок на удаление.
+    // Молча: нет функции или сети — список чемпионов от этого не страдает.
+    _svc.purgeExpired();
     _load();
   }
 

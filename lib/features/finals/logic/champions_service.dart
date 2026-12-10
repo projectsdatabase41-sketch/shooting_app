@@ -247,6 +247,37 @@ class ChampionsService {
   Future<List<Map<String, dynamic>>> myMarked() =>
       _get('user_id=eq.${auth.userId}&delete_at=not.is.null&order=delete_at.asc');
 
+  /// Серверная чистка просроченных пометок на удаление
+  /// (`docs/sql/2026-12-10-champions-purge.sql`): строки, у которых срок
+  /// пометки прошёл больше суток назад, физически удаляются.
+  ///
+  /// Зовётся раз в запуск экрана чемпионов и молча: функции может ещё не быть
+  /// в базе, сети может не быть — на показ списка это не влияет. Возвращает
+  /// число удалённых строк, `null` — чистка не выполнялась.
+  Future<int?> purgeExpired() async {
+    final token = await auth.ensureFreshToken();
+    if (token == null) return null;
+    final client = http.Client();
+    try {
+      final res = await client.post(
+        Uri.parse('${auth.url}/rest/v1/rpc/finals_champions_purge'),
+        headers: {
+          'apikey': auth.anonKey,
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      ).timeout(const Duration(seconds: 20));
+      if (res.statusCode >= 300) return null;
+      final body = utf8.decode(res.bodyBytes).trim();
+      return int.tryParse(body);
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   /// Короткое объяснение отказа сервера: код и сообщение базы (если есть).
   String _explain(http.Response res) {
     var detail = '';
