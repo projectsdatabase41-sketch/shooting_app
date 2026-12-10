@@ -214,6 +214,7 @@ class FinalsHost {
     this.onSeen,
     this.cheerName,
     this.onCheer,
+    this.onChat,
   }) {
     channel.onMessage = _onMessage;
     controller.addListener(_scheduleBroadcast);
@@ -274,6 +275,10 @@ class FinalsHost {
   final void Function(String name, String kind)? onCheer;
   final Map<String, DateTime> _lastCheer = {};
 
+  /// Сообщение общего чата зрителей принято (показать всем).
+  final void Function(String name, String text)? onChat;
+  final Map<String, DateTime> _lastChat = {};
+
   void _onMessage(String event, Map<String, dynamic> p) {
     final author = '${p['author']}';
     if (author.isNotEmpty && author != 'null') onSeen?.call(author);
@@ -304,6 +309,22 @@ class FinalsHost {
       final shown = name.length > 24 ? name.substring(0, 24) : name;
       channel.send('cheer', {'name': shown, 'k': kind});
       onCheer?.call(shown, kind);
+      return;
+    }
+    if (event == 'chat') {
+      // Общий чат зрителей: только от того, кто в финале, не чаще раза в
+      // 1,5 с и не длиннее AudienceFeed.maxText.
+      final name = cheerName?.call(author);
+      if (name == null) return;
+      final text = AudienceFeed.clean('${p['t']}');
+      if (text == null) return;
+      final now = DateTime.now();
+      final last = _lastChat[author];
+      if (last != null && now.difference(last) < AudienceFeed.minGap) return;
+      _lastChat[author] = now;
+      final shown = name.length > 24 ? name.substring(0, 24) : name;
+      channel.send('chat', {'name': shown, 't': text});
+      onChat?.call(shown, text);
       return;
     }
     if (event == 'hello') {
@@ -356,6 +377,8 @@ class FinalsGuest extends ChangeNotifier {
         notifyListeners();
       } else if (e == 'cheer') {
         onCheer?.call('${p['name']}', '${p['k']}');
+      } else if (e == 'chat') {
+        onChat?.call('${p['name']}', '${p['t']}');
       } else if (e == 'ended') {
         ended = true;
         notifyListeners();
@@ -374,6 +397,9 @@ class FinalsGuest extends ChangeNotifier {
 
   /// Чужая кричалка (показать на экране).
   void Function(String name, String kind)? onCheer;
+
+  /// Чужое сообщение общего чата (показать в ленте).
+  void Function(String name, String text)? onChat;
 
   /// Ведущий завершил финал / не признал приглашение.
   bool ended = false;
@@ -408,6 +434,14 @@ class FinalsGuest extends ChangeNotifier {
 
   bool cheer(String kind) =>
       channel.send('cheer', {'author': userId, 'k': kind});
+
+  /// Сообщение в общий чат зрителей. Пустое и слишком длинное отсекается здесь
+  /// же, чтобы не гонять по сети заведомо непригодное.
+  bool chat(String text) {
+    final t = AudienceFeed.clean(text);
+    if (t == null) return false;
+    return channel.send('chat', {'author': userId, 't': t});
+  }
 
   /// Команда тренера «Далее» (заряжай / старт / стоп).
   bool next() => channel.send('next', {'author': userId, 'who': ''});

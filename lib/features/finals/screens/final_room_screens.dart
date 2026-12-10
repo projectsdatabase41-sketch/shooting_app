@@ -26,9 +26,12 @@ import '../../../state/app_data_store.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../finals/ble_link.dart';
 import '../../../finals/cheers.dart';
+import '../widgets/audience_ribbon.dart';
+import '../widgets/cheer_overlay.dart';
 import '../../../finals/finals_bridge.dart';
 import '../../../finals/local_link.dart';
 import '../../../services/local_db_service.dart';
+import '../../../services/diagnostic_mode.dart';
 import '../../../services/user_profile.dart';
 import '../../../finals/final_publish.dart';
 import '../../../finals/finals_board.dart';
@@ -102,6 +105,13 @@ class FinalRoomView extends StatefulWidget {
   final CheerFeed? cheers;
   final void Function(String kind)? onCheer;
 
+  /// Лента общего чата зрителей (отзыв 11, пункт 7). `null` — экран сам создаст
+  /// пустую, чтобы лента не падала в комнатах без чата.
+  final AudienceFeed? audience;
+
+  /// Отправить сообщение в общий чат; `null` — лента только для чтения.
+  final void Function(String text)? onChat;
+
   /// Нет связи: показываем последнее состояние и предупреждение.
   final bool offline;
 
@@ -125,6 +135,8 @@ class FinalRoomView extends StatefulWidget {
     this.extraActions = const [],
     this.cheers,
     this.onCheer,
+    this.audience,
+    this.onChat,
     this.offline = false,
     this.chief = false,
   });
@@ -135,6 +147,7 @@ class FinalRoomView extends StatefulWidget {
 
 class _FinalRoomViewState extends State<FinalRoomView> {
   final _page = PageController(initialPage: 1);
+  late final AudienceFeed _audience = widget.audience ?? AudienceFeed();
   String? _sel; // судья: чьи выстрелы вводит
   bool _holding = false;
   final Map<String, List<Offset>> _local = {}; // свои отметки сразу, не дожидаясь снимка от ведущего
@@ -293,10 +306,18 @@ class _FinalRoomViewState extends State<FinalRoomView> {
         ),
       ]),
     );
-    if (!_judge) return body;
+    // Смайлики-оверлей поверх табло (отзыв 11, пункт 7): всплывают и гаснут,
+    // тап не перехватывают — мишень и кнопки под ними работают как обычно.
+    final withCheers = widget.cheers == null
+        ? body
+        : Stack(children: [
+            body,
+            Positioned.fill(child: CheerOverlay(feed: widget.cheers!)),
+          ]);
+    if (!_judge) return withCheers;
     // Судье — красная рамка экрана на всём протяжении финала.
     return Stack(children: [
-      body,
+      withCheers,
       Positioned.fill(
         child: IgnorePointer(
           child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.red.shade700, width: 5))),
@@ -468,17 +489,11 @@ class _FinalRoomViewState extends State<FinalRoomView> {
             ]),
           ),
         if (widget.cheers != null)
-          ListenableBuilder(
-            listenable: widget.cheers!,
-            builder: (_, __) => widget.cheers!.items.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Wrap(spacing: 6, runSpacing: 4, children: [
-                      for (final i in widget.cheers!.items)
-                        Chip(visualDensity: VisualDensity.compact, label: Text('${CheerFeed.kinds[i.kind]!.$1} ${i.name}')),
-                    ]),
-                  ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            // Реакции видны оверлеем поверх табло; здесь только лента общего
+            // чата зрителей (отзыв 11, пункт 7).
+            child: AudienceRibbon(feed: _audience, onSend: widget.onChat),
           ),
         if (widget.onCheer != null)
           Padding(
@@ -1153,6 +1168,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
   late final String _me = widget.service.auth.userId;
   bool _saved = false;
   final _cheers = CheerFeed();
+  final _audience = AudienceFeed();
   final Map<String, DateTime> _seen = {}; // когда устройство последний раз подавало признак жизни
   BleBridgeServer? _ble;
   StreamSubscription<LocalLink>? _bleSub;
@@ -1270,11 +1286,17 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
       canPause: (a) => _members.any((m) => m.userId == a && m.status == 'accepted' && m.role != FinalsRole.spectator),
       onCheer: (name, kind) {
         _cheers.add(name, kind);
-        // Смайлики идут всегда, а голосом реакцию озвучиваем только вне объявлений судьи — чтобы не перебивать.
-        if (FinalsPrefs.voice(widget.store.db) && !c.announcing && DateTime.now().isAfter(_quietUntil)) {
+        // Голосом реакцию озвучиваем только в режиме разработчика (отзыв 11,
+        // пункт 7): на стрельбище фраза диктора на каждый смайлик мешает
+        // командам. Обычно смайлик просто всплывает на экране.
+        if (DiagnosticMode.enabled &&
+            FinalsPrefs.voice(widget.store.db) &&
+            !c.announcing &&
+            DateTime.now().isAfter(_quietUntil)) {
           FinalsAnnouncer.speak(CheerFeed.kinds[kind]!.$2, queue: true);
         }
       },
+      onChat: (name, text) => _audience.add(name, text),
       // Токен проверяется по списку приглашений: стёртый или чужой — отказ.
       onHello: (a, name) {
         final ok = widget.book.accept(a, name);
@@ -1450,6 +1472,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
         onPause: c.paused ? c.resume : c.pause,
         onLeave: _leave,
         cheers: _cheers,
+        audience: _audience,
         offline: !_online,
       ),
     );
@@ -1493,6 +1516,7 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
   StreamSubscription<LocalLink>? _serverSub;
   FinalsBridge? _bridge;
   final _cheers = CheerFeed();
+  final _audience = AudienceFeed();
   bool _saved = false;
 
   @override
@@ -1704,6 +1728,7 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
         setState(() => _last = snap ?? _last);
       });
     g.onCheer = _cheers.add;
+    g.onChat = _audience.add;
     g.startPing();
     _guest = g;
     g.hello();
@@ -1773,6 +1798,8 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
           : null,
       onRequestPause: role == FinalsRole.athlete ? () => g?.pause() : null,
       cheers: _cheers,
+      audience: _audience,
+      onChat: role == FinalsRole.spectator ? (t) => g?.chat(t) : null,
       extraActions: [
         if (FinalsBle.supported)
           IconButton(
