@@ -37,6 +37,7 @@ import '../../../services/supabase_auth_service.dart';
 import '../../../finals/round_label.dart';
 import '../../../finals/second_ticker.dart';
 import 'final_run_screen.dart';
+import 'finals_pairing_screen.dart';
 
 String _bannerOf(FinalsSnapshot s) {
   switch (s.phase) {
@@ -1483,6 +1484,9 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
   int _helloTicks = 0;
   bool _closing = false;
   bool _ble = false; // подключён к мосту тира по Bluetooth
+  /// Канал, выбранный на экране сопряжения: используем его при следующем
+  /// подключении, чтобы человек не искал мост вслепую второй раз.
+  LocalLink? _pinnedLink;
   BleBridgeServer? _server; // это устройство само мост тира
   StreamSubscription<LocalLink>? _serverSub;
   FinalsBridge? _bridge;
@@ -1573,6 +1577,13 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'connect':
+        // Экран сопряжения: сначала человек видит, какие мосты рядом и с каким
+        // сигналом, потом подключается; «Отключить» возвращает к сети.
+        final link = await openFinalsPairing(context, widget.member.sessionId);
+        if (!mounted) return;
+        if (link == null) return; // ничего не выбрали — остаёмся как были
+        _pinnedLink?.close();
+        _pinnedLink = link;
         _ble = true;
       case 'bridge':
         final server = BleBridgeServer(widget.member.sessionId);
@@ -1597,6 +1608,8 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
   }
 
   Future<void> _stopBridge() async {
+    _pinnedLink?.close();
+    _pinnedLink = null;
     await _serverSub?.cancel();
     _serverSub = null;
     await _server?.stop();
@@ -1621,8 +1634,11 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
   Future<void> _join() async {
     FinalsChannel ch;
     if (_ble) {
-      // Подключаемся к мосту тира по Bluetooth; не нашли — остаёмся на сети.
-      final link = await BleBridgeClient(widget.member.sessionId).connect();
+      // Мост уже выбран на экране сопряжения — берём его канал; иначе ищем
+      // мост этого финала молча (старое поведение).
+      final pinned = _pinnedLink;
+      _pinnedLink = null;
+      final link = pinned ?? await BleBridgeClient(widget.member.sessionId).connect();
       if (!mounted) return;
       if (link != null) {
         ch = LocalLinkChannel(link);

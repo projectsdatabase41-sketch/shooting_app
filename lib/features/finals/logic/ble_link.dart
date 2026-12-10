@@ -212,33 +212,103 @@ class _ClientLink implements LocalLink {
   }
 }
 
-/// Клиент: находит мост своего финала по метке в имени и подключается к нему.
-class BleBridgeClient {
-  BleBridgeClient(this.finalKey);
+/// Найденное рядом устройство-мост: имя из рекламы и уровень сигнала нужны,
+/// чтобы человек выбрал своё устройство, а не подключался вслепую.
+class BlePeer {
+  const BlePeer({required this.id, required this.name, required this.rssi, this.peripheral});
 
-  final String finalKey;
+  /// UUID устройства (у разных устройств разный, у одного стабилен).
+  final String id;
 
-  /// Ищет мост до [timeout] и подключается; `null` — не нашли или не удалось.
-  Future<LocalLink?> connect({Duration timeout = const Duration(seconds: 12)}) async {
-    if (!FinalsBle.supported) return null;
+  /// Имя рекламы — у моста это метка финала (`NX…`), видно на экране.
+  final String name;
+
+  /// Уровень сигнала в дБм: ближе к нулю — ближе устройство.
+  final int rssi;
+
+  /// `Peripheral` настоящей связи; в тестах и предпросмотре его нет.
+  final Object? peripheral;
+
+  /// Мост именно этого финала (совпала метка).
+  bool isFor(String finalKey) => name == FinalsBle.tagOf(finalKey);
+}
+
+/// Сколько «палочек» сигнала рисовать (0–4) по уровню RSSI.
+///
+/// Пороги выбраны для расстояния внутри тира (до ~10 м): −60 дБм рядом,
+/// −85 дБм на границе, ниже — связи не будет.
+int bleSignalBars(int rssi) {
+  if (rssi >= -60) return 4;
+  if (rssi >= -70) return 3;
+  if (rssi >= -80) return 2;
+  if (rssi >= -90) return 1;
+  return 0;
+}
+
+/// Поиск мостов рядом: список найденных устройств с именем и сигналом,
+/// затем подключение к выбранному.
+///
+/// Экрану сопряжения нужен именно список (а не «подключись к первому
+/// подходящему»): в тире рядом бывает несколько телефонов и столов.
+class BleScanner {
+  final _peers = StreamController<BlePeer>.broadcast();
+  final List<StreamSubscription<dynamic>> _subs = [];
+  final Map<String, Peripheral> _found = {};
+  CentralManager? _cm;
+  bool _scanning = false;
+  LocalLink? _link;
+
+  /// Найденные устройства по мере появления (повторно одно и то же не шлём).
+  Stream<BlePeer> get peers => _peers.stream;
+
+  bool get isScanning => _scanning;
+
+  /// Подключённая связь (пока не закрыта).
+  LocalLink? get link => _link;
+
+  /// Начать поиск. `false` — Bluetooth недоступен или нет разрешения.
+  Future<bool> start() async {
+    if (!FinalsBle.supported || _scanning) return false;
     final cm = CentralManager();
-    final subs = <StreamSubscription<dynamic>>[];
+    _cm = cm;
     try {
-      if (!await cm.authorize()) return null;
-      final found = Completer<Peripheral>();
-      final tag = FinalsBle.tagOf(finalKey);
-      subs.add(cm.discovered.listen((e) {
-        if (!found.isCompleted && e.advertisement.name == tag) found.complete(e.peripheral);
+      if (!await cm.authorize()) return false;
+      _subs.add(cm.discovered.listen((e) {
+        final name = e.advertisement.name;
+        final id = e.peripheral.uuid.toString();
+        _found[id] = e.peripheral;
+        if (!_peers.isClosed) {
+          _peers.add(BlePeer(id: id, name: name ?? '', rssi: e.rssi, peripheral: e.peripheral));
+        }
       }));
       await cm.startDiscovery(serviceUUIDs: [FinalsBle.service]);
-      final Peripheral peripheral;
-      try {
-        peripheral = await found.future.timeout(timeout);
-      } on TimeoutException {
-        return null;
-      } finally {
-        await cm.stopDiscovery();
-      }
+      _scanning = true;
+      return true;
+    } catch (e) {
+      debugPrint('BLE scan start: $e');
+      await stop();
+      return false;
+    }
+  }
+
+  Future<void> stop() async {
+    _scanning = false;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    try {
+      await _cm?.stopDiscovery();
+    } catch (_) {}
+  }
+
+  /// Подключиться к выбранному устройству; `null` — не удалось.
+  Future<LocalLink?> connect(BlePeer peer) async {
+    final cm = _cm;
+    final peripheral = peer.peripheral;
+    if (cm == null || peripheral is! Peripheral) return null;
+    try {
+      await stop(); // реклама ищем, но дальше нужен только этот канал
       await cm.connect(peripheral);
       try {
         await cm.requestMTU(peripheral, mtu: 247);
@@ -250,20 +320,58 @@ class BleBridgeClient {
       final rx = svc.characteristics.firstWhere((c) => c.uuid == FinalsBle.rxChar);
       final tx = svc.characteristics.firstWhere((c) => c.uuid == FinalsBle.txChar);
       final link = _ClientLink(cm, peripheral, rx, FinalsBle.packet);
-      subs.add(cm.characteristicNotified.listen((e) {
+      _subs.add(cm.characteristicNotified.listen((e) {
         if (e.peripheral.uuid == peripheral.uuid && e.characteristic.uuid == FinalsBle.txChar) link.onData?.call(e.value);
       }));
-      subs.add(cm.connectionStateChanged.listen((e) {
+      _subs.add(cm.connectionStateChanged.listen((e) {
         if (e.peripheral.uuid == peripheral.uuid && e.state == ConnectionState.disconnected) link._gone();
       }));
       await cm.setCharacteristicNotifyState(peripheral, tx, state: true);
+      _link = link;
       return link;
     } catch (e) {
       debugPrint('BLE client connect: $e');
-      for (final s in subs) {
-        unawaited(s.cancel());
-      }
       return null;
+    }
+  }
+
+  /// Отключиться и забыть найденное (кнопка «Отключить»).
+  Future<void> dispose() async {
+    _link?.close();
+    _link = null;
+    _found.clear();
+    await stop();
+    _peers.close();
+  }
+}
+
+/// Клиент: находит мост своего финала по метке в имени и подключается к нему.
+class BleBridgeClient {
+  BleBridgeClient(this.finalKey);
+
+  final String finalKey;
+
+  /// Ищет мост до [timeout] и подключается; `null` — не нашли или не удалось.
+  Future<LocalLink?> connect({Duration timeout = const Duration(seconds: 12)}) async {
+    final scanner = BleScanner();
+    if (!await scanner.start()) return null;
+    final tag = FinalsBle.tagOf(finalKey);
+    final found = Completer<BlePeer>();
+    final sub = scanner.peers.listen((p) {
+      if (!found.isCompleted && p.name == tag) found.complete(p);
+    });
+    try {
+      final peer = await found.future.timeout(timeout);
+      return await scanner.connect(peer);
+    } on TimeoutException {
+      await scanner.stop();
+      return null;
+    } catch (e) {
+      debugPrint('BLE client connect: $e');
+      await scanner.stop();
+      return null;
+    } finally {
+      unawaited(sub.cancel());
     }
   }
 }
