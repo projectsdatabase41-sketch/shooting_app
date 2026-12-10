@@ -3,29 +3,31 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/health_record.dart';
-import '../services/chat_auth_service.dart';
-import '../services/chat_settings.dart';
 import '../services/health_repository.dart';
 import '../services/local_db_service.dart';
+import '../services/supabase_auth_service.dart';
 
 /// Синхронизация медкарты с **личной** базой пользователя (BYOS).
 ///
-/// Запросы идут с устройства прямо в его Supabase по его токену; нашего
-/// сервера-прокси в цепочке нет. Включается явным действием пользователя,
-/// SQL для таблицы — docs/sql/2026-12-09-health-records.sql.
+/// Запросы идут с устройства прямо в его Supabase (`project_settings.supabase_url`
+/// — тот же проект, что в «Настройки → Данные и синхронизация») по его токену;
+/// нашего сервера-прокси в цепочке нет, общая база мессенджера медицинских
+/// строк не видит. Включается явным действием пользователя, SQL для таблицы —
+/// docs/sql/2026-12-09-health-records.sql.
 class HealthSyncService {
-  final LocalDbService db;
   HealthSyncService(this.db);
 
-  ChatAuthService get _auth => ChatAuthService(db);
+  final LocalDbService db;
+
+  SupabaseAuthService get _auth => SupabaseAuthService(db);
 
   Future<Map<String, String>?> _headers() async {
     final auth = _auth;
-    if (!auth.isSignedIn) return null;
+    if (!auth.hasBase) return null;
     final token = await auth.ensureFreshToken();
     if (token == null) return null;
     return {
-      'apikey': ChatSettings.anonKey,
+      'apikey': auth.anonKey,
       'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
       'Prefer': 'resolution=merge-duplicates',
@@ -35,42 +37,64 @@ class HealthSyncService {
   /// Отправить все локальные записи в личную базу. Возвращает текст ошибки
   /// или null при успехе.
   Future<String?> push() async {
+    final auth = _auth;
+    if (!auth.hasBase) {
+      return 'Сначала подключите свою базу Supabase '
+          '(Настройки → Данные и синхронизация). Медкарта хранится только '
+          'на устройстве, пока базы нет.';
+    }
     final headers = await _headers();
-    if (headers == null) return 'Нужен вход в личную базу (аккаунт Supabase).';
+    if (headers == null) return 'Нужен вход в свою базу Supabase.';
+    final owner = auth.userId;
+    if (owner.isEmpty) return 'Нужен вход в свою базу Supabase.';
     final repo = HealthRepository(db);
     final rows = [
-      for (final r in repo.list())
-        {...r.toMap(), 'owner_id': _auth.userId}
+      for (final r in repo.list()) {...r.toMap(), 'owner_id': owner}
     ];
     if (rows.isEmpty) return null;
     try {
       final res = await http
           .post(
-            Uri.parse('${ChatSettings.url}/rest/v1/health_records'
+            Uri.parse('${auth.url}/rest/v1/health_records'
                 '?on_conflict=id'),
             headers: headers,
             body: jsonEncode(rows),
           )
           .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 404) {
+        return 'В вашей базе нет таблицы health_records — выполните '
+            'docs/sql/2026-12-09-health-records.sql в SQL Editor.';
+      }
       if (res.statusCode >= 300) {
         return 'Не удалось отправить (${res.statusCode}).';
       }
       return null;
     } catch (e) {
-      return 'Нет связи с личной базой: $e';
+      return 'Нет связи с вашей базой: $e';
     }
   }
 
   /// Забрать записи из личной базы и сохранить локально.
   Future<String?> pull() async {
+    final auth = _auth;
+    if (!auth.hasBase) {
+      return 'Сначала подключите свою базу Supabase '
+          '(Настройки → Данные и синхронизация).';
+    }
     final headers = await _headers();
-    if (headers == null) return 'Нужен вход в личную базу (аккаунт Supabase).';
+    if (headers == null) return 'Нужен вход в свою базу Supabase.';
+    final owner = auth.userId;
+    if (owner.isEmpty) return 'Нужен вход в свою базу Supabase.';
     try {
       final res = await http.get(
-        Uri.parse('${ChatSettings.url}/rest/v1/health_records'
-            '?owner_id=eq.${_auth.userId}&select=*'),
+        Uri.parse('${auth.url}/rest/v1/health_records'
+            '?owner_id=eq.$owner&select=*'),
         headers: headers,
       ).timeout(const Duration(seconds: 20));
+      if (res.statusCode == 404) {
+        return 'В вашей базе нет таблицы health_records — выполните '
+            'docs/sql/2026-12-09-health-records.sql в SQL Editor.';
+      }
       if (res.statusCode != 200) {
         return 'Не удалось загрузить (${res.statusCode}).';
       }
@@ -83,7 +107,7 @@ class HealthSyncService {
       }
       return null;
     } catch (e) {
-      return 'Нет связи с личной базой: $e';
+      return 'Нет связи с вашей базой: $e';
     }
   }
 }
