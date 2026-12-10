@@ -39,8 +39,8 @@ class FinalsBoardRow {
         [for (final e in (j['top'] as List? ?? const [])) (e as Map).cast<String, dynamic>()],
         DateTime.tryParse('${j['updated_at']}') ?? DateTime.now(),
         pct: ((j['people'] as Map?)?['pct'] as num?)?.toInt() ?? 0,
-        stance: '',
-        caliber: '',
+        stance: '${j['stance'] ?? ''}',
+        caliber: '${j['caliber'] ?? ''}',
       );
 }
 
