@@ -18,6 +18,8 @@ import '../../../finals/final_run.dart';
 import '../../../finals/bot.dart';
 import '../../../finals/champions_service.dart';
 import '../../../finals/finals_repository.dart';
+import '../logic/final_comparison.dart';
+import '../../../models/training_session.dart';
 import '../../../finals/plausibility.dart';
 import '../../../services/chat_auth_service.dart';
 import '../../../services/user_profile.dart';
@@ -105,6 +107,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       _saved = true;
       _timer?.cancel();
       final rec = c.toRecord()..['custom'] = widget.custom;
+      FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
       FinalsRepository(widget.store.db).save(rec);
       Future.microtask(() {
         if (mounted) {
@@ -1621,11 +1624,8 @@ class FinalResultScreen extends StatelessWidget {
     final shots = (record['shots'] as List).cast<Map<String, dynamic>>();
     final myId = (record['standings'] as List).cast<Map<String, dynamic>>().firstWhere((e) => e['user'] == true)['id'];
     final mine = [for (final s in shots) if (s['who'] == myId && s['so'] != true) s];
-    final training = [
-      for (final se in store.sessions)
-        if (se.targetFaceCode == face) for (final sh in se.countingShots) sh.score
-    ];
-    if (checkPlausibility(training, [for (final s in mine) (s['s'] as num).toDouble()]) == Plausibility.suspicious) {
+    final cmp = FinalComparison.ofRecord(store.sessions, record);
+    if (cmp.suspicious) {
       return say(tr('Результат намного выше ваших тренировок — публикация невозможна без подтверждения тренера на месте'));
     }
     final st = ShotStats.fromPoints([for (final s in mine) ((s['x'] as num).toDouble(), (s['y'] as num).toDouble())]);
@@ -1635,8 +1635,7 @@ class FinalResultScreen extends StatelessWidget {
 
     // Достаточно своих тренировок на этой мишени и результат им не противоречит —
     // подтверждение тренера не нужно.
-    final selfOk = training.length >= ChampionsService.minTrainingShotsForSelf &&
-        checkPlausibility(training, [for (final s in mine) (s['s'] as num).toDouble()]) == Plausibility.ok;
+    final selfOk = cmp.trainingShots >= ChampionsService.minTrainingShotsForSelf && cmp.verdict == Plausibility.ok;
     String? coachId;
     if (!selfOk) {
       final coaches = await SupabaseAuthService(store.db).fetchLinkedCoaches();
@@ -1670,10 +1669,76 @@ class FinalResultScreen extends StatelessWidget {
     say(err ?? (selfOk ? tr('Опубликовано') : tr('Отправлено тренеру на подпись')));
   }
 
+  /// Что сравнивали с тренировками. Показываем список тренировок, а не только
+  /// слово «выше тренировок»: иначе человеку нечего проверить.
+  Widget _comparisonCard(BuildContext context, FinalComparison cmp) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final store = context.read<AppDataStore>();
+    final sessions = [
+      for (final id in cmp.sessionIds)
+        store.sessions.where((s) => s.id == id).firstOrNull
+    ].whereType<TrainingSession>().toList()
+      ..sort((a, b) => (b.finishedAt ?? b.startedAt ?? DateTime(1970))
+          .compareTo(a.finishedAt ?? a.startedAt ?? DateTime(1970)));
+    String d(DateTime? t) =>
+        t == null ? '—' : '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}';
+    return Card(
+      color: cs.errorContainer.withValues(alpha: 0.35),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.trending_up, color: cs.error, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(tr('Результат выше ваших тренировок'),
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            cmp.trainingShots == 0
+                ? tr('На этой мишени нет зачётных выстрелов в тренировках — сравнивать не с чем. Публикация пойдёт на подпись тренеру.')
+                : tr('Сравнивали с {n} зачётными выстрелами в {k} тренировках на этой мишени. '
+                    'В финале средний выстрел выше того, что вы показываете на тренировках.',
+                    {'n': cmp.trainingShots, 'k': cmp.sessionIds.length}),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (sessions.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(tr('Сравнённые тренировки'), style: theme.textTheme.labelMedium),
+            for (final s in sessions.take(6))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${d(s.finishedAt ?? s.startedAt)} · '
+                  '${store.exerciseFor(s)?.name ?? s.exerciseId} · '
+                  '${s.countingShots.length} '
+                  '${tr('выстрелов')}',
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            if (sessions.length > 6)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('и ещё {n}', {'n': sessions.length - 6}),
+                    style: theme.textTheme.bodySmall),
+              ),
+          ],
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final st = (record['standings'] as List).cast<Map<String, dynamic>>();
+    final cmp = FinalComparison.ofRecord(context.read<AppDataStore>().sessions, record);
     final mine = [
       for (final s in (record['shots'] as List).cast<Map<String, dynamic>>())
         if (s['who'] == st.firstWhere((e) => e['user'] == true)['id'] && s['so'] != true) (s['s'] as num).toDouble()
@@ -1685,6 +1750,7 @@ class FinalResultScreen extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 24),
         children: [
           if (!readOnly && announce) _ResultVoice(text: _resultSpeech(st)),
+          if (!readOnly && cmp.suspicious) _comparisonCard(context, cmp),
           _protocol(context, st),
           const SizedBox(height: 12),
           if (!readOnly && mine.isNotEmpty) ...[

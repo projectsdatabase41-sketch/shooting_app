@@ -1,5 +1,6 @@
 import 'bot.dart';
 import 'champions_service.dart';
+import 'final_comparison.dart';
 import 'plausibility.dart';
 import '../../../services/chat_auth_service.dart';
 import '../../../services/supabase_auth_service.dart';
@@ -21,18 +22,15 @@ Future<String?> autoPublishFinal(AppDataStore store, Map<String, dynamic> record
   final mine = [for (final s in shots) if (s['who'] == me['id'] && s['so'] != true) s];
   if (mine.isEmpty) return 'нет выстрелов';
   final scores = [for (final s in mine) (s['s'] as num).toDouble()];
-  final training = [
-    for (final se in store.sessions)
-      if (se.targetFaceCode == face) for (final sh in se.countingShots) sh.score
-  ];
-  final verdict = checkPlausibility(training, scores);
+  final cmp = FinalComparison.ofRecord(store.sessions, record);
+  final verdict = cmp.verdict;
   if (verdict == Plausibility.suspicious) return 'результат выше тренировок';
   final hasPoints = mine.any((s) => (s['x'] as num) != 0 || (s['y'] as num) != 0);
   final stt = ShotStats.fromPoints([for (final s in mine) ((s['x'] as num).toDouble(), (s['y'] as num).toDouble())]);
   final stats = {'mx': stt.mx, 'my': stt.my, 'sx': stt.sx, 'sy': stt.sy, 'n': hasPoints ? stt.n : 0, 'face': face};
   final profile = '${UserProfile.firstNameOf(store.db)} ${UserProfile.lastNameOf(store.db)}'.trim();
   final name = profile.isNotEmpty ? profile : auth.nickname;
-  final selfOk = training.length >= ChampionsService.minTrainingShotsForSelf && verdict == Plausibility.ok;
+  final selfOk = cmp.trainingShots >= ChampionsService.minTrainingShotsForSelf && verdict == Plausibility.ok;
   String? coachId;
   if (!selfOk) {
     final coaches = await SupabaseAuthService(store.db).fetchLinkedCoaches();

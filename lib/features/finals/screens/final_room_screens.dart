@@ -37,6 +37,7 @@ import '../../../services/supabase_auth_service.dart';
 import '../../../finals/round_label.dart';
 import '../../../finals/second_ticker.dart';
 import 'final_run_screen.dart';
+import '../logic/final_comparison.dart';
 import 'finals_pairing_screen.dart';
 
 String _bannerOf(FinalsSnapshot s) {
@@ -1317,6 +1318,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
       final rec = c.toRecord()
         ..['custom'] = !isPublic // непубличный финал тренера в рейтинг не идёт
         ..['public'] = isPublic;
+      FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
       FinalsRepository(widget.store.db).save(rec);
       if (isPublic) {
         if (widget.boardId != null) {
@@ -1527,11 +1529,12 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
       ],
       'log': const [],
     };
-    final db = context.read<AppDataStore>().db;
-    FinalsRepository(db).save(rec);
+    final store = context.read<AppDataStore>();
+    FinalComparison.ofRecord(store.sessions, rec).writeTo(rec);
+    FinalsRepository(store.db).save(rec);
     // Публичный финал: результат участника сам уходит в таблицу чемпионов.
     if (isPublic && widget.member.role == FinalsRole.athlete) {
-      autoPublishFinal(context.read<AppDataStore>(), rec).then((_) {}, onError: (_) {});
+      autoPublishFinal(store, rec).then((_) {}, onError: (_) {});
     }
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => FinalResultScreen(record: rec, readOnly: true)));
