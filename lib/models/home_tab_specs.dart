@@ -52,7 +52,7 @@ const serviceTabPrefix = 'service_';
 
 const Map<String, HomeTabSpec> homeTabSpecs = {
   'exercises':
-      HomeTabSpec(icon: Icons.fitness_center, label: /*tr*/ 'Тренировки'),
+      HomeTabSpec(icon: Icons.gps_fixed, label: /*tr*/ 'Стрельба'),
   'statistics': HomeTabSpec(icon: Icons.bar_chart, label: /*tr*/ 'Статистика'),
   'tasks':
       HomeTabSpec(icon: Icons.assignment_outlined, label: /*tr*/ 'Задания'),

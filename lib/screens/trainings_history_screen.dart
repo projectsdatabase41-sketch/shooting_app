@@ -70,7 +70,7 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
-        title: Text(ex?.label ?? tr('Тренировки'),
+        title: Text(ex?.label ?? tr('Стрельба'),
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
