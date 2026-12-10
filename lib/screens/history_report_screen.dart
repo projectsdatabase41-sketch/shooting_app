@@ -172,55 +172,72 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             _statTile(theme, tr('В десятке'), '${centers}'),
           ]),
           const SizedBox(height: 12),
-          // Мишень: одна, крупно.
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(
-                color: cs.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: cs.outlineVariant),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: CustomPaint(
-                painter: TargetPainter(
-                  face: widget.face,
-                  colors: colors,
-                  visibleShots: widget.session.shots,
-                  selectedShot: null,
-                  currentSeriesNo: 1,
-                  zoom: _fitZoom(counting),
+          // Мишень и разбор по сериям: на широком экране — рядом, как просил
+          // владелец (отзыв 12: «справа от мишени строки по сериям»), на
+          // телефоне — друг под другом.
+          LayoutBuilder(builder: (context, box) {
+            final wide = box.maxWidth >= 700;
+            final target = AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainer,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: CustomPaint(
+                  painter: TargetPainter(
+                    face: widget.face,
+                    colors: colors,
+                    visibleShots: widget.session.shots,
+                    selectedShot: null,
+                    currentSeriesNo: 1,
+                    zoom: _fitZoom(counting),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(tr('Результат по сериям'),
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Container(
-            decoration: BoxDecoration(
-              color: cs.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: cs.outlineVariant),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(children: [
-              if (layout.sighting.isNotEmpty) ...[
-                _seriesRow(theme, 0, layout.sighting,
-                    label: tr('Пристрелка'), muted: true),
-                const Divider(height: 8),
+            );
+            final series = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr('Результат по сериям'),
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Container(
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Column(children: [
+                    if (layout.sighting.isNotEmpty) ...[
+                      _seriesRow(theme, 0, layout.sighting,
+                          label: tr('Пристрелка'), muted: true),
+                      const Divider(height: 8),
+                    ],
+                    for (var i = 0; i < layout.series.length; i++)
+                      _seriesRow(theme, i + 1, layout.series[i]),
+                    if (layout.extra.isNotEmpty) ...[
+                      const Divider(height: 8),
+                      _seriesRow(theme, 0, layout.extra,
+                          label: tr('Лишние'), muted: true),
+                    ],
+                  ]),
+                ),
               ],
-              for (var i = 0; i < layout.series.length; i++)
-                _seriesRow(theme, i + 1, layout.series[i]),
-              if (layout.extra.isNotEmpty) ...[
-                const Divider(height: 8),
-                _seriesRow(theme, 0, layout.extra,
-                    label: tr('Лишние'), muted: true),
-              ],
-            ]),
-          ),
+            );
+            if (!wide) return Column(children: [target, const SizedBox(height: 16), series]);
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 5, child: target),
+              const SizedBox(width: 16),
+              Expanded(flex: 4, child: series),
+            ]);
+          }),
           const SizedBox(height: 16),
           Text(tr('СТП по сериям'),
               style: theme.textTheme.titleMedium
@@ -266,8 +283,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Container(
-            height: 180,
-            padding: const EdgeInsets.all(10),
+            // График был слишком крупным для своего же текста (отзыв 12):
+            // уменьшили высоту, а подписи в нём сделали крупнее.
+            height: 150,
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               color: cs.surfaceContainer,
               borderRadius: BorderRadius.circular(14),
@@ -457,17 +476,25 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots,
       {String? label, bool muted = false}) {
     final sum = shots.fold<double>(0, (a, s) => a + (s.score as num).toDouble());
+    final avg = shots.isEmpty ? 0.0 : sum / shots.length;
     final cs = theme.colorScheme;
+    // Данные крупнее (отзыв 12: «сделать более видимой для чтения»): строка
+    // серии читается с телефона, а не разглядывается.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(children: [
-        Text(label ?? tr('Серия {n}', {'n': no}),
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
-        const Spacer(),
-        Text('${sum.toStringAsFixed(1)}',
-            style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+        Expanded(
+          child: Text(label ?? tr('Серия {n}', {'n': no}),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+        ),
+        Text(avg.toStringAsFixed(2),
+            style: theme.textTheme.bodySmall?.copyWith(
+                color: muted ? cs.onSurfaceVariant : cs.onSurfaceVariant)),
+        const SizedBox(width: 12),
+        Text(sum.toStringAsFixed(1),
+            style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
                 color: muted ? cs.onSurfaceVariant : null)),
       ]),
     );

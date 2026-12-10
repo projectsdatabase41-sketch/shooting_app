@@ -93,7 +93,7 @@ class ScoreGraphPainter extends CustomPainter {
     for (var v = minY; v <= maxY + 1e-9; v += step) {
       final py = plotBottom - ((v - minY) / span) * plotHeight;
       canvas.drawLine(Offset(plotLeft, py), Offset(plotRight, py), gridPaint);
-      _drawText(canvas, _formatTick(v), Offset(_leftMargin - 6, py), axisColor, 9, align: TextAlign.right);
+      _drawText(canvas, _formatTick(v), Offset(_leftMargin - 6, py), axisColor, 11, align: TextAlign.right);
     }
 
     // Оси (жирнее сетки).
@@ -125,9 +125,9 @@ class ScoreGraphPainter extends CustomPainter {
       canvas.drawLine(Offset(p.dx, plotBottom), Offset(p.dx, plotBottom + 3), axisPaint);
       final label = xLabels != null && i < xLabels!.length ? xLabels![i] : '${i + 1}';
       if (verticalXLabels) {
-        _drawVerticalText(canvas, label, Offset(p.dx, plotBottom + 6), axisColor, 9);
+        _drawVerticalText(canvas, label, Offset(p.dx, plotBottom + 6), axisColor, 11);
       } else {
-        _drawText(canvas, label, Offset(p.dx, plotBottom + 4), axisColor, 9,
+        _drawText(canvas, label, Offset(p.dx, plotBottom + 4), axisColor, 11,
             align: TextAlign.center, top: true);
       }
     }
