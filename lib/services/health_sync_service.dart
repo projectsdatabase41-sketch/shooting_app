@@ -15,11 +15,16 @@ import '../services/supabase_auth_service.dart';
 /// строк не видит. Включается явным действием пользователя, SQL для таблицы —
 /// docs/sql/2026-12-09-health-records.sql.
 class HealthSyncService {
-  HealthSyncService(this.db);
+  HealthSyncService(this.db, {http.Client Function()? clientFactory})
+      : clientFactory = clientFactory ?? http.Client.new;
 
   final LocalDbService db;
 
-  SupabaseAuthService get _auth => SupabaseAuthService(db);
+  /// Своя фабрика клиента — для тестов (проверка, куда именно уходит запрос).
+  final http.Client Function() clientFactory;
+
+  SupabaseAuthService get _auth =>
+      SupabaseAuthService(db)..clientFactory = clientFactory;
 
   Future<Map<String, String>?> _headers() async {
     final auth = _auth;
@@ -52,8 +57,9 @@ class HealthSyncService {
       for (final r in repo.list()) {...r.toMap(), 'owner_id': owner}
     ];
     if (rows.isEmpty) return null;
+    final client = clientFactory();
     try {
-      final res = await http
+      final res = await client
           .post(
             Uri.parse('${auth.url}/rest/v1/health_records'
                 '?on_conflict=id'),
@@ -71,6 +77,8 @@ class HealthSyncService {
       return null;
     } catch (e) {
       return 'Нет связи с вашей базой: $e';
+    } finally {
+      client.close();
     }
   }
 
@@ -85,8 +93,9 @@ class HealthSyncService {
     if (headers == null) return 'Нужен вход в свою базу Supabase.';
     final owner = auth.userId;
     if (owner.isEmpty) return 'Нужен вход в свою базу Supabase.';
+    final client = clientFactory();
     try {
-      final res = await http.get(
+      final res = await client.get(
         Uri.parse('${auth.url}/rest/v1/health_records'
             '?owner_id=eq.$owner&select=*'),
         headers: headers,
@@ -108,6 +117,8 @@ class HealthSyncService {
       return null;
     } catch (e) {
       return 'Нет связи с вашей базой: $e';
+    } finally {
+      client.close();
     }
   }
 }
