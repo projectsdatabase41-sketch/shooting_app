@@ -1319,7 +1319,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
         ..['custom'] = !isPublic // непубличный финал тренера в рейтинг не идёт
         ..['public'] = isPublic;
       FinalComparison.ofRecord(widget.store.sessions, rec).writeTo(rec);
-      FinalsRepository(widget.store.db).save(rec);
+      final finalId = FinalsRepository(widget.store.db).save(rec);
       if (isPublic) {
         if (widget.boardId != null) {
           _board.update(widget.boardId!, status: 'finished', top: [
@@ -1334,7 +1334,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
         _endSession();
         if (mounted)
           Navigator.of(context).pushReplacement(MaterialPageRoute(
-              builder: (_) => FinalResultScreen(record: rec)));
+              builder: (_) => FinalResultScreen(record: rec, finalId: finalId)));
       });
     }
     setState(() {});
@@ -1531,13 +1531,16 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
     };
     final store = context.read<AppDataStore>();
     FinalComparison.ofRecord(store.sessions, rec).writeTo(rec);
-    FinalsRepository(store.db).save(rec);
+    final finalId = FinalsRepository(store.db).save(rec);
     // Публичный финал: результат участника сам уходит в таблицу чемпионов.
     if (isPublic && widget.member.role == FinalsRole.athlete) {
       autoPublishFinal(store, rec).then((_) {}, onError: (_) {});
     }
     Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => FinalResultScreen(record: rec, readOnly: true)));
+      if (mounted) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+            builder: (_) => FinalResultScreen(record: rec, readOnly: true, finalId: finalId)));
+      }
     });
   }
 
