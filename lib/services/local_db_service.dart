@@ -87,12 +87,15 @@ class LocalDbService {
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
       'reminders': {'weekdays': 'TEXT'},
+      'nutrition_meals': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
+      'nutrition_dishes': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'health_inbox': {
         'file_path': "TEXT NOT NULL DEFAULT ''",
       },
       'fitness_workouts': {
         'activity': "TEXT NOT NULL DEFAULT 'strength'",
         'duration_min': 'INTEGER',
+        'deleted_at': 'TEXT',
       },
       'health_records': {
         'icd10': 'TEXT',

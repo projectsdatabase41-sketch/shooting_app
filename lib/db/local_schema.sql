@@ -398,7 +398,8 @@ CREATE TABLE IF NOT EXISTS fitness_workouts (
   note        TEXT NOT NULL DEFAULT '',
   updated_at  TEXT,
   activity    TEXT NOT NULL DEFAULT 'strength',
-  duration_min INTEGER
+  duration_min INTEGER,
+  deleted_at   TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_fitness_workouts_time
@@ -415,7 +416,9 @@ CREATE TABLE IF NOT EXISTS nutrition_meals (
   fat_g        REAL NOT NULL DEFAULT 0,
   carbs_g      REAL NOT NULL DEFAULT 0,
   confidence   REAL NOT NULL DEFAULT 0,
-  source       TEXT NOT NULL DEFAULT 'manual'
+  source       TEXT NOT NULL DEFAULT 'manual',
+  updated_at   TEXT,
+  deleted_at   TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_nutrition_meals_time
@@ -463,7 +466,9 @@ CREATE TABLE IF NOT EXISTS nutrition_dishes (
   fat_per_100g      REAL NOT NULL DEFAULT 0,
   carbs_per_100g    REAL NOT NULL DEFAULT 0,
   default_portion_g REAL NOT NULL DEFAULT 100,
-  created_at        TEXT NOT NULL
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT,
+  deleted_at        TEXT
 );
 
 -- Самочувствие за день (модуль fitness, пространство «Здоровье»): семь шкал

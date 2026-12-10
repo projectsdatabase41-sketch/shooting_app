@@ -6,6 +6,7 @@ import '../models/nutrition_dish.dart';
 import '../models/nutrition_meal.dart';
 import '../services/ai_service.dart';
 import '../services/nutrition_service.dart';
+import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -41,6 +42,50 @@ class _NutritionScreenState extends State<NutritionScreen> {
       _week = NutritionWeekSummary.of(items,
           from: DateTime.now().subtract(const Duration(days: 6)));
     });
+  }
+
+  /// «Своя база»: отправить/загрузить питание, блюда и физупражнения.
+  /// Нашего сервера в цепочке нет — данные идут с устройства в проект
+  /// пользователя по его токену (BYOS).
+  Future<void> _sync() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: Text(tr('Отправить в свою базу')),
+            subtitle: Text(tr('Питание, блюда и физупражнения уйдут в ваш проект Supabase')),
+            onTap: () => Navigator.pop(ctx, 'push'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_download_outlined),
+            title: Text(tr('Загрузить из своей базы')),
+            subtitle: Text(tr('Новые записи с других устройств появятся здесь')),
+            onTap: () => Navigator.pop(ctx, 'pull'),
+          ),
+        ]),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+    final error = choice == 'push'
+        ? await sync.push(tables: [
+            PersonalHealthSync.meals,
+            PersonalHealthSync.dishes,
+            PersonalHealthSync.workouts,
+          ])
+        : await sync.pull(tables: [
+            PersonalHealthSync.meals,
+            PersonalHealthSync.dishes,
+            PersonalHealthSync.workouts,
+          ]);
+    if (!mounted) return;
+    _reload();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ??
+          (choice == 'push' ? tr('Отправлено в свою базу') : tr('Загружено из своей базы'))),
+    ));
   }
 
   Future<void> _analyze() async {
@@ -115,6 +160,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
       appBar: GlassHeader(
         title: Text(tr('Питание · калории')),
         actions: [
+          // Синхронизация с личной базой (BYOS): питание, блюда и физупражнения
+          // по схеме из ревью Синего. Только по действию человека.
+          IconButton(
+            tooltip: tr('Своя база: отправить и загрузить'),
+            onPressed: _sync,
+            icon: const Icon(Icons.cloud_sync_outlined),
+          ),
           if (_items.isNotEmpty)
             IconButton(
               tooltip: tr('Повторить последний приём'),
