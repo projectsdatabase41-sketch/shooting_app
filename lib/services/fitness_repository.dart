@@ -17,7 +17,8 @@ class FitnessRepository {
 
   List<FitnessWorkout> list({int limit = 200}) {
     final rows = db.db.select(
-      'SELECT * FROM fitness_workouts ORDER BY occurred_at DESC LIMIT ?',
+      'SELECT * FROM fitness_workouts WHERE deleted_at IS NULL '
+      'ORDER BY occurred_at DESC LIMIT ?',
       [limit],
     );
     return [for (final r in rows) FitnessWorkout.fromMap(Map<String, Object?>.from(r))];
@@ -67,8 +68,14 @@ class FitnessRepository {
     return workout.id;
   }
 
-  void delete(String id) =>
-      db.db.execute('DELETE FROM fitness_workouts WHERE id = ?', [id]);
+  /// Удаление мягкое: строка помечается `deleted_at` и уходит в облако
+  /// tombstone-ом, чтобы офлайн-устройства узнали об удалении (ревью Синего).
+  void delete(String id) {
+    final now = DateTime.now().toUtc().toIso8601String();
+    db.db.execute(
+        'UPDATE fitness_workouts SET deleted_at = ?, updated_at = ? WHERE id = ?',
+        [now, now, id]);
+  }
 
   static String newId() => const Uuid().v4();
 

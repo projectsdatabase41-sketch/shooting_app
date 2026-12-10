@@ -33,7 +33,8 @@ class NutritionService {
 
   List<NutritionMeal> list({int limit = 300}) {
     final rows = db.db.select(
-      'SELECT * FROM nutrition_meals ORDER BY occurred_at DESC LIMIT ?',
+      'SELECT * FROM nutrition_meals WHERE deleted_at IS NULL '
+      'ORDER BY occurred_at DESC LIMIT ?',
       [limit],
     );
     return [
@@ -72,8 +73,13 @@ class NutritionService {
     );
   }
 
-  void delete(String id) =>
-      db.db.execute('DELETE FROM nutrition_meals WHERE id = ?', [id]);
+  /// Мягкое удаление: tombstone для синхронизации (ревью Синего).
+  void delete(String id) {
+    final now = DateTime.now().toUtc().toIso8601String();
+    db.db.execute(
+        'UPDATE nutrition_meals SET deleted_at = ?, updated_at = ? WHERE id = ?',
+        [now, now, id]);
+  }
 
   static String newId() => const Uuid().v4();
 
@@ -81,7 +87,8 @@ class NutritionService {
 
   List<NutritionDish> dishes() {
     final rows = db.db.select(
-      'SELECT * FROM nutrition_dishes ORDER BY created_at DESC LIMIT 200',
+      'SELECT * FROM nutrition_dishes WHERE deleted_at IS NULL '
+      'ORDER BY created_at DESC LIMIT 200',
     );
     return [
       for (final r in rows) NutritionDish.fromMap(Map<String, Object?>.from(r))
@@ -112,8 +119,13 @@ class NutritionService {
     );
   }
 
-  void deleteDish(String id) =>
-      db.db.execute('DELETE FROM nutrition_dishes WHERE id = ?', [id]);
+  /// Мягкое удаление: tombstone для синхронизации (ревью Синего).
+  void deleteDish(String id) {
+    final now = DateTime.now().toUtc().toIso8601String();
+    db.db.execute(
+        'UPDATE nutrition_dishes SET deleted_at = ?, updated_at = ? WHERE id = ?',
+        [now, now, id]);
+  }
 
   /// Приём пищи из блюда и веса порции: КБЖУ пересчитывается с 100 г.
   static NutritionMeal mealFromDish(NutritionDish dish, double grams) {

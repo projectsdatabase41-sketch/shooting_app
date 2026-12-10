@@ -101,6 +101,29 @@ void main() {
     expect(db.db.select('SELECT id FROM nutrition_meals'), isEmpty);
   });
 
+  test('tombstone уходит в облако и убирает строку локально', () async {
+    final db = await _db();
+    db.db.execute(
+      "INSERT INTO fitness_workouts (id, occurred_at, title, sets, reps, weight_kg, note, activity) "
+      "VALUES ('w1', '2026-12-10T06:00:00Z', 'Отжимания', 2, 20, 0, '', 'strength')",
+    );
+    // Пометка удаления, как это делает репозиторий.
+    final now = DateTime.now().toUtc().toIso8601String();
+    db.db.execute('UPDATE fitness_workouts SET deleted_at = ? WHERE id = ?', [now, 'w1']);
+    final bodies = <List>[];
+    final sync = PersonalHealthSync(db,
+        clientFactory: () => MockClient((req) async {
+              bodies.add(jsonDecode(req.body) as List);
+              return http.Response('', 201);
+            }));
+    expect(await sync.push(tables: [PersonalHealthSync.workouts]), isNull);
+    final sent = (bodies.single.single as Map);
+    expect(sent['id'], 'w1');
+    expect(sent['deleted_at'], now);
+    // Облако знает про удаление — локальная строка убрана.
+    expect(db.db.select('SELECT id FROM fitness_workouts'), isEmpty);
+  });
+
   test('нет таблицы — подсказка выполнить SQL, а не падение', () async {
     final db = await _db();
     final sync = PersonalHealthSync(db,

@@ -91,15 +91,27 @@ class PersonalHealthSync {
     final client = clientFactory?.call() ?? http.Client();
     try {
       for (final t in tables) {
-        final rows = db.db.select('SELECT ${t.columns.join(', ')} FROM ${t.local} '
-            '${_hasColumn(t.local, 'deleted_at') ? 'WHERE deleted_at IS NULL' : ''}');
+        final hasDeleted = _hasColumn(t.local, 'deleted_at');
+        // Отправляем и tombstones: иначе удаление с этого устройства не дойдёт
+        // до других (ревью Синего — жёсткое удаление «воскрешает» строки).
+        final rows = db.db.select('SELECT ${t.columns.join(', ')}'
+            '${hasDeleted ? ', deleted_at' : ''} FROM ${t.local}');
         if (rows.isEmpty) continue;
         // Локальное время правки: ставим сейчас, чтобы после push знать, что
         // эта версия уехала (по нему pull решает, чья правка новее).
         final now = DateTime.now().toUtc().toIso8601String();
-        final body = [
-          for (final r in rows) {...Map<String, Object?>.from(r), 'owner_id': owner}
-        ];
+        final tombstones = <String>[];
+        final body = <Map<String, Object?>>[];
+        for (final r in rows) {
+          final row = Map<String, Object?>.from(r);
+          final deleted = hasDeleted ? row.remove('deleted_at') : null;
+          if (deleted != null) tombstones.add('${row['id']}');
+          body.add({
+            ...row,
+            'owner_id': owner,
+            if (deleted != null) 'deleted_at': deleted,
+          });
+        }
         final res = await client
             .post(Uri.parse('${auth.url}/rest/v1/${t.remote}?on_conflict=id'),
                 headers: headers, body: jsonEncode(body))
@@ -107,6 +119,10 @@ class PersonalHealthSync {
         if (res.statusCode == 404) return _missingTable(t.remote);
         if (res.statusCode >= 300) {
           return 'Не удалось отправить ${t.remote}: ${res.statusCode}';
+        }
+        // Облако уже знает про удаление — локальную строку можно убрать.
+        for (final id in tombstones) {
+          db.db.execute('DELETE FROM ${t.local} WHERE id = ?', [id]);
         }
         if (_hasColumn(t.local, 'updated_at')) {
           db.db.execute('UPDATE ${t.local} SET updated_at = ?', [now]);
