@@ -61,7 +61,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
-        title: Text(tr('Упражнения'),
+        title: Text(tr('Стрельба'),
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [

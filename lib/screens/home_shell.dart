@@ -181,9 +181,14 @@ class _HomeShellState extends State<HomeShell> {
         if (!SpaceSettings.isOn(db, sp)) sp
     };
     return {
+      // Всё стрелковое живёт в одном пространстве «Стрельба» (решение
+      // владельца 10.12): тренировки, финалы и статистика открываются с его
+      // экрана. Отдельные плитки убраны из показа, но id и экраны остались —
+      // сохранённые порядок и видимость вкладок не ломаются.
+      'finals',
+      'statistics',
       if (off.contains(AppSpace.shooting)) ...{
         'exercises',
-        'statistics',
         'tasks',
         'athletes',
       },
