@@ -11,6 +11,8 @@ import '../services/supabase_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/empty_state.dart';
 import '../theme/app_theme.dart';
+import 'finals_screen.dart';
+import 'statistics_screen.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/stance_icon.dart';
 import '../widgets/swipe_to_delete.dart';
@@ -63,6 +65,21 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
+          // Стрельба — это не только упражнения: финалы и статистика
+          // открываются отсюда же (отзыв 12, пункт 1). Вкладки у них остались,
+          // чтобы не ломать сохранённые настройки навигации.
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.emoji_events_outlined),
+            tooltip: tr('Финалы'),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const FinalsScreen())),
+          ),
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.bar_chart),
+            tooltip: tr('Статистика'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const StatisticsScreen())),
+          ),
           GlassCircleButton(
             icon: const BoldIcon(Icons.settings_outlined),
             tooltip: tr('Импорт и экспорт тренировок'),
