@@ -46,7 +46,7 @@ void main() {
     expect((body.single as Map).containsKey('updated_at'), isFalse,
         reason: 'время правки ставит сервер');
     // Локально время правки проставлено — по нему pull решает, чья версия новее.
-    expect(db.db.select("SELECT updated_at FROM nutrition_meals")!.first['updated_at'],
+    expect(db.db.select("SELECT updated_at FROM nutrition_meals").first['updated_at'],
         isNotNull);
   });
 
