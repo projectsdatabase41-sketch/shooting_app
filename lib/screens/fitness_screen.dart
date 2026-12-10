@@ -5,6 +5,7 @@ import '../i18n/i18n.dart';
 import '../models/fitness_template.dart';
 import '../models/fitness_workout.dart';
 import '../services/fitness_repository.dart';
+import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -42,6 +43,44 @@ class _FitnessScreenState extends State<FitnessScreen> {
             .subtract(const Duration(days: 6)),
       );
     });
+  }
+
+  /// «Своя база»: отправить/загрузить физупражнения (и питание — тем же
+  /// контуром). Нашего сервера в цепочке нет, всё идёт в проект пользователя.
+  Future<void> _sync() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: Text(tr('Отправить в свою базу')),
+            subtitle: Text(tr('Физупражнения, питание и блюда уйдут в ваш проект Supabase')),
+            onTap: () => Navigator.pop(ctx, 'push'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_download_outlined),
+            title: Text(tr('Загрузить из своей базы')),
+            subtitle: Text(tr('Новые записи с других устройств появятся здесь')),
+            onTap: () => Navigator.pop(ctx, 'pull'),
+          ),
+        ]),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+    final tables = [
+      PersonalHealthSync.workouts,
+      PersonalHealthSync.meals,
+      PersonalHealthSync.dishes,
+    ];
+    final error = choice == 'push' ? await sync.push(tables: tables) : await sync.pull(tables: tables);
+    if (!mounted) return;
+    _reload();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ??
+          (choice == 'push' ? tr('Отправлено в свою базу') : tr('Загружено из своей базы'))),
+    ));
   }
 
   Future<void> _edit([FitnessWorkout? workout]) async {
@@ -136,6 +175,13 @@ class _FitnessScreenState extends State<FitnessScreen> {
       appBar: GlassHeader(
         title: Text(tr('Здоровье · нагрузка')),
         actions: [
+          // Синхронизация с личной базой (BYOS): физупражнения по схеме из
+          // ревью Синего, только по действию человека.
+          IconButton(
+            tooltip: tr('Своя база: отправить и загрузить'),
+            onPressed: _sync,
+            icon: const Icon(Icons.cloud_sync_outlined),
+          ),
           IconButton(
             tooltip: tr('Шаблоны тренировок'),
             onPressed: _templates,
