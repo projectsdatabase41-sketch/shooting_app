@@ -4,14 +4,23 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_windows
+  bluetooth_low_energy_windows
   emoji_picker_flutter
   file_selector_windows
   firebase_core
+  flutter_inappwebview_windows
+  flutter_secure_storage_windows
+  flutter_timezone
   flutter_tts
   flutter_webrtc
   gal
+  local_auth_windows
+  permission_handler_windows
+  printing
   record_windows
+  screen_brightness_windows
   share_plus
+  speech_to_text_windows
   url_launcher_windows
 )
 

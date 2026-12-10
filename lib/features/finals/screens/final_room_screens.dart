@@ -666,6 +666,8 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
   final _book = FinalsInviteBook(); // временные приглашения: хранятся только здесь
   FinalsChannel? _lobbyCh;
   bool _public = false;
+  String _stance = '';
+  String _caliber = '';
   int _maxSpec = 50;
   int _hostSite = 1; // тир ведущего
   bool _hostBle = false; // раздавать финал устройствам своего тира по Bluetooth (Android)
@@ -760,7 +762,9 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
           key: _book.key,
           url: _book.url,
           anonKey: _book.anonKey,
-          maxSpectators: _maxSpec);
+          maxSpectators: _maxSpec,
+          stance: _stance,
+          caliber: _caliber);
     }
     for (final p in _picks) {
       final inv = _book.create(
@@ -946,6 +950,28 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                     label: '$_maxSpec',
                     onChanged: started ? null : (v) => setState(() => _maxSpec = v.round()),
                   ),
+                ),
+              if (_public && !started)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        decoration: InputDecoration(
+                            labelText: tr('Изготовка'),
+                            hintText: tr('Стоя, сидя…')),
+                        onChanged: (v) => _stance = v.trim(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        decoration: InputDecoration(
+                            labelText: tr('Калибр'),
+                            hintText: tr('12, 20…')),
+                        onChanged: (v) => _caliber = v.trim(),
+                      ),
+                    ),
+                  ],
                 ),
               if (FinalsBle.canBridge)
                 SwitchListTile(

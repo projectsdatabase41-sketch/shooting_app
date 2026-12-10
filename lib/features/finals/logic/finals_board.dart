@@ -11,6 +11,10 @@ class FinalsBoardRow {
   final String id;
   final String hostName;
   final String region;
+
+  /// Изготовка и калибр — уточняют, о каком упражнении финал.
+  final String stance;
+  final String caliber;
   final String formatId;
   final int maxSpectators;
   final String status; // preparing | live | finished
@@ -21,7 +25,7 @@ class FinalsBoardRow {
 
   /// Процент пройденного финала (0–100), без пристрелки.
   final int pct;
-  const FinalsBoardRow(this.id, this.hostName, this.region, this.formatId, this.maxSpectators, this.status, this.jury, this.athletes, this.top, this.updatedAt, {this.pct = 0});
+  const FinalsBoardRow(this.id, this.hostName, this.region, this.formatId, this.maxSpectators, this.status, this.jury, this.athletes, this.top, this.updatedAt, {this.pct = 0, this.stance = '', this.caliber = ''});
 
   factory FinalsBoardRow.fromJson(Map<String, dynamic> j) => FinalsBoardRow(
         '${j['id']}',
@@ -35,6 +39,8 @@ class FinalsBoardRow {
         [for (final e in (j['top'] as List? ?? const [])) (e as Map).cast<String, dynamic>()],
         DateTime.tryParse('${j['updated_at']}') ?? DateTime.now(),
         pct: ((j['people'] as Map?)?['pct'] as num?)?.toInt() ?? 0,
+        stance: '',
+        caliber: '',
       );
 }
 
@@ -53,7 +59,7 @@ class FinalsBoardService {
     final client = clientFactory();
     try {
       final res = await client
-          .get(Uri.parse('${ChatSettings.url}/rest/v1/finals_board?select=id,host_name,region,format_id,max_spectators,status,people,top,updated_at&order=updated_at.desc&limit=50'), headers: _anon())
+          .get(Uri.parse('${ChatSettings.url}/rest/v1/finals_board?select=id,host_name,region,stance,caliber,format_id,max_spectators,status,people,top,updated_at&order=updated_at.desc&limit=50'), headers: _anon())
           .timeout(const Duration(seconds: 15));
       if (res.statusCode >= 400) return const [];
       return [for (final j in (jsonDecode(utf8.decode(res.bodyBytes)) as List).cast<Map<String, dynamic>>()) FinalsBoardRow.fromJson(j)];
@@ -107,6 +113,8 @@ class FinalsBoardService {
     String? url,
     String? anonKey,
     required int maxSpectators,
+    String stance = '',
+    String caliber = '',
   }) async {
     final h = await _authed(rows: true);
     if (h == null) return null;
@@ -118,6 +126,8 @@ class FinalsBoardService {
               body: jsonEncode({
                 'host_name': hostName,
                 'region': region,
+                'stance': stance,
+                'caliber': caliber,
                 'people': people,
                 'format_id': formatId,
                 'key': key,

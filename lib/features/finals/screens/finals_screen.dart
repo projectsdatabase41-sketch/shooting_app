@@ -1040,6 +1040,11 @@ class _PublicBoardState extends State<_PublicBoard> {
             content: SingleChildScrollView(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 if (r.region.isNotEmpty) Text(r.region, style: theme.textTheme.bodySmall),
+                if (r.stance.isNotEmpty || r.caliber.isNotEmpty)
+                  Text([
+                    if (r.stance.isNotEmpty) tr('Изготовка: {s}', {'s': r.stance}),
+                    if (r.caliber.isNotEmpty) tr('Калибр: {c}', {'c': r.caliber}),
+                  ].join(' · '), style: theme.textTheme.bodySmall),
                 if (r.status == 'live') Text(tr('Пройдено {p}% (пристрелка не в счёт)', {'p': r.pct}), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 8),
                 // Список жюри на табло подписывается «Жюри», а не «Судья» (владелец 24.11 п.5).
@@ -1099,7 +1104,12 @@ class _PublicBoardState extends State<_PublicBoard> {
                 _ => Icons.hourglass_empty,
               }),
               title: Text(formatName(r)),
-              subtitle: Text([r.region.isNotEmpty ? r.region : r.hostName, if (status == 'live') tr('пройдено {p}%', {'p': r.pct})].join(' · ')),
+              subtitle: Text([
+                r.region.isNotEmpty ? r.region : r.hostName,
+                if (r.stance.isNotEmpty) r.stance,
+                if (r.caliber.isNotEmpty) r.caliber,
+                if (status == 'live') tr('пройдено {p}%', {'p': r.pct}),
+              ].join(' · ')),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => details(r),
             ),
