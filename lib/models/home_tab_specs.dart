@@ -23,6 +23,7 @@ const allTabIds = [
   'tasks', // подстраивается под роли
   'athletes', // модуль «Спортсмены»
   'assistant', // модуль «ИИ Ассистент», подстраивается под роли
+  'inbox', // «Записи»: бардак как есть, ИИ раскладывает по пространствам
   'notes', // модуль «Заметки»
   'finals', // модуль «Финалы» (режим разработчика)
   'messenger', // модуль «Мессенджер»
@@ -60,6 +61,7 @@ const Map<String, HomeTabSpec> homeTabSpecs = {
       HomeTabSpec(icon: Icons.groups_outlined, label: /*tr*/ 'Спортсмены'),
   'assistant':
       HomeTabSpec(icon: Icons.auto_awesome_outlined, label: /*tr*/ 'Ассистент'),
+  'inbox': HomeTabSpec(icon: Icons.inbox_outlined, label: /*tr*/ 'Записи'),
   'notes':
       HomeTabSpec(icon: Icons.sticky_note_2_outlined, label: /*tr*/ 'Заметки'),
   'finals':

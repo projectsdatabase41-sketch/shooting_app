@@ -3,6 +3,7 @@ import '../viewer/step_viewer_screen.dart';
 import 'news_screen.dart';
 import 'fitness_screen.dart';
 import 'health_overview_screen.dart';
+import 'health_inbox_screen.dart';
 import 'nutrition_screen.dart';
 import 'medical_screen.dart';
 import '../services/sync_status.dart';
@@ -194,7 +195,7 @@ class _HomeShellState extends State<HomeShell> {
       },
       if (off.contains(AppSpace.communication)) ...{'messenger', 'news'},
       if (off.contains(AppSpace.health)) ...{'health', 'fitness', 'nutrition', 'medical'},
-      if (off.contains(AppSpace.ai)) 'assistant',
+      if (off.contains(AppSpace.ai)) ...{'assistant', 'inbox'},
       if (off.contains(AppSpace.knowledge)) ...{
         'notes',
         'drive',
@@ -371,6 +372,7 @@ class _HomeShellState extends State<HomeShell> {
       // экран»). Тот же экран открывается и из шапки мишени, но там —
       // с контекстом конкретной тренировки.
       'assistant' => const AssistantTab(),
+  'inbox' => const HealthInboxScreen(),
       'notes' => const CoachDiaryNotesScreen(),
       'finals' => const FinalsScreen(),
       'drive' => const GDriveScreen(),

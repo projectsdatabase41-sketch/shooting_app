@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:share_handler/share_handler.dart';
 
+import '../screens/share_destination_screen.dart';
 import '../screens/share_to_chat_screen.dart';
 import 'local_db_service.dart';
 
@@ -28,7 +29,7 @@ class ShareReceiver {
         // Экран открываем после кадра: холодный старт — навигатор ещё строится.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           navigatorKey.currentState?.push(MaterialPageRoute(
-            builder: (_) => ShareToChatScreen(db: db, files: files),
+            builder: (_) => ShareDestinationScreen(db: db, files: files),
           ));
           handler.resetInitialSharedMedia();
         });
