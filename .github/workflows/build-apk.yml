@@ -43,6 +43,19 @@ jobs:
           channel: stable
           cache: true
 
+      # Кэш Gradle: без него каждый прогон заново тянет плагины Kotlin с
+      # Maven Central, а тот периодически отвечает 429 Too Many Requests
+      # (сборка падала именно на этом, код при чём не был). С кэшем скачивания
+      # почти нулевые, и 429 больше не валит сборку.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/app/build.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       # Сборка APK падала на :app:packageRelease (IncrementalSplitterRunnable) —
       # это почти всегда нехватка места на раннере: Flutter-кэш + Gradle +
       # промежуточные .dex занимают больше 14 ГБ. Освобождаем то, что Android
