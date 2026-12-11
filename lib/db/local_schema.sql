@@ -484,7 +484,10 @@ CREATE TABLE IF NOT EXISTS self_reports (
   appetite   INTEGER NOT NULL DEFAULT 3,
   focus      INTEGER NOT NULL DEFAULT 3,
   note       TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  -- Время правки каждого поля (JSON): при синхронизации побеждает более
+  -- позднее значение по полю, а не вся строка целиком (ревью Синего).
+  field_versions TEXT
 );
 
 -- Планы по здоровью (набор/похудение/поддержание) и результаты тестов.

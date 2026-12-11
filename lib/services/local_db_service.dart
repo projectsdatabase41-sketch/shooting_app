@@ -87,6 +87,7 @@ class LocalDbService {
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
       'reminders': {'weekdays': 'TEXT'},
+      'self_reports': {'field_versions': 'TEXT'},
       'nutrition_meals': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'nutrition_dishes': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'health_inbox': {

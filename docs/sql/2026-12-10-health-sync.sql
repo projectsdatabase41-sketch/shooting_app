@@ -89,12 +89,38 @@ create index if not exists fitness_workouts_owner_time_idx
   on public.fitness_workouts (owner_id, occurred_at desc);
 
 -- ---------------------------------------------------------------------------
--- Триггеры updated_at (пересоздаём на всех трёх — идемпотентно)
+-- Самочувствие: одна запись на день. `field_versions` — время правки каждого
+-- поля: при синхронизации побеждает более позднее значение ПО ПОЛЮ, иначе два
+-- устройства за один день затирают шкалы друг друга (ревью Синего).
+-- ---------------------------------------------------------------------------
+create table if not exists public.self_reports (
+  id             text primary key,
+  owner_id       uuid not null references auth.users (id) on delete cascade,
+  day            date not null,
+  mood           smallint not null default 3,
+  energy         smallint not null default 3,
+  sleep          smallint not null default 3,
+  stress         smallint not null default 3,
+  pain           smallint not null default 3,
+  appetite       smallint not null default 3,
+  focus          smallint not null default 3,
+  note           text not null default '',
+  field_versions jsonb not null default '{}'::jsonb,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  deleted_at     timestamptz,
+  unique (owner_id, day)
+);
+create index if not exists self_reports_owner_day_idx
+  on public.self_reports (owner_id, day desc);
+
+-- ---------------------------------------------------------------------------
+-- Триггеры updated_at (пересоздаём на всех четырёх — идемпотентно)
 -- ---------------------------------------------------------------------------
 do $$
 declare t text;
 begin
-  foreach t in array array['nutrition_meals', 'nutrition_dishes', 'fitness_workouts']
+  foreach t in array array['nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports']
   loop
     execute format('drop trigger if exists %I_touch on public.%I', t, t);
     execute format(
@@ -109,7 +135,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['nutrition_meals', 'nutrition_dishes', 'fitness_workouts']
+  foreach t in array array['nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists %I_owner on public.%I', t, t);
@@ -135,6 +161,8 @@ begin
   get diagnostics n = row_count; removed := removed + n;
   delete from fitness_workouts where deleted_at is not null and deleted_at < now() - interval '7 days';
   get diagnostics n = row_count; removed := removed + n;
+  delete from self_reports where deleted_at is not null and deleted_at < now() - interval '7 days';
+  get diagnostics n = row_count; removed := removed + n;
   return removed;
 end $$;
 revoke all on function public.health_sync_purge() from public;
@@ -143,5 +171,5 @@ grant execute on function public.health_sync_purge() to authenticated;
 -- Проверка после запуска: три таблицы должны быть видны.
 select table_name from information_schema.tables
  where table_schema = 'public'
-   and table_name in ('nutrition_meals', 'nutrition_dishes', 'fitness_workouts')
+   and table_name in ('nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports')
  order by 1;

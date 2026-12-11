@@ -12,6 +12,9 @@ class SyncTable {
     required this.remote,
     required this.local,
     required this.columns,
+    this.conflict = 'id',
+    this.matchColumn = 'id',
+    this.mergeFields = false,
   });
 
   /// Имя таблицы в проекте пользователя.
@@ -22,6 +25,16 @@ class SyncTable {
 
   /// Колонки, общие для обеих сторон (порядок важен для INSERT).
   final List<String> columns;
+
+  /// Колонки конфликта для upsert: `id` обычно, у самочувствия — `owner_id,day`
+  /// (одна запись на день).
+  final String conflict;
+
+  /// По какой локальной колонке искать существующую строку.
+  final String matchColumn;
+
+  /// Сливать по полям (самочувствие), а не строкой целиком.
+  final bool mergeFields;
 }
 
 /// Синхронизация личных данных здоровья с **личной** базой пользователя
@@ -70,7 +83,20 @@ class PersonalHealthSync {
     ],
   );
 
-  static const all = [meals, dishes, workouts];
+  /// Самочувствие: одна запись на день, слияние по полям.
+  static const selfReports = SyncTable(
+    remote: 'self_reports',
+    local: 'self_reports',
+    columns: [
+      'id', 'day', 'mood', 'energy', 'sleep', 'stress', 'pain', 'appetite',
+      'focus', 'note', 'field_versions',
+    ],
+    conflict: 'owner_id,day',
+    matchColumn: 'day',
+    mergeFields: true,
+  );
+
+  static const all = [meals, dishes, workouts, selfReports];
 
   Map<String, String>? _headers(String token) => {
         'apikey': auth.anonKey,
@@ -113,7 +139,7 @@ class PersonalHealthSync {
           });
         }
         final res = await client
-            .post(Uri.parse('${auth.url}/rest/v1/${t.remote}?on_conflict=id'),
+            .post(Uri.parse('${auth.url}/rest/v1/${t.remote}?on_conflict=${t.conflict}'),
                 headers: headers, body: jsonEncode(body))
             .timeout(const Duration(seconds: 20));
         if (res.statusCode == 404) return _missingTable(t.remote);
@@ -171,11 +197,9 @@ class PersonalHealthSync {
           final cloudAt = '${cloud['updated_at'] ?? ''}';
           if (newest == null || cloudAt.compareTo(newest) > 0) newest = cloudAt;
           final id = '${cloud['id']}';
+          final key = '${cloud[t.matchColumn]}';
           final local = db.db.select(
-              'SELECT ${hasUpdated ? 'updated_at' : 'id'}, '
-              '${hasDeleted ? 'deleted_at' : 'NULL AS deleted_at'} '
-              'FROM ${t.local} WHERE id = ?',
-              [id]);
+              'SELECT * FROM ${t.local} WHERE ${t.matchColumn} = ?', [key]);
           final localRow = local.isEmpty ? null : local.first;
           final deleted = cloud['deleted_at'] != null;
           if (deleted) {
@@ -188,8 +212,15 @@ class PersonalHealthSync {
           final localAt = localRow == null ? null : '${localRow['updated_at'] ?? ''}';
           final localNewer = localAt != null && localAt.isNotEmpty &&
               cloudAt.isNotEmpty && localAt.compareTo(cloudAt) > 0;
+          if (t.mergeFields && localRow != null) {
+            _mergeRow(t, cloud, localRow, cloudAt);
+            continue;
+          }
           if (localNewer) continue; // неотправленная правка главнее
-          final values = [for (final c in t.columns) cloud[c]];
+          final values = [
+            for (final c in t.columns)
+              _scalar(cloud[c]),
+          ];
           db.db.execute(
             'INSERT INTO ${t.local} (${t.columns.join(', ')}'
             '${hasUpdated ? ', updated_at' : ''}'
@@ -219,6 +250,54 @@ class PersonalHealthSync {
 
   String _missingTable(String remote) =>
       'В вашей базе нет таблицы $remote — выполните docs/sql/2026-12-10-health-sync.sql в SQL Editor.';
+
+  /// Слияние самочувствия по полям (ревью Синего): по каждому полю побеждает
+  /// более поздняя правка из `field_versions`, а не вся строка целиком —
+  /// иначе телефон и планшет за один день затирают шкалы друг друга.
+  void _mergeRow(SyncTable t, Map<String, Object?> cloud,
+      Map<String, Object?> localRow, String cloudAt) {
+    final cloudV = _versions(cloud['field_versions']);
+    final localV = _versions(localRow['field_versions']);
+    final merged = <String, Object?>{};
+    final mergedV = <String, String>{...cloudV};
+    for (final f in t.columns) {
+      if (f == 'id' || f == 'day' || f == 'field_versions') continue;
+      final lv = localV[f] ?? '';
+      final cv = cloudV[f] ?? '';
+      final useLocal = lv.isNotEmpty && (cv.isEmpty || lv.compareTo(cv) > 0);
+      merged[f] = useLocal ? localRow[f] : cloud[f];
+      if (useLocal) mergedV[f] = lv;
+    }
+    final localAt = '${localRow['updated_at'] ?? ''}';
+    final newer = cloudAt.isNotEmpty && cloudAt.compareTo(localAt) > 0 ? cloudAt : localAt;
+    final sets = [
+      for (final e in merged.entries) '${e.key} = ?',
+      'field_versions = ?',
+      'updated_at = ?',
+    ].join(', ');
+    db.db.execute(
+      'UPDATE ${t.local} SET $sets WHERE ${t.matchColumn} = ?',
+      [...merged.values, jsonEncode(mergedV), newer, '${cloud[t.matchColumn]}'],
+    );
+  }
+
+  /// Значение из JSON в то, что принимает SQLite: объекты и массивы (например
+  /// `field_versions jsonb`) храним строкой JSON.
+  static Object? _scalar(Object? v) {
+    if (v is Map || v is List) return jsonEncode(v);
+    return v;
+  }
+
+  static Map<String, String> _versions(Object? raw) {
+    if (raw == null) return {};
+    try {
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is Map) {
+        return {for (final e in decoded.entries) '${e.key}': '${e.value}'};
+      }
+    } catch (_) {}
+    return {};
+  }
 
   bool _hasColumn(String table, String column) {
     try {
