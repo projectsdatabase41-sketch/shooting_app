@@ -694,6 +694,11 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
   bool _hostShoots =
       false; // ведущий сам стреляет (финал спортсменов без тренера)
 
+  /// Соло: ведущий стреляет один, соперников не приглашаем. Судья/жюри
+  /// при этом остаются — им подавать команды и вносить выстрелы (решение
+  /// владельца 11.12: лишнее скрываем, но функционал не теряем).
+  bool _solo = false;
+
   @override
   void dispose() {
     _lobbyCh?.close();
@@ -701,6 +706,11 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
     if (_boardId != null && !_handedOff) FinalsBoardService(_auth).remove(_boardId!);
     super.dispose();
   }
+
+  /// В соло-финале соперники не нужны: в списке остаются судья и жюри.
+  List<_Pick> get _visiblePicks => _solo
+      ? [for (final p in _picks) if (p.role != FinalsRole.athlete) p]
+      : _picks;
 
   Future<void> _addPerson() async {
     final contacts = [
@@ -723,18 +733,22 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
     final role = await showGlassDialog<FinalsRole>(
       context: context,
       builder: (ctx) => SimpleDialog(title: Text(c.nickname), children: [
-        SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, FinalsRole.athlete),
-            child: Text(tr('Спортсмен'))),
+        // В соло-финале соперника не приглашаем: остаются судья/жюри и,
+        // если финал публичный, зрители (решение владельца 11.12).
+        if (!_solo)
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, FinalsRole.athlete),
+              child: Text(tr('Спортсмен'))),
         // Жюри: объявляют команды и вносят результаты, права равные; кто чем занят —
         // договариваются сами (отдельных ролей внутри жюри нет). По ISSF и
         // владельцу 24.11 п.5 это тренер, а «Главный судья» — отмечается чипом «Главный».
         SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, FinalsRole.coach),
             child: Text(tr('Тренер (команды и ввод результатов)'))),
-        SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, FinalsRole.spectator),
-            child: Text(tr('Зритель (болеет, кричалки)'))),
+        if (!_solo || _public)
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, FinalsRole.spectator),
+              child: Text(tr('Зритель (болеет, кричалки)'))),
       ]),
     );
     if (role != null) setState(() => _picks.add(_Pick(c, role)));
@@ -943,9 +957,22 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                 subtitle: Text(tr(
                     'Финал спортсменов онлайн без тренера: вы ведёте команды и стреляете сами')),
                 value: _hostShoots,
-                onChanged:
-                    started ? null : (v) => setState(() => _hostShoots = v),
+                onChanged: started
+                    ? null
+                    : (v) => setState(() {
+                        _hostShoots = v;
+                        if (!v) _solo = false;
+                      }),
               ),
+              if (_hostShoots)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Стреляю один')),
+                  subtitle: Text(tr(
+                      'Соперников не приглашаю. Судья или жюри остаются — им подавать команды и вносить выстрелы')),
+                  value: _solo,
+                  onChanged: started ? null : (v) => setState(() => _solo = v),
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('Публичный финал')),
@@ -998,15 +1025,17 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                   value: _hostBle,
                   onChanged: started ? null : (v) => setState(() => _hostBle = v),
                 ),
-              if (FinalsBle.canBridge)
+              if (FinalsBle.canBridge && _hostBle)
                 // Отзыв 25.11 (b77e62d5): ответ на вопрос «Bluetooth или общий Wi-Fi»
-                // прямо под переключателем.
+                // прямо под переключателем. Пока Bluetooth выключен — молчим
+                // (решение владельца 11.12: лишнее не показываем).
                 Text(
                   tr('В тире без интернета — Bluetooth (устройства рядом, до ~10 м). В одном Wi-Fi — общий Wi-Fi: дальше и стабильнее. В остальных случаях — через интернет.'),
                   style: theme.textTheme.bodySmall,
                 ),
-              Text(tr('Участники'), style: theme.textTheme.titleSmall),
-              for (final p in _picks)
+              Text(_solo ? tr('Судья и жюри') : tr('Участники'),
+                  style: theme.textTheme.titleSmall),
+              for (final p in _visiblePicks)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -1053,7 +1082,9 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                 OutlinedButton.icon(
                     onPressed: _addPerson,
                     icon: const Icon(Icons.person_add_alt),
-                    label: Text(tr('Пригласить'))),
+                    label: Text(_solo
+                        ? tr('Добавить судью или жюри')
+                        : tr('Пригласить'))),
             ],
           ),
         ),
