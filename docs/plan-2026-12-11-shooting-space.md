@@ -125,3 +125,10 @@
   пояснением), дальше ИИ предлагает, куда его отнести.
 - Тесты: share_to_records_test.dart (2 сценария), smoke-тест запуска зелёный,
   lutter analyze чистый.
+## Сборки 11.12: кэш Gradle
+
+Два падения APK подряд были не на коде: epo.maven.apache.org отвечал
+429 Too Many Requests при скачивании плагинов Kotlin. Добавлен кэш Gradle
+(~/.gradle/caches и wrapper) по хэшу gradle-файлов — повторные прогоны
+зависимости не тянут. После этого: **APK — success** на 80b3c5,
+**веб — success** на 80b3c5.
