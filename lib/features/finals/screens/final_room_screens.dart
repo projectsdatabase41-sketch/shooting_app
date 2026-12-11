@@ -237,12 +237,13 @@ class _FinalRoomViewState extends State<FinalRoomView> {
         actions: [
           // Отзыв 13: «кнопка старта где?» — команда «Начать/Далее» видна и на
           // странице таблицы, а не только на мишени: ведущий мог остаться на
-          // таблице и не найти, чем начать.
+          // таблице и не найти, чем начать. Подпись короткая: полная команда
+          // («Заряжай», «Стоп») остаётся большой кнопкой на странице мишени.
           if (widget.onNext != null && s.phase != 'finished')
             TextButton(
               onPressed: widget.onNext,
               child: Text(
-                _nextLabel(s.phase, s.secondsLeft, s.paused),
+                s.phase == 'shooting' ? tr('Стоп') : tr('Далее'),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
