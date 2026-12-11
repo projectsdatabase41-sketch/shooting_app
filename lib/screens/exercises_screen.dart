@@ -67,30 +67,43 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
-          // Стрельба — это не только упражнения: финалы и статистика
-          // открываются отсюда же (отзыв 12, пункт 1). Вкладки у них остались,
-          // чтобы не ломать сохранённые настройки навигации.
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.emoji_events_outlined),
-            tooltip: tr('Финалы'),
-            onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const FinalsScreen())),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.bar_chart),
-            tooltip: tr('Статистика'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const StatisticsScreen())),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.settings_outlined),
-            tooltip: tr('Импорт и экспорт тренировок'),
-            onTap: () => showTrainingTransferSheet(context),
-          ),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.add),
-            tooltip: tr('Новое упражнение'),
-            onTap: () => _showCreateExerciseDialog(context),
+          // Отзыв 13: вместо четырёх кнопок — одна с тремя точками; внутри всё,
+          // что раньше висело в шапке, плюс остальные разделы стрельбы.
+          PopupMenuButton<String>(
+            tooltip: tr('Ещё'),
+            icon: const Icon(Icons.more_horiz),
+            onSelected: (v) {
+              switch (v) {
+                case 'exercise':
+                  _showCreateExerciseDialog(context);
+                case 'finals':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const FinalsScreen()));
+                case 'stats':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const StatisticsScreen()));
+                case 'tasks':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const AthleteTasksScreen()));
+                case 'athletes':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const CoachAthletesScreen()));
+                case 'transfer':
+                  showTrainingTransferSheet(context);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                  value: 'exercise', child: Text(tr('Новое упражнение'))),
+              PopupMenuItem(value: 'finals', child: Text(tr('Финалы'))),
+              PopupMenuItem(value: 'stats', child: Text(tr('Статистика'))),
+              if (store.isCoach || store.isAthlete)
+                PopupMenuItem(value: 'tasks', child: Text(tr('Задания'))),
+              if (store.isCoach)
+                PopupMenuItem(value: 'athletes', child: Text(tr('Спортсмены'))),
+              PopupMenuItem(
+                  value: 'transfer', child: Text(tr('Импорт и экспорт'))),
+            ],
           ),
         ],
       ),

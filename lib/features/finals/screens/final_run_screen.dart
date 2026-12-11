@@ -3,7 +3,8 @@ import '../../../widgets/app_backdrop.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, visibleForTesting, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../../../finals/voice_packs.dart';
@@ -710,6 +711,15 @@ class ShotPad extends StatefulWidget {
 }
 
 class _ShotPadState extends State<ShotPad> {
+  /// Кнопки зума нужны только на настольных платформах: на телефоне есть щипок,
+  /// в вебе — ползунок справа (отзывы 13).
+  bool get _desktopZoom {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1044,9 +1054,9 @@ class _ShotPadState extends State<ShotPad> {
             ),
           ),
         ),
-        // Кнопки зума на всех устройствах (щипок двумя пальцами тоже работает).
-        // В горизонтали скрыты: перекрывали левую колонку кнопок (отзыв 26.11).
-        if (widget.showZoomButtons)
+        // Кнопки зума — только на настольных платформах. Отзывы 13: на
+        // Android они не нужны (есть щипок), в вебе — тоже (справа ползунок).
+        if (widget.showZoomButtons && _desktopZoom)
         Positioned(
           left: 2,
           bottom: 2,

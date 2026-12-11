@@ -120,21 +120,33 @@ class FinalsBoardService {
     if (h == null) return null;
     final client = clientFactory();
     try {
-      final res = await client
+      Future<http.Response> post(Map<String, Object?> body) => client
           .post(Uri.parse('${ChatSettings.url}/rest/v1/finals_board?select=id'),
-              headers: h,
-              body: jsonEncode({
-                'host_name': hostName,
-                'region': region,
-                'stance': stance,
-                'caliber': caliber,
-                'people': people,
-                'format_id': formatId,
-                'key': key,
-                if (url != null && anonKey != null) ...{'url': url, 'anon_key': anonKey},
-                'max_spectators': maxSpectators,
-              }))
+              headers: h, body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
+      final body = <String, Object?>{
+        'host_name': hostName,
+        'region': region,
+        'stance': stance,
+        'caliber': caliber,
+        'people': people,
+        'format_id': formatId,
+        'key': key,
+        if (url != null && anonKey != null) ...{'url': url, 'anon_key': anonKey},
+        'max_spectators': maxSpectators,
+      };
+      var res = await post(body);
+      // Отзыв 13: в базе может не быть колонок stance/caliber (SQL не выполнен).
+      // Тогда публикуем без них, а не роняем финал с ошибкой 400 — табло важнее
+      // уточнений.
+      if (res.statusCode == 400 && res.body.contains('PGRST204')) {
+        final missing = res.body.contains('stance') || res.body.contains('caliber');
+        if (missing) {
+          body.remove('stance');
+          body.remove('caliber');
+          res = await post(body);
+        }
+      }
       if (res.statusCode >= 400) {
         DemoMode.sendError('FinalsBoard create', '${res.statusCode}: ${utf8.decode(res.bodyBytes)}');
         return null;
