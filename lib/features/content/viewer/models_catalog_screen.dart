@@ -10,6 +10,7 @@ import '../../../widgets/app_loader.dart';
 import '../../../widgets/glass_pill.dart';
 import 'step_viewer_common.dart' show catalogErrorView;
 import 'step_viewer_screen.dart';
+import 'viewer_share_send.dart';
 
 /// Каталог 3D-моделей с Google Drive.
 ///
@@ -395,6 +396,23 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                   )
                 else
                   _previewPlaceholder(cs),
+                // Отправить модель в мессенджер ссылкой: файл не пересылаем,
+                // получатель откроет её в своём модуле моделей (решение 12.12).
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Material(
+                    color: cs.surface.withValues(alpha: 0.85),
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: tr('Отправить в мессенджер'),
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.share_outlined, size: 18, color: cs.onSurface),
+                      onPressed: () => shareModelToMessenger(
+                          context, DriveModelsCatalog.modelUrl(m.id)),
+                    ),
+                  ),
+                ),
                 if (m.sharedPreview)
                   Positioned(
                     right: 6,

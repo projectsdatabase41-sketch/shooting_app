@@ -82,6 +82,9 @@ import '../../../../i18n/i18n.dart';
 import '../../../../widgets/messenger_bubble.dart';
 import '../../../../services/secure_screen.dart';
 
+import '../../../content/viewer/viewer_share.dart';
+import '../../../content/viewer/step_viewer_screen.dart';
+
 part 'chat_thread_parts/bubble.dart';
 part 'chat_thread_parts/input_widgets.dart';
 part 'chat_thread_parts/record_hold.dart';

@@ -95,7 +95,9 @@ class _Bubble extends StatelessWidget {
     // График (```chart) рисуется отдельной карточкой над пузырём.
     final (captionText, chart) =
         message.text == null ? ('', null) : AiService.splitChart(message.text!);
-    final hasCaption = captionText.isNotEmpty;
+    // Ссылка-зеркало 3D-модели: текст такого вида рисуем блоком, а не строкой.
+    final viewerUrl = ViewerShare.decode(message.text);
+    final hasCaption = captionText.isNotEmpty && viewerUrl == null;
     final radius = prefs.bubbleRadius;
     final textStyle = theme.textTheme.bodyMedium?.copyWith(
       color: fg,
@@ -304,6 +306,47 @@ class _Bubble extends StatelessWidget {
             ),
           ],
         ],
+        // Ссылка на 3D-модель: показываем блок «открыть модель», а не голую
+        // ссылку (решение владельца 12.12: модель смотрят в модуле, без
+        // скачивания файла).
+        if (viewerUrl != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: fg.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: fg.withValues(alpha: 0.25)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.view_in_ar_outlined, color: fg, size: 22),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(tr('3D-модель'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                              color: fg, fontWeight: FontWeight.w700)),
+                      Text(tr('Откроется в модуле моделей'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(color: fg.withValues(alpha: 0.75))),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      foregroundColor: fg, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => StepViewerScreen(modelUrl: viewerUrl))),
+                  child: Text(tr('Открыть')),
+                ),
+              ]),
+            ),
+          ),
         // Перевод показывается ПОД оригиналом (если он отличается от него:
         // совпавший текст — тот же язык — не дублируем).
         if (hasCaption)
