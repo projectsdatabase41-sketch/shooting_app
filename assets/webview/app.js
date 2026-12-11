@@ -70,6 +70,9 @@ const dom = {
   fileInput: document.getElementById('file-input'),
   edgesBtn: document.getElementById('edges-btn'),
   themeBtn: document.getElementById('theme-btn'),
+  rulerBtn: document.getElementById('ruler-btn'),
+  ruler: document.getElementById('ruler'),
+  rulerLabel: document.getElementById('ruler-label'),
   // Блок ракурсов ([data-view]) убран из разметки (замечание 1 владельца
   // 24.11: виды могут быть перепутаны) — отдельного dom-поля больше нет.
   empty: document.getElementById('empty'),
@@ -1085,6 +1088,33 @@ function showToast(message) {
   }, 6000);
 }
 
+
+// ---------------------------------------------------------------------------
+// Линейка: показывает, сколько миллиметров модели приходится на 200 px экрана
+// в плоскости цели. Отзыв 12: «линейка справа, чтобы подобрать масштаб 1:1» —
+// приложив настоящую линейку к экрану, человек подгоняет зум до совпадения.
+// ---------------------------------------------------------------------------
+let rulerOn = false;
+function updateRuler() {
+  if (!rulerOn || !dom.rulerLabel) return;
+  const h = renderer.domElement.clientHeight || 1;
+  // Перспектива: размер видимой области в плоскости цели.
+  const dist = camera.position.distanceTo(controls.target);
+  const worldPerPx = (2 * dist * Math.tan((camera.fov * Math.PI / 180) / 2)) / h;
+  const mm = 200 * worldPerPx; // на высоту полосы 200 px
+  dom.rulerLabel.textContent = `${formatNumber(mm)} мм`;
+}
+
+function setRuler(on) {
+  rulerOn = on;
+  if (dom.ruler) dom.ruler.hidden = !on;
+  dom.rulerBtn?.classList.toggle('is-on', on);
+  if (on) updateRuler();
+}
+
+dom.rulerBtn?.addEventListener('click', () => setRuler(!rulerOn));
+controls.addEventListener('change', () => { if (rulerOn) updateRuler(); });
+window.addEventListener('resize', () => { if (rulerOn) updateRuler(); });
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
   // Google Диске), ни время генерации. Только состав модели.
@@ -1092,8 +1122,6 @@ function updateInfo(elapsedMs) {
   dom.infoTitle.title = '';
 
   const parts = formatNumber(state.parts);
-  const tris = formatNumber(state.triangles);
-
   let dims = '';
   const box = state.bbox;
   if (box && !box.isEmpty()) {
@@ -1107,8 +1135,10 @@ function updateInfo(elapsedMs) {
     if (state.cacheHit) extra += ' · из кэша';
   }
 
+  // Отзыв 12: вместо числа треугольников — габаритные размеры модели (число
+  // треугольников человеку ничего не говорит о размере детали).
   dom.infoStats.textContent = state.parts
-    ? `${parts} деталей · ${tris} треугольников${dims}${extra}`
+    ? `${parts} деталей${dims}${extra}`
     : 'Откройте .stp / .step / .glb файл';
   dom.info.classList.remove('is-empty');
   buildPartsStrip();
@@ -1133,6 +1163,18 @@ function buildPartsStrip() {
     chip.className = 'part-chip' + (hidden ? ' is-hidden' : '');
     chip.title = mesh.name || `Деталь ${index + 1}`;
     chip.textContent = `${hidden ? '◌' : '◉'} ${mesh.name || `Деталь ${index + 1}`}`;
+    // Отзыв 12: у детали нужны габариты, а не число треугольников.
+    if (mesh.geometry && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bb = mesh.geometry && mesh.geometry.boundingBox;
+    if (bb && !bb.isEmpty()) {
+      const s = bb.getSize(new THREE.Vector3());
+      const size = `${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)} мм`;
+      chip.title = `${chip.title} · ${size}`;
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'part-size';
+      sizeEl.textContent = size;
+      chip.appendChild(sizeEl);
+    }
     chip.addEventListener('click', () => togglePart(mesh));
     strip.appendChild(chip);
   });

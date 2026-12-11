@@ -58,6 +58,7 @@
     <span class="seg" role="group" aria-label="Отображение">
       <button id="edges-btn" class="btn is-on" type="button" title="Показывать рёбра (E)">Рёбра</button>
       <button id="theme-btn" class="btn" type="button" title="Светлый / тёмный фон (T)">Фон</button>
+      <button id="ruler-btn" class="btn" type="button" title="Линейка: масштаб сцены в миллиметрах (R)">Линейка</button>
     </span>
 
     <button id="quality-btn" class="btn" type="button" hidden title="SD — быстрый черновик, HD — полная точность">SD</button>
@@ -67,6 +68,16 @@
     <button id="settings-btn" class="btn btn-icon" type="button" title="Настройки: чувствительность вращения и кэш">⚙</button>
   </div>
 </header>
+
+<!-- Линейка справа: по ней подбирают масштаб 1:1, прикладывая к экрану настоящую линейку. -->
+<aside id="ruler" class="ruler" hidden>
+  <div class="ruler-track">
+    <span class="ruler-tick"></span><span class="ruler-tick"></span>
+    <span class="ruler-tick"></span><span class="ruler-tick"></span>
+    <span class="ruler-tick"></span>
+  </div>
+  <div id="ruler-label" class="ruler-label">—</div>
+</aside>
 
 <!-- Низ: детали модели (скрыть/показать) и масса. -->
 <aside id="bottombar" class="bottombar">
