@@ -55,7 +55,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
           ListTile(
             leading: const Icon(Icons.cloud_upload_outlined),
             title: Text(tr('Отправить в свою базу')),
-            subtitle: Text(tr('Питание, блюда и физупражнения уйдут в ваш проект Supabase')),
+            subtitle: Text(tr('Питание, блюда, физупражнения и самочувствие уйдут в ваш проект Supabase; заметки — зашифрованными')),
             onTap: () => Navigator.pop(ctx, 'push'),
           ),
           ListTile(

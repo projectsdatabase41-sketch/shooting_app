@@ -103,6 +103,38 @@ void main() {
     expect(sent['mood'], 4, reason: 'шкалы остаются числами');
   });
 
+  test('повторная отправка перезаписывает уже уехавшие строки шифром', () async {
+    final db = await _db();
+    SelfReportRepository(db).save(SelfReport(
+      id: 'r1',
+      date: DateTime(2026, 12, 10),
+      mood: 4,
+      energy: 5,
+      sleep: 3,
+      stress: 2,
+      pain: 1,
+      appetite: 4,
+      focus: 4,
+      note: 'болит плечо',
+      updatedAt: DateTime.utc(2026, 12, 10, 8),
+    ));
+    final bodies = <List>[];
+    final sync = PersonalHealthSync(db,
+        clientFactory: () => MockClient((req) async {
+              bodies.add(jsonDecode(req.body) as List);
+              return http.Response('', 201);
+            }));
+    // Первая отправка, потом ещё одна: строка не «dirty», но push шлёт все
+    // локальные строки — так уже лежащие в облаке открытые значения
+    // перезаписываются зашифрованными.
+    expect(await sync.push(tables: [PersonalHealthSync.selfReports]), isNull);
+    expect(await sync.push(tables: [PersonalHealthSync.selfReports]), isNull);
+    expect(bodies.length, 2);
+    for (final body in bodies) {
+      expect('${(body.single as Map)['note']}', startsWith('enc1:'));
+    }
+  });
+
   test('загрузка расшифровывает заметку, а без ключа строку не трогает', () async {
     final db = await _db();
     final sealed = SecretBox.seal('болит плечо');

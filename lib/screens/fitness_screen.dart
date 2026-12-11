@@ -55,7 +55,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
           ListTile(
             leading: const Icon(Icons.cloud_upload_outlined),
             title: Text(tr('Отправить в свою базу')),
-            subtitle: Text(tr('Физупражнения, питание и блюда уйдут в ваш проект Supabase')),
+            subtitle: Text(tr('Физупражнения, питание, блюда и самочувствие уйдут в ваш проект Supabase; заметки — зашифрованными')),
             onTap: () => Navigator.pop(ctx, 'push'),
           ),
           ListTile(
