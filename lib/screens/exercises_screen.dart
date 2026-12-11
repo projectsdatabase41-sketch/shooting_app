@@ -12,6 +12,8 @@ import '../state/app_data_store.dart';
 import '../widgets/empty_state.dart';
 import '../theme/app_theme.dart';
 import 'finals_screen.dart';
+import '../tasks/athlete_tasks_screen.dart';
+import 'coach_athletes_screen.dart';
 import 'statistics_screen.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/stance_icon.dart';
@@ -94,77 +96,155 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () => _pullFromCloud(context),
-        child: list.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.only(top: topInset + GlassHeader.height),
-                children: [
-                  EmptyState(
-                    icon: Icons.fitness_center,
-                    text: tr(
-                        'Упражнений пока нет — приложение стартует полностью пустым.'),
-                    action: FilledButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: Text(tr('Создать первое')),
-                      onPressed: () => _showCreateExerciseDialog(context),
-                    ),
-                  ),
-                ],
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+              16, topInset + GlassHeader.height + 8, 16, 32),
+          children: [
+            // Порядок разделов задан владельцем 11.12: сначала упражнения
+            // списком, потом разделитель, дальше финалы и остальное стрелковое.
+            Text(tr('Упражнения'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (list.isEmpty)
+              EmptyState(
+                icon: Icons.fitness_center,
+                text: tr(
+                    'Упражнений пока нет — приложение стартует полностью пустым.'),
+                action: FilledButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: Text(tr('Создать первое')),
+                  onPressed: () => _showCreateExerciseDialog(context),
+                ),
               )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                    16, topInset + GlassHeader.height + 8, 16, 32),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, i) {
-                  final ex = list[i];
-                  final face = TargetFace.byCode(ex.targetFaceCode);
-                  final used =
-                      store.sessions.where((s) => s.exerciseId == ex.id).length;
-                  return SwipeToDelete(
-                    itemKey: ex.id,
-                    title: tr('Удалить упражнение?'),
-                    message: used == 0
-                        ? tr(
-                            '«{name}» будет удалено насовсем — или можно просто скрыть его из списка.',
-                            {
-                                'name': ex.shownName
-                              })
-                        : tr(
-                            '«{name}»: {used} {p} останутся в истории. «Скрыть» — можно вернуть кнопкой «Восстановить всё из облака»; «Удалить навсегда» — стирает упражнение без возможности восстановить, тренировки останутся без его названия.',
-                            {
-                                'name': ex.shownName,
-                                'used': used,
-                                'p': _sessionsWord(used)
-                              }),
-                    confirmLabel: tr('Удалить навсегда'),
-                    localOnlyLabel: tr('Скрыть'),
-                    onConfirmed: () => store.deleteExerciseForever(ex.id),
-                    onConfirmedLocalOnly: () => _deleteExercise(context, ex),
-                    child: _ExerciseCard(
-                      onRename: () => _rename(context, ex),
-                      onMerge: () => _merge(context, ex),
-                      name: ex.shownName,
-                      faceName: face.name,
-                      totalShots: ex.totalShots,
-                      seriesSize: ex.seriesSize,
-                      series: ex.series,
-                      stance: _stanceFor(ex),
-                      weapon: _weaponFor(face),
-                      official: ex.isOfficial,
-                      calcForBots: ex.calcForBots,
-                      onCalcToggle: () =>
-                          store.setExerciseCalcForBots(ex.id, !ex.calcForBots),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) =>
-                                TrainingsHistoryScreen(exercise: ex)),
-                      ),
-                    ),
-                  );
-                },
+            else
+              for (final ex in list) ...[
+                _exerciseTile(context, store, ex),
+                const SizedBox(height: 10),
+              ],
+            const SizedBox(height: 6),
+            const Divider(),
+            const SizedBox(height: 6),
+            Text(tr('Финалы'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            _shootingEntry(
+              context,
+              icon: Icons.emoji_events_outlined,
+              title: tr('Провести финал и итоги'),
+              subtitle: tr(
+                  'Настройки финала, приглашения, судья и жюри, протоколы — на одном экране'),
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const FinalsScreen())),
+            ),
+            _shootingEntry(
+              context,
+              icon: Icons.bar_chart,
+              title: tr('Статистика стрельбы'),
+              subtitle: tr('Срезы по упражнениям, сессиям и периодам'),
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const StatisticsScreen())),
+            ),
+            if (store.isCoach || store.isAthlete) ...[
+              const SizedBox(height: 10),
+              Text(tr('Задания'),
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              _shootingEntry(
+                context,
+                icon: Icons.assignment_outlined,
+                title: tr('Задания спортсменам'),
+                subtitle: tr('Что сделать: список и отметки выполнения'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AthleteTasksScreen())),
               ),
+            ],
+            if (store.isCoach) ...[
+              const SizedBox(height: 10),
+              Text(tr('Спортсмены'),
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              _shootingEntry(
+                context,
+                icon: Icons.groups_outlined,
+                title: tr('Мои спортсмены'),
+                subtitle: tr('Подключения, дневники и статистика по каждому'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const CoachAthletesScreen())),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Строка упражнения в списке «Стрельбы»: свайп на удаление, тап открывает
+  /// историю тренировок этого упражнения.
+  Widget _exerciseTile(BuildContext context, AppDataStore store, Exercise ex) {
+    final face = TargetFace.byCode(ex.targetFaceCode);
+    final used = store.sessions.where((s) => s.exerciseId == ex.id).length;
+    return SwipeToDelete(
+      itemKey: ex.id,
+      title: tr('Удалить упражнение?'),
+      message: used == 0
+          ? tr(
+              '«{name}» будет удалено насовсем — или можно просто скрыть его из списка.',
+              {'name': ex.shownName})
+          : tr(
+              '«{name}»: {used} {p} останутся в истории. «Скрыть» — можно вернуть кнопкой «Восстановить всё из облака»; «Удалить навсегда» — стирает упражнение без возможности восстановить, тренировки останутся без его названия.',
+              {
+                'name': ex.shownName,
+                'used': used,
+                'p': _sessionsWord(used)
+              }),
+      confirmLabel: tr('Удалить навсегда'),
+      localOnlyLabel: tr('Скрыть'),
+      onConfirmed: () => store.deleteExerciseForever(ex.id),
+      onConfirmedLocalOnly: () => _deleteExercise(context, ex),
+      child: _ExerciseCard(
+        onRename: () => _rename(context, ex),
+        onMerge: () => _merge(context, ex),
+        name: ex.shownName,
+        faceName: face.name,
+        totalShots: ex.totalShots,
+        seriesSize: ex.seriesSize,
+        series: ex.series,
+        stance: _stanceFor(ex),
+        weapon: _weaponFor(face),
+        official: ex.isOfficial,
+        calcForBots: ex.calcForBots,
+        onCalcToggle: () => store.setExerciseCalcForBots(ex.id, !ex.calcForBots),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => TrainingsHistoryScreen(exercise: ex))),
+      ),
+    );
+  }
+
+  /// Строка-переход внутри «Стрельбы» (финалы, статистика, задания, спортсмены).
+  Widget _shootingEntry(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: Icon(icon, color: cs.primary),
+        title: Text(title,
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
+        subtitle: Text(subtitle, style: theme.textTheme.bodySmall),
+        trailing: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+        onTap: onTap,
       ),
     );
   }
