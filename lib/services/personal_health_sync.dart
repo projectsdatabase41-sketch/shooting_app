@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'local_db_service.dart';
+import 'secret_box.dart';
 import 'supabase_auth_service.dart';
 
 /// Одна синхронизируемая таблица: как она называется в личном Supabase, как
@@ -15,6 +16,7 @@ class SyncTable {
     this.conflict = 'id',
     this.matchColumn = 'id',
     this.mergeFields = false,
+    this.sealedColumns = const [],
   });
 
   /// Имя таблицы в проекте пользователя.
@@ -35,6 +37,11 @@ class SyncTable {
 
   /// Сливать по полям (самочувствие), а не строкой целиком.
   final bool mergeFields;
+
+  /// Чувствительные поля: в облако уходят зашифрованными (`enc1:`), локально
+  /// остаются открытыми. Ключ живёт в Keystore/Keychain устройства и в облако
+  /// не попадает (ревью Синего, пункт про 152-ФЗ).
+  final List<String> sealedColumns;
 }
 
 /// Синхронизация личных данных здоровья с **личной** базой пользователя
@@ -94,6 +101,7 @@ class PersonalHealthSync {
     conflict: 'owner_id,day',
     matchColumn: 'day',
     mergeFields: true,
+    sealedColumns: ['note'],
   );
 
   /// Планы по здоровью.
@@ -146,6 +154,11 @@ class PersonalHealthSync {
           final row = Map<String, Object?>.from(r);
           final deleted = hasDeleted ? row.remove('deleted_at') : null;
           if (deleted != null) tombstones.add('${row['id']}');
+          // Чувствительные поля в облако только зашифрованными.
+          for (final c in t.sealedColumns) {
+            final v = row[c];
+            if (v is String && v.isNotEmpty) row[c] = SecretBox.seal(v);
+          }
           body.add({
             ...row,
             'owner_id': owner,
@@ -208,6 +221,20 @@ class PersonalHealthSync {
         for (final row in rows) {
           if (row is! Map) continue;
           final cloud = Map<String, Object?>.from(row);
+          // Чувствительные поля расшифровываем; если ключа нет — строку не
+          // трогаем вовсе, иначе затрём локальные данные пустыми значениями.
+          var sealedOk = true;
+          for (final c in t.sealedColumns) {
+            final v = cloud[c];
+            if (v is! String || v.isEmpty || !SecretBox.isSealed(v)) continue;
+            final opened = SecretBox.tryOpen(v);
+            if (opened == null) {
+              sealedOk = false;
+              break;
+            }
+            cloud[c] = opened;
+          }
+          if (!sealedOk) continue;
           final cloudAt = '${cloud['updated_at'] ?? ''}';
           if (newest == null || cloudAt.compareTo(newest) > 0) newest = cloudAt;
           final id = '${cloud['id']}';

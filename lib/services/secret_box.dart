@@ -66,6 +66,26 @@ class SecretBox {
     }
   }
 
+  /// Зашифровано ли значение этим ключом.
+  static bool isSealed(String v) => v.startsWith(_prefix);
+
+  /// Расшифровать, если получилось; `null` — зашифровано, но ключа нет или он
+  /// не подходит. Нужен синхронизации: такие данные нельзя перезаписывать
+  /// пустой строкой (локальная запись главнее, пока ключ не восстановлен).
+  static String? tryOpen(String stored) {
+    if (!isSealed(stored)) return stored;
+    final key = _key;
+    if (key == null) return null;
+    try {
+      final raw = base64Decode(stored.substring(_prefix.length));
+      final box = enc.Encrypter(enc.AES(enc.Key(key), mode: enc.AESMode.gcm));
+      return utf8.decode(box.decryptBytes(enc.Encrypted(Uint8List.fromList(raw.sublist(12))),
+          iv: enc.IV(Uint8List.fromList(raw.sublist(0, 12)))));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Колонки `project_settings` и ключи `color_prefs`, значения которых — секреты.
   static const settingsColumns = {'auth_access_token', 'auth_refresh_token', 'chat_access_token', 'chat_refresh_token', 'coach_share_token'};
   static const prefKeys = {'ai_api_key', 'ai_gemini_key', 'ai_tavily_key', 'gdrive_secret', 'finals_voice_key'};

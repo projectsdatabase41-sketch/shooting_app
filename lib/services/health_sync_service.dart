@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/health_record.dart';
 import '../services/health_repository.dart';
 import '../services/local_db_service.dart';
+import '../services/secret_box.dart';
 import '../services/supabase_auth_service.dart';
 
 /// Синхронизация медкарты с **личной** базой пользователя (BYOS).
@@ -25,6 +26,35 @@ class HealthSyncService {
 
   SupabaseAuthService get _auth =>
       SupabaseAuthService(db)..clientFactory = clientFactory;
+
+  /// Чувствительные поля медкарты: диагноз, заметка и назначение уходят в
+  /// облако зашифрованными, локально остаются открытыми. Числовые показатели
+  /// (давление, пульс) в облаке хранятся числами — их не шифруем, иначе
+  /// ломаются колонки и индексы.
+  static const sealed = ['icd10', 'note', 'dose', 'frequency'];
+
+  /// Зашифровать чувствительные поля перед отправкой в облако.
+  static Map<String, Object?> _seal(Map<String, Object?> row) {
+    final out = Map<String, Object?>.from(row);
+    for (final k in sealed) {
+      final v = out[k];
+      if (v is String && v.isNotEmpty) out[k] = SecretBox.seal(v);
+    }
+    return out;
+  }
+
+  /// Расшифровать пришедшее из облака; `null` — ключа нет, трогать нечего.
+  static Map<String, Object?>? _open(Map<String, Object?> row) {
+    final out = Map<String, Object?>.from(row);
+    for (final k in sealed) {
+      final v = out[k];
+      if (v is! String || !SecretBox.isSealed(v)) continue;
+      final opened = SecretBox.tryOpen(v);
+      if (opened == null) return null;
+      out[k] = opened;
+    }
+    return out;
+  }
 
   Future<Map<String, String>?> _headers() async {
     final auth = _auth;
@@ -54,7 +84,8 @@ class HealthSyncService {
     if (owner.isEmpty) return 'Нужен вход в свою базу Supabase.';
     final repo = HealthRepository(db);
     final rows = [
-      for (final r in repo.list()) {...r.toMap(), 'owner_id': owner}
+      for (final r in repo.list())
+        {..._seal(r.toMap()), 'owner_id': owner}
     ];
     if (rows.isEmpty) return null;
     final client = clientFactory();
@@ -112,7 +143,9 @@ class HealthSyncService {
       final repo = HealthRepository(db);
       for (final row in rows) {
         if (row is! Map) continue;
-        repo.save(HealthRecord.fromMap(Map<String, Object?>.from(row)));
+        final opened = _open(Map<String, Object?>.from(row));
+        if (opened == null) continue; // ключа нет — не затираем локальное
+        repo.save(HealthRecord.fromMap(opened));
       }
       return null;
     } catch (e) {
