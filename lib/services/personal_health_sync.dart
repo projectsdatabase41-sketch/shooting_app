@@ -96,7 +96,21 @@ class PersonalHealthSync {
     mergeFields: true,
   );
 
-  static const all = [meals, dishes, workouts, selfReports];
+  /// Планы по здоровью.
+  static const plans = SyncTable(
+    remote: 'health_plans',
+    local: 'health_plans',
+    columns: ['id', 'kind', 'start', 'end', 'target', 'done', 'created_at'],
+  );
+
+  /// Результаты тестов (планка, подтягивания и т. п.).
+  static const tests = SyncTable(
+    remote: 'test_results',
+    local: 'test_results',
+    columns: ['id', 'kind', 'value', 'unit', 'occurred_at', 'note'],
+  );
+
+  static const all = [meals, dishes, workouts, selfReports, plans, tests];
 
   Map<String, String>? _headers(String token) => {
         'apikey': auth.anonKey,

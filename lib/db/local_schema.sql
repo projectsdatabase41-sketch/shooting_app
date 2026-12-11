@@ -498,7 +498,9 @@ CREATE TABLE IF NOT EXISTS health_plans (
   end        TEXT,
   target     TEXT NOT NULL DEFAULT '',
   done       INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  updated_at TEXT,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS test_results (
@@ -507,7 +509,9 @@ CREATE TABLE IF NOT EXISTS test_results (
   value       REAL NOT NULL DEFAULT 0,
   unit        TEXT NOT NULL DEFAULT '',
   occurred_at TEXT NOT NULL,
-  note        TEXT NOT NULL DEFAULT ''
+  note        TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT,
+  deleted_at  TEXT
 );
 
 -- Ежедневные напоминания пространства «Здоровье».

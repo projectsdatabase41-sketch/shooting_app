@@ -88,6 +88,8 @@ class LocalDbService {
       },
       'reminders': {'weekdays': 'TEXT'},
       'self_reports': {'field_versions': 'TEXT'},
+      'health_plans': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
+      'test_results': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'nutrition_meals': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'nutrition_dishes': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'health_inbox': {
