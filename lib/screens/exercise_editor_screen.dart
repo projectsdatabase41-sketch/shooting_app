@@ -36,6 +36,9 @@ class _ExerciseEditorScreenState extends State<ExerciseEditorScreen> {
   bool _simple = true;
   final _totalShots = TextEditingController(text: '60');
   final _seriesSize = TextEditingController(text: '10');
+  /// Зачётных серий (отзыв 13: непонятно, зачем «всего выстрелов»).
+  /// Итог считается как серии × выстрелов в серии, а пристрелка — отдельно.
+  final _seriesCount = TextEditingController(text: '6');
 
   /// Режим пристрелки для первой серии. Применяется только в простом
   /// режиме и если первая серия — пристрелка (counts == false).
@@ -56,6 +59,7 @@ class _ExerciseEditorScreenState extends State<ExerciseEditorScreen> {
   void dispose() {
     _name.dispose();
     _totalShots.dispose();
+    _seriesCount.dispose();
     _seriesSize.dispose();
     _sightingMinutes.dispose();
     _sightingShots.dispose();
@@ -81,9 +85,15 @@ class _ExerciseEditorScreenState extends State<ExerciseEditorScreen> {
     final Exercise created;
     if (_simple) {
       // Строим серии вручную, чтобы учесть выбранный режим пристрелки.
-      final totalShots = int.tryParse(_totalShots.text) ?? 60;
+      // Отзыв 13: считаем от зачётных серий, а не от «всего выстрелов».
       final seriesSize = int.tryParse(_seriesSize.text) ?? 10;
-      final seriesCount = seriesSize <= 0 ? 1 : (totalShots / seriesSize).ceil();
+      final seriesCount = int.tryParse(_seriesCount.text) ??
+          ((int.tryParse(_totalShots.text) ?? 60) /
+                  (seriesSize <= 0 ? 1 : seriesSize))
+              .ceil();
+      final totalShots = seriesSize > 0 && seriesCount > 0
+          ? seriesCount * seriesSize
+          : (int.tryParse(_totalShots.text) ?? 60);
       final specs = <SeriesSpec>[];
       if (_sightingMode != SightingMode.none) {
         // Значения из полей под выбором режима; при пустом/нулевом вводе
@@ -278,17 +288,27 @@ class _ExerciseEditorScreenState extends State<ExerciseEditorScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            TextField(
-              controller: _totalShots,
-              decoration: InputDecoration(labelText: tr('Всего выстрелов')),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _seriesSize,
-              decoration: InputDecoration(labelText: tr('Выстрелов в серии')),
-              keyboardType: TextInputType.number,
-            ),
+            // Отзывы 13: «зачётных серий» вместо «всего выстрелов», и оба поля
+            // в одной строке — места хватает.
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _seriesCount,
+                  decoration:
+                      InputDecoration(labelText: tr('Зачётных серий')),
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _seriesSize,
+                  decoration:
+                      InputDecoration(labelText: tr('Выстрелов в серии')),
+                  keyboardType: TextInputType.number,
+                ),
+              ),
+            ]),
           ] else ...[
             Text(
               tr('Серии идут сверху вниз. Каждая заканчивается либо по числу выстрелов, либо по времени. Снятый зачёт означает, что серия записывается и видна на мишени, но в сумму и статистику не идёт.'),
