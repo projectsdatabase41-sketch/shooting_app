@@ -236,33 +236,22 @@ class _ExerciseEditorScreenState extends State<ExerciseEditorScreen> {
               style: theme.textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
-            SegmentedButton<SightingMode>(
-              segments: [
-                ButtonSegment(
-                  value: SightingMode.none,
-                  label: Text(tr('Без пристрелки')),
-                  icon: const Icon(Icons.close),
+            // Отзыв 13: каждая кнопка круглая со значком, при выборе
+            // раздвигается в овал и показывает текст вместо значка.
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in const [
+                (mode: SightingMode.none, icon: Icons.close, label: 'Нет'),
+                (mode: SightingMode.byTime, icon: Icons.timer, label: 'По времени'),
+                (mode: SightingMode.byShots, icon: Icons.numbers, label: 'По выстрелам'),
+                (mode: SightingMode.byReadiness, icon: Icons.check_circle, label: 'По готовности'),
+              ])
+                _SightingButton(
+                  icon: e.icon,
+                  label: tr(e.label),
+                  selected: _sightingMode == e.mode,
+                  onTap: () => setState(() => _sightingMode = e.mode),
                 ),
-                ButtonSegment(
-                  value: SightingMode.byTime,
-                  label: Text(tr('По времени')),
-                  icon: const Icon(Icons.timer),
-                ),
-                ButtonSegment(
-                  value: SightingMode.byShots,
-                  label: Text(tr('По выстрелам')),
-                  icon: const Icon(Icons.numbers),
-                ),
-                ButtonSegment(
-                  value: SightingMode.byReadiness,
-                  label: Text(tr('По готовности')),
-                  icon: const Icon(Icons.check_circle),
-                ),
-              ],
-              selected: {_sightingMode},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => setState(() => _sightingMode = v.first),
-            ),
+            ]),
             // Своя длительность/количество пристрелки — поля появляются
             // только у выбранного режима, чтобы не путать с полями серии.
             if (_sightingMode == SightingMode.byTime) ...[
@@ -468,6 +457,51 @@ class _SeriesCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Круглая кнопка пристрелки: не выбрана — только значок, выбрана — овал
+/// с подписью (отзыв 13).
+class _SightingButton extends StatelessWidget {
+  const _SightingButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: EdgeInsets.symmetric(horizontal: selected ? 14 : 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+              color: selected ? cs.primary : cs.outlineVariant),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon,
+              size: 18,
+              color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant),
+          if (selected) ...[
+            const SizedBox(width: 8),
+            Text(label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: cs.onPrimaryContainer, fontWeight: FontWeight.w700)),
+          ],
+        ]),
       ),
     );
   }
