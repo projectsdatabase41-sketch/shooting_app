@@ -222,10 +222,11 @@ class AppTheme {
       ),
       // Режим «стекло»: окна полупрозрачные (размытие за ними — в glass_route.dart), чуть мутнее плиток.
       popupMenuTheme: GlassTheme.enabled
-          ? base.popupMenuTheme.copyWith(color: cs.surfaceContainerLow.withValues(alpha: (GlassTheme.windowAlpha + 0.1).clamp(0.5, 0.97).toDouble()), surfaceTintColor: Colors.transparent)
+          ? base.popupMenuTheme.copyWith(color: cs.surfaceContainerLow, surfaceTintColor: Colors.transparent)
           : base.popupMenuTheme,
       dialogTheme: base.dialogTheme.copyWith(
-        backgroundColor: GlassTheme.enabled ? cs.surfaceContainerLow.withValues(alpha: GlassTheme.windowAlpha) : cs.surfaceContainerLow,
+        // Отзыв 13: окна не должны быть полупрозрачными — читать невозможно.
+        backgroundColor: cs.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -339,7 +340,8 @@ class AppTheme {
             borderRadius: BorderRadius.circular(radiusMedium)),
       ),
       bottomSheetTheme: base.bottomSheetTheme.copyWith(
-        backgroundColor: GlassTheme.enabled ? cs.surfaceContainerLow.withValues(alpha: GlassTheme.windowAlpha) : cs.surfaceContainerLow,
+        // Отзыв 13: окна не должны быть полупрозрачными — читать невозможно.
+        backgroundColor: cs.surfaceContainerLow,
         modalBackgroundColor: GlassTheme.enabled ? cs.surfaceContainerLow.withValues(alpha: GlassTheme.windowAlpha) : null,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
