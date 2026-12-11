@@ -235,6 +235,17 @@ class _FinalRoomViewState extends State<FinalRoomView> {
           Text(_timeOf(s), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         ]),
         actions: [
+          // Отзыв 13: «кнопка старта где?» — команда «Начать/Далее» видна и на
+          // странице таблицы, а не только на мишени: ведущий мог остаться на
+          // таблице и не найти, чем начать.
+          if (widget.onNext != null && s.phase != 'finished')
+            TextButton(
+              onPressed: widget.onNext,
+              child: Text(
+                _nextLabel(s.phase, s.secondsLeft, s.paused),
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
           ...widget.extraActions,
           if (widget.onPause != null) IconButton(icon: Icon(s.paused ? Icons.play_arrow : Icons.pause), onPressed: widget.onPause),
           if (canRequestPause) IconButton(tooltip: tr('Остановить время (неисправность)'), icon: const Icon(Icons.pause_circle_outline), onPressed: _askPause),
