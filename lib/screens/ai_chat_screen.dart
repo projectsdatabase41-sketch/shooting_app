@@ -41,6 +41,7 @@ import '../i18n/i18n.dart';
 import '../voice/voice_control.dart';
 import '../widgets/messenger_bubble.dart';
 import '../widgets/voice_recording_indicator.dart';
+import 'health_inbox_screen.dart';
 
 /// Чат с ассистентом по результатам стрельбы.
 ///
@@ -505,6 +506,15 @@ class _AiChatBodyState extends State<_AiChatBody> {
                 .titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
         actions: [
+          // «Записать как есть» — быстрый бардак прямо из чата с ИИ, без
+          // отдельного экрана в здоровье (решение владельца 11.12: записи —
+          // это основной чат, ИИ сам разложит их по пространствам).
+          GlassCircleButton(
+            icon: const Icon(Icons.post_add_outlined),
+            tooltip: tr('Записать как есть (ИИ разложит по пространствам)'),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const HealthInboxScreen())),
+          ),
           _ModelPickerButton(settings: vm.service.settings),
           GlassCircleButton(
             icon: const Icon(Icons.delete_sweep_outlined),
