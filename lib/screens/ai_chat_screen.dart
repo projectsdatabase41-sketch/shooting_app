@@ -10,6 +10,7 @@ import '../widgets/glass_route.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import '../logic/friendly_error.dart';
+import '../logic/ai_space_summary.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -141,6 +142,16 @@ class AiChatScreen extends StatelessWidget {
           ownerLabel: ownerLabel,
           athletes: athletes,
           comments: comments,
+          // Решение владельца 11.12: из главного экрана ИИ видит все
+          // пространства короткими строками; из тренировки — акцент на ней,
+          // а про остальное честно сказано, что не загружено (токены).
+          spaceNotes: scope == AiScope.general
+              ? AiSpaceSummary.build(store.db)
+              : const [
+                  'other spaces (health, nutrition, plans) are not loaded in this '
+                      'focused chat; if the question is about them, say so and ask '
+                      'the user to open that section',
+                ],
         ));
     return _AiChatBody(embedded: embedded, coachMode: coachMode);
   }

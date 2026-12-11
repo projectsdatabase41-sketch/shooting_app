@@ -108,6 +108,12 @@ class AiContext {
   /// Используется в режиме тренера, где комментарии приходят отдельно от RPC.
   final List<Map<String, dynamic>> comments;
 
+  /// Сжатые сводки других пространств (здоровье, питание, нагрузка, планы,
+  /// тесты). Решение владельца 11.12: из главного экрана ИИ видит все
+  /// пространства, из тренировки — акцент на ней, а остальное показывается
+  /// несколькими строками, чтобы не жечь токены и не мешать ответу.
+  final List<String> spaceNotes;
+
   const AiContext({
     required this.scope,
     required this.allSessions,
@@ -122,6 +128,7 @@ class AiContext {
     this.ownerLabel,
     this.athletes = const [],
     this.comments = const [],
+    this.spaceNotes = const [],
   });
 
   /// Только для того, чтобы дописать сводки прошлых разговоров ПОСЛЕ
@@ -141,6 +148,7 @@ class AiContext {
         existingExercises: existingExercises,
         ownerLabel: ownerLabel,
         athletes: athletes,
+        spaceNotes: spaceNotes,
       );
 
   /// Сколько выстрелов текущей тренировки отдаём координатами.
@@ -563,6 +571,16 @@ Notes: only when explicitly asked to save a note, add a ```note block at the end
     final tint = BackdropTint.snapshot();
     b.writeln(
         'appearance=${tint.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
+
+    // Другие пространства — коротко и отдельно от тренировки: вопрос может быть
+    // про здоровье или питание, но пересказывать их без просьбы не нужно.
+    if (spaceNotes.isNotEmpty) {
+      b.writeln('spaces (other areas of the app, one line each; use only when '
+          'the question touches them, do not recite):');
+      for (final line in spaceNotes) {
+        b.writeln('  $line');
+      }
+    }
 
     final f = face;
     if (f != null) {
