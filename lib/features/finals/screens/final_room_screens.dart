@@ -1007,7 +1007,15 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                     onChanged: started ? null : (v) => setState(() => _maxSpec = v.round()),
                   ),
                 ),
-              if (_public && !started)
+              // Отзыв 13: изготовка и калибр — не про зрителей, а про табло.
+              // Выносим их отдельным блоком с подписью, чтобы не читались как
+              // часть настройки зрителей.
+              if (_public && !started) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(tr('Для табло (уточняет упражнение)'),
+                      style: theme.textTheme.labelMedium),
+                ),
                 Row(
                   children: [
                     Expanded(
@@ -1029,6 +1037,7 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                     ),
                   ],
                 ),
+              ],
               if (FinalsBle.canBridge)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
