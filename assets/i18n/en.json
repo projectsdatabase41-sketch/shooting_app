@@ -498,6 +498,7 @@
   "Для поиска в интернете нужен ключ Gemini: Настройки → ИИ": "To search online need Gemini key: Settings → AI",
   "Для публикации нужен связанный тренер (или не менее {n} выстрелов в ваших тренировках на этой мишени)": "Publishing requires a linked coach (or at least {n} shots in your trainings on this target)",
   "Для светлой темы": "For the light theme",
+  "Для табло (уточняет упражнение)": "For the board (specifies the exercise)",
   "Для тёмной темы": "For the dark theme",
   "Для этого языка нет пакета": "No package for this language",
   "Для этой мишени определение пробоин по фото не работает — добавьте точки вручную.": "For this target, hit detection from photo doesn't work — add points manually.",
