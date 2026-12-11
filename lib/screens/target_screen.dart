@@ -807,11 +807,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         ),
       ),
       const SizedBox(width: 6),
-      if (vm.session.status == SessionStatus.paused)
-        _Blink(child: _timePill(context, vm))
-      else
-        _timePill(context, vm),
-      const SizedBox(width: 96),
+      // Отзыв 13: время не должно заходить под кнопку плей/пауза —
+      // даём пилюле гибкую ширину и уменьшаем зарезервированное место.
+      Flexible(child: vm.session.status == SessionStatus.paused
+          ? _Blink(child: _timePill(context, vm))
+          : _timePill(context, vm)),
+      const SizedBox(width: 84),
     ]);
   }
 
@@ -824,12 +825,16 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: cs.outlineVariant),
       ),
-      child: Text(
-        _landscapeTimeLabel(vm),
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-          fontFeatures: [FontFeature.tabularFigures()],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          _landscapeTimeLabel(vm),
+          maxLines: 1,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );

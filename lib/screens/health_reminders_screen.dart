@@ -106,7 +106,19 @@ class _HealthRemindersScreenState extends State<HealthRemindersScreen> {
               icon: const Icon(Icons.add_alarm),
               label: Text(tr('Добавить напоминание')),
             ),
-            if (!ReminderService.supported)
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final error = await _service.testNotification();
+                if (!mounted) return;
+                messenger.showSnackBar(SnackBar(
+                  content: Text(error ?? tr('Уведомление показано — проверьте шторку')),
+                ));
+              },
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: Text(tr('Проверить уведомление')),
+            ),            if (!ReminderService.supported)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(

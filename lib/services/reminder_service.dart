@@ -79,6 +79,43 @@ class ReminderService {
     _ready = true;
   }
 
+  /// Проверка уведомлений (отзыв 13: «уведомления не приходят»).
+  ///
+  /// Показывает уведомление сразу и по пути проверяет, разрешены ли они в
+  /// системе: на Android 13+ разрешение спрашивается отдельно, и без него
+  /// напоминания молча не приходят. Возвращает текст ошибки или `null`.
+  Future<String?> testNotification() async {
+    if (!supported) return 'На этой платформе уведомления не поддержаны';
+    await init();
+    try {
+      final impl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (impl != null) {
+        var enabled = await impl.areNotificationsEnabled() ?? true;
+        if (!enabled) {
+          await impl.requestNotificationsPermission();
+          enabled = await impl.areNotificationsEnabled() ?? true;
+        }
+        if (!enabled) {
+          return 'Уведомления запрещены в системе — разрешите их для приложения';
+        }
+      }
+      await _plugin.show(
+        7999,
+        'Проверка напоминаний',
+        'Если вы это видите, уведомления работают',
+        const NotificationDetails(
+          android: AndroidNotificationDetails(_channelId, 'Напоминания',
+              channelDescription: 'Пора есть, зарядка и другие напоминания',
+              importance: Importance.max, priority: Priority.high),
+          iOS: DarwinNotificationDetails(),
+        ),
+      );
+      return null;
+    } catch (e) {
+      return 'Не удалось показать уведомление: $e';
+    }
+  }
   Future<void> rescheduleAll(List<Reminder> reminders) async {
     if (!supported) return;
     await init();
