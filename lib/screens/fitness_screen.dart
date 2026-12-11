@@ -69,12 +69,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     );
     if (choice == null || !mounted) return;
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
-    final tables = [
-      PersonalHealthSync.workouts,
-      PersonalHealthSync.meals,
-      PersonalHealthSync.dishes,
-    ];
-    final error = choice == 'push' ? await sync.push(tables: tables) : await sync.pull(tables: tables);
+    final error = choice == 'push' ? await sync.push() : await sync.pull();
     if (!mounted) return;
     _reload();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(

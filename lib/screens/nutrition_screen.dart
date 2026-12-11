@@ -69,17 +69,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
     );
     if (choice == null || !mounted) return;
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+    // Всё, что синхронизируется сейчас: питание, блюда, физупражнения и самочувствие.
     final error = choice == 'push'
-        ? await sync.push(tables: [
-            PersonalHealthSync.meals,
-            PersonalHealthSync.dishes,
-            PersonalHealthSync.workouts,
-          ])
-        : await sync.pull(tables: [
-            PersonalHealthSync.meals,
-            PersonalHealthSync.dishes,
-            PersonalHealthSync.workouts,
-          ]);
+        ? await sync.push()
+        : await sync.pull();
     if (!mounted) return;
     _reload();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
