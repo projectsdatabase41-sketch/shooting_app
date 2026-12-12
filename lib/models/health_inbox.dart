@@ -38,6 +38,10 @@ class InboxNote {
   /// Закреплена: держится сверху списка (отзыв 13).
   final bool pinned;
 
+  /// Аудио: длительность и волна (отзыв 20 — запись как в мессенджере).
+  final int audioMs;
+  final String wave;
+
   const InboxNote({
     required this.id,
     required this.createdAt,
@@ -50,6 +54,8 @@ class InboxNote {
     this.space = '',
     this.transcript = '',
     this.pinned = false,
+    this.audioMs = 0,
+    this.wave = '',
   });
 
   bool get isNew => status == 'new';
@@ -67,6 +73,8 @@ class InboxNote {
         'space': space,
         'transcript': transcript,
         'pinned': pinned ? 1 : 0,
+        'audio_ms': audioMs,
+        'wave': wave,
       };
 
   static InboxNote fromMap(Map<String, Object?> m) => InboxNote(
@@ -82,6 +90,8 @@ class InboxNote {
         space: '${m['space'] ?? ''}',
         transcript: '${m['transcript'] ?? ''}',
         pinned: (m['pinned'] as num?)?.toInt() == 1,
+        audioMs: (m['audio_ms'] as num?)?.toInt() ?? 0,
+        wave: '${m['wave'] ?? ''}',
       );
 }
 

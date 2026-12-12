@@ -540,7 +540,10 @@ CREATE TABLE IF NOT EXISTS health_inbox (
   kind       TEXT NOT NULL DEFAULT 'note',
   space      TEXT NOT NULL DEFAULT '',
   transcript TEXT NOT NULL DEFAULT '',
-  pinned     INTEGER NOT NULL DEFAULT 0
+  pinned     INTEGER NOT NULL DEFAULT 0,
+  -- Запись голоса как в мессенджере: длительность и волна для карточки.
+  audio_ms   INTEGER NOT NULL DEFAULT 0,
+  wave       TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS health_inbox_suggestions (

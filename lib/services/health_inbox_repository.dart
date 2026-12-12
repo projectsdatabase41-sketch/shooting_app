@@ -21,13 +21,14 @@ class HealthInboxRepository {
 
   void saveNote(InboxNote note) => db.db.execute(
         'INSERT INTO health_inbox '
-        '(id, created_at, source, raw_text, status, error, file_path, kind, space, transcript, pinned) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+        '(id, created_at, source, raw_text, status, error, file_path, kind, space, transcript, pinned, audio_ms, wave) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
         'ON CONFLICT(id) DO UPDATE SET status = excluded.status, '
         'error = excluded.error, raw_text = excluded.raw_text, '
         'file_path = excluded.file_path, kind = excluded.kind, '
         'space = excluded.space, transcript = excluded.transcript, '
-        'pinned = excluded.pinned',
+        'pinned = excluded.pinned, audio_ms = excluded.audio_ms, '
+        'wave = excluded.wave',
         [
           note.id,
           note.createdAt.toUtc().toIso8601String(),
@@ -40,6 +41,8 @@ class HealthInboxRepository {
           note.space,
           note.transcript,
           note.pinned ? 1 : 0,
+          note.audioMs,
+          note.wave,
         ],
       );
 

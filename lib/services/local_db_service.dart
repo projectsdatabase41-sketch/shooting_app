@@ -98,6 +98,8 @@ class LocalDbService {
         'space': "TEXT NOT NULL DEFAULT ''",
         'transcript': "TEXT NOT NULL DEFAULT ''",
         'pinned': 'INTEGER NOT NULL DEFAULT 0',
+        'audio_ms': 'INTEGER NOT NULL DEFAULT 0',
+        'wave': "TEXT NOT NULL DEFAULT ''",
       },
       'fitness_workouts': {
         'activity': "TEXT NOT NULL DEFAULT 'strength'",

@@ -1,8 +1,11 @@
 import 'in_app_file_picker_screen.dart';
+import 'audio_player_screen.dart';
+import '../widgets/voice_bubble.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../features/ai/voice/voice_control.dart';
+import '../services/voice_recorder.dart';
 import '../i18n/i18n.dart';
 import '../models/fitness_workout.dart';
 import '../models/health_inbox.dart';
@@ -50,7 +53,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   void _reload() => setState(() => _notes = _repo.notes());
 
   Future<void> _add() async {
-    final picked = await showDialog<({String text, String filePath, bool voice})>(
+    final picked = await showDialog<
+        ({String text, String filePath, bool voice, String audioPath, int audioMs, String wave})>(
       context: context,
       builder: (_) => const _NoteDialog(),
     );
@@ -67,6 +71,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       rawText: picked.text.trim(),
       filePath: picked.filePath,
       transcript: picked.voice ? picked.text.trim() : '',
+      audioMs: picked.audioMs,
+      wave: picked.wave,
     ));
     _reload();
   }
@@ -278,7 +284,28 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                 Text(n.space, style: theme.textTheme.labelSmall),
               ],
             ]),
-            if (n.transcript.isNotEmpty && n.rawText.isNotEmpty)
+            // Аудиозапись: длительность и кнопка прослушивания (отзыв 20).
+            if (n.audioMs > 0 && n.filePath.isNotEmpty)
+              Row(children: [
+                Icon(Icons.graphic_eq, size: 16, color: cs.primary),
+                const SizedBox(width: 6),
+                Text('${(n.audioMs / 1000).toStringAsFixed(1)} с',
+                    style: theme.textTheme.labelSmall),
+                const SizedBox(width: 8),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => AudioPlayerScreen(
+                      name: n.id,
+                      size: null,
+                      load: () async => MediaSource(path: n.filePath, mime: 'audio/mp4'),
+                    ),
+                  )),
+                  child: Text(tr('Слушать')),
+                ),
+              ]),            if (n.transcript.isNotEmpty && n.rawText.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(n.rawText,
@@ -361,6 +388,11 @@ class _NoteDialogState extends State<_NoteDialog> {
   /// Надиктовано голосом — в записи сохраним расшифровку (отзыв 13).
   bool _voiceUsed = false;
 
+  /// Аудиозапись как в мессенджере (отзыв 20): файл, секунды, волна.
+  VoiceClip? _clip;
+  bool _recording = false;
+  final VoiceRecorder _recorder = VoiceRecorder();
+
   @override
   void dispose() {
     _text.dispose();
@@ -385,6 +417,28 @@ class _NoteDialogState extends State<_NoteDialog> {
     setState(() => _voiceUsed = true);
   }
 
+  /// Запись голоса: первое нажатие — начать, второе — остановить. Готовый
+  /// клип показывается дорожкой, его можно удалить (отзыв 20).
+  Future<void> _toggleRecord() async {
+    if (!_recording) {
+      final ok = await _recorder.start();
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('Микрофон недоступен — проверьте разрешение'))));
+        return;
+      }
+      setState(() => _recording = true);
+      return;
+    }
+    final clip = await _recorder.stop();
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _clip = clip;
+      if (clip != null) _voiceUsed = true;
+    });
+  }
   Future<void> _attach() async {
     // Отзыв 13: не открываем системный проводник — выбираем файл внутри
     // приложения, с поиском по имени и расширению.
@@ -413,15 +467,37 @@ class _NoteDialogState extends State<_NoteDialog> {
           Row(
             children: [
               IconButton(
-                tooltip: tr('Голосом'),
+                tooltip: _recording ? tr('Остановить запись') : tr('Записать голос'),
+                onPressed: _toggleRecord,
+                icon: Icon(_recording ? Icons.stop_circle : Icons.mic,
+                    color: _recording ? Theme.of(context).colorScheme.error : null),
+              ),
+              IconButton(
+                tooltip: tr('Надиктовать в текст'),
                 onPressed: _listening ? null : _voice,
-                icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+                icon: Icon(_listening ? Icons.mic : Icons.text_fields),
               ),
               IconButton(
                 tooltip: tr('Прикрепить файл'),
                 onPressed: _attach,
                 icon: const Icon(Icons.attach_file),
               ),
+              if (_clip != null)
+                Expanded(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.graphic_eq,
+                        size: 18, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 6),
+                    Text('${_clip!.seconds.toStringAsFixed(1)} с',
+                        style: Theme.of(context).textTheme.labelSmall),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: tr('Удалить запись'),
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(() => _clip = null),
+                    ),
+                  ]),
+                ),
               if (_filePath.isNotEmpty)
                 Expanded(
                   child: Text(name,
@@ -439,7 +515,14 @@ class _NoteDialogState extends State<_NoteDialog> {
         FilledButton(
             onPressed: () => Navigator.pop(
                 context,
-                (text: _text.text, filePath: _filePath, voice: _voiceUsed)),
+                (
+                  text: _text.text,
+                  filePath: _clip?.path ?? _filePath,
+                  voice: _voiceUsed || _clip != null,
+                  audioPath: _clip?.path ?? '',
+                  audioMs: ((_clip?.seconds ?? 0) * 1000).round(),
+                  wave: _clip?.wave ?? '',
+                )),
             child: Text(tr('Сохранить'))),
       ],
     );
