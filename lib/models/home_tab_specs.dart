@@ -75,6 +75,11 @@ const Map<String, HomeTabSpec> homeTabSpecs = {
   'news': HomeTabSpec(icon: Icons.newspaper_outlined, label: /*tr*/ 'Новости'),
   'pdf': HomeTabSpec(
       icon: Icons.picture_as_pdf_outlined, label: /*tr*/ 'PDF-инструменты'),
+  // Отзыв 14 («невидимая кнопка»): 'services' есть в allTabIds и открывает
+  // экран сервисов, но описания не было — плитка рисовалась пустой, а её
+  // ячейка принимала перетаскивание. Теперь у неё есть значок и подпись.
+  'services': HomeTabSpec(
+      icon: Icons.widgets_outlined, label: /*tr*/ 'Сервисы'),
   'health': HomeTabSpec(
       icon: Icons.monitor_heart_outlined, label: /*tr*/ 'Здоровье'),
   'medical': HomeTabSpec(

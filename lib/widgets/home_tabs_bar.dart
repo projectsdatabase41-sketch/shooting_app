@@ -469,7 +469,15 @@ class _HomeTileGridState extends State<HomeTileGrid> {
   /// не крестфейд одного виджета в другой.
   @override
   Widget build(BuildContext context) {
-    final ids = widget.vm.visible;
+    // Отзыв 14/13: в списке видимых могли остаться id без описания — плитка
+    // рисовалась пустой (SizedBox.shrink), но ячейка с DragTarget и
+    // LongPressDraggable оставалась: получалась «невидимая кнопка», в которую
+    // можно перетащить другую плитку. Такие id в сетку не пускаем.
+    final allIds = widget.vm.visible;
+    final ids = [
+      for (final id in allIds)
+        if (widget.specs[id] != null) id
+    ];
     final preview = _previewOrder(ids);
     _preview = preview;
     final screenW = MediaQuery.sizeOf(context).width;
@@ -496,7 +504,15 @@ class _HomeTileGridState extends State<HomeTileGrid> {
           Rect rectFor(int index) {
             final row = index ~/ _crossAxisCount;
             final col = index % _crossAxisCount;
-            final x = _padding + col * (tileSize + _spacing);
+            // Неполный последний ряд центрируем (отзыв: «второй ряд из трёх
+            // плиток прижат влево»). Полный ряд остаётся ровно на месте:
+            // его ширина равна maxWidth - 2·padding, значит x == padding.
+            final total = preview.length;
+            final inRow = math.min(
+                _crossAxisCount, math.max(0, total - row * _crossAxisCount));
+            final rowWidth = inRow * tileSize + (inRow - 1) * _spacing;
+            final x = (constraints.maxWidth - rowWidth) / 2 +
+                col * (tileSize + _spacing);
             final y = _padding + row * (tileSize + _spacing);
             return Rect.fromLTWH(x, y, tileSize, tileSize);
           }
@@ -534,6 +550,9 @@ class _HomeTileGridState extends State<HomeTileGrid> {
   }
 
   Widget _buildTile(BuildContext context, String id, int index) {
+    // Отзыв 14: без описания плитку не рисуем вовсе — иначе ячейка с
+    // DragTarget остаётся и становится «невидимой кнопкой».
+    if (widget.specs[id] == null) return const SizedBox.shrink();
     // Плитка на 20% меньше своей ячейки (решение пользователя) —
     // FractionallySizedBox вместо уменьшения самой сетки: разница уходит
     // в отступ вокруг плитки, а не в размер занимаемого места.
@@ -549,12 +568,15 @@ class _HomeTileGridState extends State<HomeTileGrid> {
             if (slot >= 0 && _hoverIndex != slot) setState(() => _hoverIndex = slot);
           },
           onAcceptWithDetails: (details) {
+            // Двигаем по id цели: индексы в отфильтрованном списке и в
+            // vm.visible не совпадают, если остались id без описания.
             final oldIndex = widget.vm.visible.indexOf(details.data);
-            final slot = _hoverIndex ?? _preview.indexOf(id);
+            final targetIndex = widget.vm.visible.indexOf(id);
             setState(() => _hoverIndex = null);
-            if (oldIndex < 0 || slot < 0 || slot == oldIndex) return;
-            // vm.move ждёт «вставить перед индексом» (как у ReorderableListView): вперёд — на 1 дальше.
-            widget.vm.move(oldIndex, slot > oldIndex ? slot + 1 : slot);
+            if (oldIndex < 0 || targetIndex < 0 || oldIndex == targetIndex) return;
+            // «Вставить перед индексом»: вперёд — на 1 дальше.
+            widget.vm.move(
+                oldIndex, targetIndex > oldIndex ? targetIndex + 1 : targetIndex);
           },
           builder: (context, candidateData, rejectedData) =>
               LongPressDraggable<String>(
