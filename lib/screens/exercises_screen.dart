@@ -120,6 +120,29 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
+            // Отзыв 13 (14в): «как начать?» — три шага, пока ничего не сделано.
+            if (store.sessions.isEmpty && list.isNotEmpty)
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('С чего начать'),
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      Text(
+                        tr('1. Выберите упражнение ниже и начните тренировку. '
+                            '2. Новое упражнение — через «⋮» справа вверху. '
+                            '3. Финал — в разделе «Финалы» ниже.'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (list.isEmpty)
               EmptyState(
                 icon: Icons.fitness_center,
