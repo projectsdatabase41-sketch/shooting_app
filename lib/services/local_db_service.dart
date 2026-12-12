@@ -94,6 +94,10 @@ class LocalDbService {
       'nutrition_dishes': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'health_inbox': {
         'file_path': "TEXT NOT NULL DEFAULT ''",
+        'kind': "TEXT NOT NULL DEFAULT 'note'",
+        'space': "TEXT NOT NULL DEFAULT ''",
+        'transcript': "TEXT NOT NULL DEFAULT ''",
+        'pinned': 'INTEGER NOT NULL DEFAULT 0',
       },
       'fitness_workouts': {
         'activity': "TEXT NOT NULL DEFAULT 'strength'",

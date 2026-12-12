@@ -535,7 +535,12 @@ CREATE TABLE IF NOT EXISTS health_inbox (
   raw_text   TEXT NOT NULL DEFAULT '',
   status     TEXT NOT NULL DEFAULT 'new',
   error      TEXT NOT NULL DEFAULT '',
-  file_path  TEXT NOT NULL DEFAULT ''
+  file_path  TEXT NOT NULL DEFAULT '',
+  -- Отзыв 13: тип записи, пространство, расшифровка голоса и закрепление.
+  kind       TEXT NOT NULL DEFAULT 'note',
+  space      TEXT NOT NULL DEFAULT '',
+  transcript TEXT NOT NULL DEFAULT '',
+  pinned     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS health_inbox_suggestions (

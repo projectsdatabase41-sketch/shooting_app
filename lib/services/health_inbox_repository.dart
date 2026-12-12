@@ -11,7 +11,7 @@ class HealthInboxRepository {
 
   List<InboxNote> notes({int limit = 100}) {
     final rows = db.db.select(
-      'SELECT * FROM health_inbox ORDER BY created_at DESC LIMIT ?',
+      'SELECT * FROM health_inbox ORDER BY pinned DESC, created_at DESC LIMIT ?',
       [limit],
     );
     return [
@@ -21,11 +21,13 @@ class HealthInboxRepository {
 
   void saveNote(InboxNote note) => db.db.execute(
         'INSERT INTO health_inbox '
-        '(id, created_at, source, raw_text, status, error, file_path) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?) '
+        '(id, created_at, source, raw_text, status, error, file_path, kind, space, transcript, pinned) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
         'ON CONFLICT(id) DO UPDATE SET status = excluded.status, '
         'error = excluded.error, raw_text = excluded.raw_text, '
-        'file_path = excluded.file_path',
+        'file_path = excluded.file_path, kind = excluded.kind, '
+        'space = excluded.space, transcript = excluded.transcript, '
+        'pinned = excluded.pinned',
         [
           note.id,
           note.createdAt.toUtc().toIso8601String(),
@@ -34,8 +36,21 @@ class HealthInboxRepository {
           note.status,
           note.error,
           note.filePath,
+          note.kind,
+          note.space,
+          note.transcript,
+          note.pinned ? 1 : 0,
         ],
       );
+
+  /// Закрепить запись (держится сверху списка, отзыв 13).
+  void setPinned(String id, bool pinned) => db.db.execute(
+      'UPDATE health_inbox SET pinned = ? WHERE id = ?',
+      [pinned ? 1 : 0, id]);
+
+  /// Сохранить расшифровку голоса (отзыв 13).
+  void setTranscript(String id, String transcript) => db.db.execute(
+      'UPDATE health_inbox SET transcript = ? WHERE id = ?', [transcript, id]);
 
   void deleteNote(String id) {
     db.db.execute('DELETE FROM health_inbox_suggestions WHERE inbox_id = ?',

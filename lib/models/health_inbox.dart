@@ -14,6 +14,30 @@ class InboxNote {
   final String filePath;
   final String error;
 
+  /// Тип записи (отзыв 13): заметка, задание, журнал, мысль, файл. ИИ может
+  /// уточнить его при разборе — здесь он как подсказка для списка.
+  final String kind; // note | task | log | thought | file
+
+  static const kindTitles = <String, String>{
+    'note': 'Заметка',
+    'task': 'Задание',
+    'log': 'Журнал',
+    'thought': 'Мысль',
+    'file': 'Файл',
+  };
+
+  String get kindTitle => kindTitles[kind] ?? kind;
+
+  /// К какому пространству отнести (shooting/health/nutrition/notes/...).
+  final String space;
+
+  /// Расшифровка голоса: показываем в списке, чтобы понимать, о чём запись
+  /// (отзыв 13), и чтобы ИИ не гонять аудио повторно.
+  final String transcript;
+
+  /// Закреплена: держится сверху списка (отзыв 13).
+  final bool pinned;
+
   const InboxNote({
     required this.id,
     required this.createdAt,
@@ -22,6 +46,10 @@ class InboxNote {
     this.status = 'new',
     this.error = '',
     this.filePath = '',
+    this.kind = 'note',
+    this.space = '',
+    this.transcript = '',
+    this.pinned = false,
   });
 
   bool get isNew => status == 'new';
@@ -35,6 +63,10 @@ class InboxNote {
         'status': status,
         'error': error,
         'file_path': filePath,
+        'kind': kind,
+        'space': space,
+        'transcript': transcript,
+        'pinned': pinned ? 1 : 0,
       };
 
   static InboxNote fromMap(Map<String, Object?> m) => InboxNote(
@@ -46,6 +78,10 @@ class InboxNote {
         status: '${m['status'] ?? 'new'}',
         error: '${m['error'] ?? ''}',
         filePath: '${m['file_path'] ?? ''}',
+        kind: '${m['kind'] ?? 'note'}',
+        space: '${m['space'] ?? ''}',
+        transcript: '${m['transcript'] ?? ''}',
+        pinned: (m['pinned'] as num?)?.toInt() == 1,
       );
 }
 

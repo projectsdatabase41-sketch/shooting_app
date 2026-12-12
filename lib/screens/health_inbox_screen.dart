@@ -228,8 +228,18 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(n.rawText,
+                  child: Text(n.transcript.isNotEmpty ? n.transcript : n.rawText,
                       style: theme.textTheme.bodyMedium),
+                ),
+                // Закрепление (отзыв 13): закреплённая запись держится сверху.
+                IconButton(
+                  tooltip: n.pinned ? tr('Открепить') : tr('Закрепить'),
+                  icon: Icon(n.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                      size: 20),
+                  onPressed: () {
+                    _repo.setPinned(n.id, !n.pinned);
+                    _reload();
+                  },
                 ),
                 IconButton(
                   tooltip: tr('Удалить'),
@@ -241,6 +251,30 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                 ),
               ],
             ),
+            // Тип записи и, если была расшифровка, исходный текст под ней.
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(n.kindTitle, style: theme.textTheme.labelSmall),
+              ),
+              if (n.space.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(n.space, style: theme.textTheme.labelSmall),
+              ],
+            ]),
+            if (n.transcript.isNotEmpty && n.rawText.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(n.rawText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+              ),
             if (n.filePath.isNotEmpty)
               Text(n.filePath.split(RegExp(r'[\\\\/]')).last,
                   maxLines: 1,
