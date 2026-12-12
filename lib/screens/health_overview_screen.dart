@@ -89,41 +89,44 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               16,
               32),
           children: [
+            // Пусто — подсказка, с чего начать (отзыв 13: «как начать?»).
             if (empty) ...[
               _onboarding(theme, cs),
-              const SizedBox(height: 10),
-              _selfCard(theme, cs),
-              const SizedBox(height: 10),
-              _plansCard(theme, cs),
-              const SizedBox(height: 10),
-              _remindersCard(theme, cs),
-              const SizedBox(height: 10),
-              const SizedBox(height: 10),
-              _medicalCard(theme, cs),
-            ] else ...[
-              _tiles(theme, cs),
-              const SizedBox(height: 12),
-              _selfCard(theme, cs),
-              const SizedBox(height: 10),
-              _quickActions(theme, cs),
-              const SizedBox(height: 10),
-              _statsCard(theme, cs),
-              const SizedBox(height: 10),
-              _plansCard(theme, cs),
-              const SizedBox(height: 10),
-              _remindersCard(theme, cs),
-              const SizedBox(height: 10),
-              const SizedBox(height: 10),
-              _medicalCard(theme, cs),
               const SizedBox(height: 16),
-              _recent(theme, cs),
             ],
+            // Отзыв 13: обзор разбит на простые блоки — Здоровье, Питание, Сила.
+            _sectionTitle(theme, tr('Здоровье')),
+            _selfCard(theme, cs),
+            const SizedBox(height: 10),
+            _statsCard(theme, cs),
+            const SizedBox(height: 10),
+            _medicalCard(theme, cs),
+            const SizedBox(height: 10),
+            _remindersCard(theme, cs),
+            const SizedBox(height: 16),
+            _sectionTitle(theme, tr('Питание')),
+            _quickActions(theme, cs),
+            const SizedBox(height: 16),
+            _sectionTitle(theme, tr('Сила')),
+            _plansCard(theme, cs),
+            const SizedBox(height: 16),
+            _sectionTitle(theme, tr('Модули')),
+            _tiles(theme, cs),
+            const SizedBox(height: 16),
+            _recent(theme, cs),
           ],
         ),
       ),
     );
   }
 
+  /// Заголовок блока обзора (отзыв 13: «разделить на простые и понятные блоки»).
+  Widget _sectionTitle(ThemeData theme, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text,
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w800)),
+      );
   Widget _onboarding(ThemeData theme, ColorScheme cs) => Card(
         child: Padding(
           padding: const EdgeInsets.all(20),
