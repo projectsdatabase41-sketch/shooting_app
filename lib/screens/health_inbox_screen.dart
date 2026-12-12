@@ -1,4 +1,4 @@
-import 'package:file_picker/file_picker.dart';
+import 'in_app_file_picker_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -370,9 +370,11 @@ class _NoteDialogState extends State<_NoteDialog> {
   }
 
   Future<void> _attach() async {
-    final res = await FilePicker.platform.pickFiles();
-    final path = res?.files.single.path;
-    if (path == null || path.isEmpty) return;
+    // Отзыв 13: не открываем системный проводник — выбираем файл внутри
+    // приложения, с поиском по имени и расширению.
+    final path = await Navigator.of(context).push<String>(MaterialPageRoute(
+        builder: (_) => const InAppFilePickerScreen()));
+    if (path == null || path.isEmpty || !mounted) return;
     setState(() => _filePath = path);
   }
 
