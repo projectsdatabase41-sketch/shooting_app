@@ -50,7 +50,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   void _reload() => setState(() => _notes = _repo.notes());
 
   Future<void> _add() async {
-    final picked = await showDialog<({String text, String filePath})>(
+    final picked = await showDialog<({String text, String filePath, bool voice})>(
       context: context,
       builder: (_) => const _NoteDialog(),
     );
@@ -59,9 +59,14 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _repo.saveNote(InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
-      source: picked.filePath.isEmpty ? 'text' : 'file',
+      // Отзыв 13: у записи есть тип источника и расшифровка голоса — по ней
+      // в списке видно, о чём запись.
+      source: picked.voice
+          ? 'voice'
+          : (picked.filePath.isEmpty ? 'text' : 'file'),
       rawText: picked.text.trim(),
       filePath: picked.filePath,
+      transcript: picked.voice ? picked.text.trim() : '',
     ));
     _reload();
   }
@@ -94,6 +99,13 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   }
 
   Future<void> _apply(InboxNote note, InboxSuggestion s) async {
+    // Защита от дублей (ревью Синего, parse_jobs): повторное применение той же
+    // записи не должно создавать вторую тренировку или приём пищи.
+    if (note.status == 'applied' || s.decision != 'pending') {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Эта запись уже применена — второй раз не создаём'))));
+      return;
+    }
     if (s.targetType == 'nothing') {
       _repo.decide(s.id, 'rejected');
       _reload();
@@ -346,6 +358,9 @@ class _NoteDialogState extends State<_NoteDialog> {
   String _filePath = '';
   bool _listening = false;
 
+  /// Надиктовано голосом — в записи сохраним расшифровку (отзыв 13).
+  bool _voiceUsed = false;
+
   @override
   void dispose() {
     _text.dispose();
@@ -367,6 +382,7 @@ class _NoteDialogState extends State<_NoteDialog> {
     }
     final cur = _text.text.trim();
     _text.text = cur.isEmpty ? heard.trim() : '$cur ${heard.trim()}';
+    setState(() => _voiceUsed = true);
   }
 
   Future<void> _attach() async {
@@ -422,7 +438,8 @@ class _NoteDialogState extends State<_NoteDialog> {
             onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
         FilledButton(
             onPressed: () => Navigator.pop(
-                context, (text: _text.text, filePath: _filePath)),
+                context,
+                (text: _text.text, filePath: _filePath, voice: _voiceUsed)),
             child: Text(tr('Сохранить'))),
       ],
     );
