@@ -15,6 +15,7 @@ import '../state/app_data_store.dart';
 import '../widgets/analytics_panel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/finals_stats_card.dart';
 import '../i18n/i18n.dart';
 
 /// Вкладка "Статистика" — разбор стрельбы на четырёх срезах
@@ -125,6 +126,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             // (отзыв владельца 22.11).
             sessionScoped: _scope == _Scope.session,
           ),
+          FinalsStatsCard(db: store.db),
           if (aiModuleOn(context)) ...[
             const SizedBox(height: 16),
             SizedBox(height: 460, child: AiChatScreen(scope: AiScope.general, embedded: true)),

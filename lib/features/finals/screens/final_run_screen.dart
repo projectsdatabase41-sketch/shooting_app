@@ -1,4 +1,5 @@
 import '../../../widgets/glass_route.dart';
+import '../../../theme/app_theme.dart';
 import '../../../widgets/app_backdrop.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -1680,6 +1681,54 @@ class FinalResultScreen extends StatelessWidget {
     say(err ?? (selfOk ? tr('Опубликовано') : tr('Отправлено тренеру на подпись')));
   }
 
+  /// Короткая таблица после финала: тройка призёров (отзыв 13). Полная
+  /// ведомость открывается ниже по кнопке.
+  Widget _podium(BuildContext context, List<Map<String, dynamic>> st) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final rows = [
+      for (final p in st)
+        if (p['place'] is int) p
+    ]..sort((a, b) => (a['place'] as int).compareTo(b['place'] as int));
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('Итог'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          for (final p in rows.take(3))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(children: [
+                SizedBox(
+                  width: 26,
+                  child: Text('${p['place']}',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.accentFor(cs))),
+                ),
+                Expanded(
+                  child: Text('${p['name']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: p['user'] == true
+                              ? FontWeight.w800
+                              : FontWeight.w500)),
+                ),
+                Text('${(p['total'] as num).toStringAsFixed(1)}',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
   /// Что сравнивали с тренировками. Показываем список тренировок, а не только
   /// слово «выше тренировок»: иначе человеку нечего проверить.
   Widget _comparisonCard(BuildContext context, FinalComparison cmp) {
@@ -1769,7 +1818,20 @@ class FinalResultScreen extends StatelessWidget {
         children: [
           if (!readOnly && announce) _ResultVoice(text: _resultSpeech(st)),
           if (!readOnly && cmp.suspicious) _comparisonCard(context, cmp),
-          _protocol(context, st),
+          // Отзыв 13: после финала сначала короткая таблица (тройка
+          // призёров), полная ведомость — по раскрытию; у чемпиона из таблицы
+          // (readOnly) протокол виден сразу, как раньше.
+          if (readOnly)
+            _protocol(context, st)
+          else ...[
+            _podium(context, st),
+            ExpansionTile(
+              title: Text(tr('Полная ведомость'),
+                  style: theme.textTheme.titleSmall),
+              childrenPadding: EdgeInsets.zero,
+              children: [_protocol(context, st)],
+            ),
+          ],
           const SizedBox(height: 12),
           if (!readOnly && mine.isNotEmpty) ...[
             const SizedBox(height: 12),
