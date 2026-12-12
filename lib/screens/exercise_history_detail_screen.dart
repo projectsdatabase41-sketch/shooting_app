@@ -22,6 +22,7 @@ import '../models/training_session.dart';
 import '../painters/analytics_painters.dart';
 import '../painters/target_painter.dart';
 import '../painters/score_graph_painter.dart';
+import '../painters/stability_graph_painter.dart';
 import '../services/comments_repository.dart';
 import '../state/app_data_store.dart';
 import '../state/exercise_detail_view_model.dart';
@@ -861,7 +862,25 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
             ),
           ),
         )),
-      // «Внутри десятки» убрано (отзыв владельца 23.11, п. 3): когда все
+      // Стабильность (отзыв 13): не оценка, а разлёт от локального СТП в
+      // калибрах — 10.5 с разных сторон здесь сразу видно.
+      if (shots.where((s) => s.counts).length >= 3)
+        ('stability', _block(
+          title: tr('Стабильность выстрелов'),
+          subtitle: tr('Отклонение от среднего по соседним выстрелам, в калибрах: ниже — ровнее'),
+          child: _chartCard(
+            height: 180,
+            child: CustomPaint(
+              painter: StabilityGraphPainter(
+                points: stabilitySeries(shots, face),
+                lineColor: accent,
+                axisColor: cs.onSurfaceVariant,
+                maxY: 2.0,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        )),      // «Внутри десятки» убрано (отзыв владельца 23.11, п. 3): когда все
       // выстрелы легли в десятку, блока распределения здесь нет вовсе.
       // По габаритам блок оставлен — владелец жаловался именно на
       // распределение десятых внутри десятки, а не на габариты.
