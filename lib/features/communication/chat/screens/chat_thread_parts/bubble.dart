@@ -2,6 +2,45 @@
 part of '../chat_thread_screen.dart';
 
 class _Bubble extends StatelessWidget {
+  /// Полуокно с моделью: чат остаётся виден, модель крутится жестами; рядом —
+  /// переход на полный экран (описание владельца 12.12: «блок полуокна»).
+  void _openViewerHalf(BuildContext context, String url) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.72,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            child: Row(children: [
+              Expanded(
+                child: Text(tr('3D-модель'),
+                    style: Theme.of(ctx).textTheme.titleSmall),
+              ),
+              IconButton(
+                tooltip: tr('Во весь экран'),
+                icon: const Icon(Icons.fullscreen),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => StepViewerScreen(modelUrl: url)));
+                },
+              ),
+              IconButton(
+                tooltip: tr('Закрыть'),
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ]),
+          ),
+          Expanded(child: StepViewerScreen(modelUrl: url)),
+        ]),
+      ),
+    );
+  }
+
   final ChatMessage message;
   final ChatPreferences prefs;
   final String? translation;
@@ -340,8 +379,7 @@ class _Bubble extends StatelessWidget {
                 TextButton(
                   style: TextButton.styleFrom(
                       foregroundColor: fg, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => StepViewerScreen(modelUrl: viewerUrl))),
+                  onPressed: () => _openViewerHalf(context, viewerUrl),
                   child: Text(tr('Открыть')),
                 ),
               ]),
