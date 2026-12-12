@@ -2398,6 +2398,7 @@
   "Экспорт цветовой схемы": "Export color scheme",
   "Экспортировать": "Export",
   "Экспортировать пока нечего — нет ни одной записанной тренировки.": "Nothing to export yet — there is no recorded training.",
+  "Эта запись уже применена — второй раз не создаём": "Record already applied — not creating again",
   "Этап": "Step",
   "Этап 1": "Step 1",
   "Этап {n}": "Step {n}",
