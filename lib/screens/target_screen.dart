@@ -1210,7 +1210,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           );
         }
       case WorkspacePage.notes:
-        pageChild = const CommentsThreadSheet(level: CommentLevel.session);
+        // Отзыв 15 (9, 14): заметка к выстрелу — отдельная и по умолчанию
+        // открывается для выбранного выстрела; без выбора — заметка к
+        // тренировке.
+        final sel = vm.selectedShot;
+        pageChild = sel != null
+            ? CommentsThreadSheet(level: CommentLevel.shot, shotId: sel.id)
+            : const CommentsThreadSheet(level: CommentLevel.session);
       case WorkspacePage.coach:
         pageChild = const AthleteCoachChat();
     }

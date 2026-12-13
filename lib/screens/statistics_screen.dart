@@ -41,7 +41,7 @@ class StatisticsScreen extends StatefulWidget {
   State<StatisticsScreen> createState() => _StatisticsScreenState();
 }
 
-enum _Scope { all, exercise, session }
+enum _Scope { all, exercise, session, finals }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   _Scope _scope = _Scope.all;
@@ -102,6 +102,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     }
 
     final selection = _resolveSelection(store, sessions);
+    final finals = _scope == _Scope.finals;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -115,7 +116,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 12),
           ..._scopePickers(store, sessions),
           const SizedBox(height: 4),
-          AnalyticsPanel(
+          if (!finals)
+            AnalyticsPanel(
             shots: selection.shots,
             face: selection.face,
             dynamics: selection.dynamics,
@@ -126,6 +128,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             // (отзыв владельца 22.11).
             sessionScoped: _scope == _Scope.session,
           ),
+          if (finals)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(tr('Результаты соревнований: место и сумма по каждому финалу'),
+                  style: theme.textTheme.bodySmall),
+            ),
           FinalsStatsCard(db: store.db),
           if (aiModuleOn(context)) ...[
             const SizedBox(height: 16),
@@ -144,6 +152,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ButtonSegment(value: _Scope.all, label: Text(tr('Всё'))),
           ButtonSegment(value: _Scope.exercise, label: Text(tr('Упражнение'))),
           ButtonSegment(value: _Scope.session, label: Text(tr('Тренировка'))),
+          // Отзыв 15: финалы — отдельным срезом.
+          ButtonSegment(value: _Scope.finals, label: Text(tr('Финалы'))),
         ],
         selected: {_scope},
         showSelectedIcon: false,
@@ -159,6 +169,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final df = DateFormat('dd.MM.yyyy HH:mm');
 
     switch (_scope) {
+      case _Scope.finals:
+        return [_periodSelector(), const SizedBox(height: 12)];
       case _Scope.all:
         return [_periodSelector(), const SizedBox(height: 12)];
 
@@ -310,6 +322,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   /// Собирает выстрелы и подписи выбранного среза.
   StatisticsSelection _resolveSelection(AppDataStore store, List<TrainingSession> sessions) {
     switch (_scope) {
+      case _Scope.finals:
+        // Срез финалов не строит динамику выстрелов — панель скрыта.
+        return _sessionsSelection(const [],
+            title: tr('Финалы'), subtitle: '');
       case _Scope.all:
         return _sessionsSelection(
           _inPeriod(sessions),
