@@ -821,9 +821,20 @@ class _PlanEditor extends StatelessWidget {
                           },
                         ),
                         onTap: () async {
-                          await showGlassDialog(
-                              context: context,
-                              builder: (_) => _StepDialog(step: step));
+                          // ТЗ Синего (4.2): редактор этапа — нижняя шторка,
+                          // её можно потянуть вверх на весь экран.
+                          await showGlassSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.surface,
+                            builder: (ctx) => Padding(
+                              padding: EdgeInsets.only(
+                                  bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+                              child: _StepDialog(step: step),
+                            ),
+                          );
                           onChanged();
                         },
                       ),
@@ -1070,7 +1081,10 @@ class _StepDialogState extends State<_StepDialog> {
           ],
         ),
       ),
-      actions: [FilledButton(onPressed: _save, child: Text(tr('Готово')))],
+      // В шторке «Готово» — крупная кнопка снизу диалога.
+      actions: [
+        FilledButton(onPressed: _save, child: Text(tr('Готово'))),
+      ],
     );
   }
 }
