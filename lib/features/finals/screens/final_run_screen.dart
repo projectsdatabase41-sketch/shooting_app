@@ -1777,12 +1777,29 @@ class FinalResultScreen extends StatelessWidget {
             const SizedBox.shrink()
           else if (record['custom'] == true)
             Text(tr('Свой финал: в общий рейтинг не попадает'), textAlign: TextAlign.center)
-          else
+          else ...[
+            // Отзыв 15: непонятно, как получить подтверждение тренера для
+            // публикации. Объясняем прямо на итогах: сам публикуется только
+            // правдоподобный результат, иначе нужен связанный тренер.
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                tr('Публикация: если результат сходится с вашими тренировками, '
+                    'он уходит в таблицу чемпионов сам. Если нет — нужно '
+                    'подтверждение тренера: свяжите тренера в мессенджере '
+                    '(Чат → Тренер), иначе подтверждать некому.'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
             FilledButton.icon(
-            onPressed: () => _publish(context),
-            icon: const Icon(Icons.public),
-            label: Text(tr('Опубликовать среди чемпионов')),
-          ),
+              onPressed: () => _publish(context),
+              icon: const Icon(Icons.public),
+              label: Text(tr('Опубликовать среди чемпионов')),
+            ),
+          ],
+
         ],
       )),
     );
