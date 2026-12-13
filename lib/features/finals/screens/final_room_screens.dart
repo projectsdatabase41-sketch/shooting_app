@@ -399,12 +399,36 @@ class _FinalRoomViewState extends State<FinalRoomView> {
     );
   }
 
-  Widget _cardsRow(TargetFace face, List<Map<String, dynamic>> list, double height) => SizedBox(
+  /// Отзыв 15 (визуализация): масштаб мишеней общий для всех участников —
+  /// считаем по самому большому разбросу в комнате, а не по каждой мишени.
+  double _sharedZoom(List<Map<String, dynamic>> rows, TargetFace face) {
+    var far = 0.0;
+    for (final r in rows) {
+      for (final p in (r['pts'] as List? ?? const [])) {
+        final dx = (p[0] as num).toDouble();
+        final dy = (p[1] as num).toDouble();
+        final d = math.sqrt(dx * dx + dy * dy);
+        if (d > far) far = d;
+      }
+    }
+    return (face.faceRadiusMm * 0.85 / math.max(far, 1.0)).clamp(1.0, 2.5).toDouble();
+  }
+
+  Widget _cardsRow(TargetFace face, List<Map<String, dynamic>> list, double height) {
+    final zoom = _sharedZoom(list, face);
+    return SizedBox(
         height: height,
         child: Row(children: [
-          for (final r in list) Expanded(child: _RoomCard(face: face, row: r, me: r['id'] == widget.ownId)),
+          for (final r in list)
+            Expanded(
+                child: _RoomCard(
+                    face: face,
+                    row: r,
+                    me: r['id'] == widget.ownId,
+                    zoomOverride: zoom)),
         ]),
       );
+  }
 
   /// Выстрел не указан после «Стоп»: переход к следующему раунду ждёт результата.
   Widget _awaitBanner(BuildContext context, FinalsSnapshot s) {
@@ -603,7 +627,14 @@ class _RoomCard extends StatelessWidget {
   final TargetFace face;
   final Map<String, dynamic> row;
   final bool me;
-  const _RoomCard({required this.face, required this.row, required this.me});
+  const _RoomCard(
+      {required this.face,
+      required this.row,
+      required this.me,
+      this.zoomOverride});
+
+  /// Общий масштаб мишеней комнаты (отзыв 15, визуализация).
+  final double? zoomOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -614,7 +645,16 @@ class _RoomCard extends StatelessWidget {
     final score = shots.isEmpty ? null : (shots.last as num).toDouble();
     return Opacity(
       opacity: row['active'] == true ? 1 : 0.45,
-      child: Column(children: [
+      child: Container(
+        decoration: row['active'] == true
+            ? BoxDecoration(
+                border: Border.all(
+                    color: Theme.of(context).colorScheme.primary, width: 2),
+                borderRadius: BorderRadius.circular(8),
+              )
+            : null,
+        padding: const EdgeInsets.all(2),
+        child: Column(children: [
         Text('${row['name']}', style: theme.textTheme.labelSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         Expanded(
           child: LayoutBuilder(builder: (ctx, box) {
@@ -622,7 +662,10 @@ class _RoomCard extends StatelessWidget {
             for (final p in pts) {
               far = math.max(far, math.sqrt(p.dx * p.dx + p.dy * p.dy));
             }
-            final zoom = math.min(2.5, face.faceRadiusMm * 0.85 / math.max(far, 1.0)).clamp(1.0, 2.5).toDouble();
+            final zoom = zoomOverride ??
+                math.min(2.5, face.faceRadiusMm * 0.85 / math.max(far, 1.0))
+                    .clamp(1.0, 2.5)
+                    .toDouble();
             final k = box.biggest.shortestSide / 2 * zoom / face.faceRadiusMm;
             return ClipRect(
               child: Stack(children: [
@@ -659,7 +702,8 @@ class _RoomCard extends StatelessWidget {
               ? null
               : Center(child: Text(score.toStringAsFixed(1), style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700))),
         ),
-      ]),
+        ]),
+      ),
     );
   }
 }
