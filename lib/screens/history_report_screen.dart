@@ -356,9 +356,13 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     ?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             for (var i = 0; i < layout.series.length; i++) ...[
-              SizedBox(
-                height: 140,
-                child: Center(
+              // ТЗ Синего (3.2): слева мини-мишень, справа мини-график СТП —
+              // видно, куда сместилась именно эта серия.
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 140,
+                    child: Center(
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: Container(
@@ -381,41 +385,115 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     ),
                   ),
                 ),
-              ),
+                  ),
+                ),
+                // Мини-график СТП этой серии: точка = среднее, круг = разброс.
+                Container(
+                  width: 110,
+                  height: 110,
+                  margin: const EdgeInsets.only(left: 8),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  child: CustomPaint(
+                    painter: _StpPainter(
+                      series: [
+                        (
+                          series: i + 1,
+                          x: layout.series[i].isEmpty
+                              ? 0.0
+                              : layout.series[i].fold<double>(
+                                      0, (a, sh) => a + sh.xMm) /
+                                  layout.series[i].length,
+                          y: layout.series[i].isEmpty
+                              ? 0.0
+                              : layout.series[i].fold<double>(
+                                      0, (a, sh) => a + sh.yMm) /
+                                  layout.series[i].length,
+                        )
+                      ],
+                      color: cs.primary,
+                      axis: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ]),
               const SizedBox(height: 6),
               _seriesHeader(theme, i + 1, layout.series[i]),
               const SizedBox(height: 4),
+              // ТЗ Синего (3.1): список выстрелов — таблицей с колонками и
+              // разделителями, чтобы при печати в PDF ничего не слипалось.
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 4),
+                child: Row(children: [
+                  SizedBox(
+                      width: 30,
+                      child: Text(tr('№'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
+                  SizedBox(
+                      width: 52,
+                      child: Text(tr('Оценка'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
+                  SizedBox(
+                      width: 30,
+                      child: Text(tr('Напр.'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
+                  Expanded(
+                      child: Text(tr('X, мм'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
+                  Expanded(
+                      child: Text(tr('Y, мм'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
+                ]),
+              ),
+              Divider(height: 1, color: cs.outlineVariant),
               for (final shot in layout.series[i])
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
+                Container(
+                  decoration: BoxDecoration(
+                    border: Border(
+                        bottom: BorderSide(
+                            color: cs.outlineVariant.withValues(alpha: 0.5))),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
                   child: Row(children: [
                     SizedBox(
-                      width: 34,
+                      width: 30,
                       child: Text('${shot.shotNumber}',
                           style: theme.textTheme.labelSmall
                               ?.copyWith(color: cs.onSurfaceVariant)),
                     ),
-                    Transform.rotate(
-                      angle: math.atan2(shot.xMm, shot.yMm),
-                      child: Icon(Icons.arrow_upward_rounded,
-                          size: 16, color: cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(width: 4),
                     SizedBox(
-                      width: 54,
+                      width: 52,
                       child: Text(shot.score.toStringAsFixed(1),
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: cs.primary,
                           )),
                     ),
-                    Expanded(
-                      child: Text(
-                        '${shot.xMm.toStringAsFixed(1)} / '
-                        '${shot.yMm.toStringAsFixed(1)}',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                    SizedBox(
+                      width: 30,
+                      child: Transform.rotate(
+                        angle: math.atan2(shot.xMm, shot.yMm),
+                        child: Icon(Icons.arrow_upward_rounded,
+                            size: 16, color: cs.onSurfaceVariant),
                       ),
+                    ),
+                    Expanded(
+                      child: Text('${shot.xMm.toStringAsFixed(1)}',
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: cs.onSurfaceVariant)),
+                    ),
+                    Expanded(
+                      child: Text('${shot.yMm.toStringAsFixed(1)}',
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: cs.onSurfaceVariant)),
                     ),
                     if ((notesByShot[shot.id] ?? 0) > 0)
                       Row(children: [
@@ -495,7 +573,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         Text(sum.toStringAsFixed(1),
             style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
-                color: muted ? cs.onSurfaceVariant : null)),
+                // ТЗ Синего (3.2): результат серии — акцентным цветом, чтобы
+                // читался и на чёрно-белой печати.
+                color: muted ? cs.onSurfaceVariant : cs.primary)),
       ]),
     );
   }
@@ -514,13 +594,20 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       y /= shots.length;
     }
     final dist = math.sqrt(x * x + y * y);
-    final text = Text(
-      tr('Серия {n}: {sum} · среднее {avg} · СТП {d} мм', {
-        'n': no,
-        'sum': sum.toStringAsFixed(1),
-        'avg': avg.toStringAsFixed(2),
-        'd': dist.toStringAsFixed(1),
-      }),
+    final text = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: tr('Серия {n}', {'n': no})),
+        TextSpan(
+            text: ' · ',
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.primary)),
+        TextSpan(
+            text: tr(' · среднее {avg} · СТП {d} мм', {
+              'avg': avg.toStringAsFixed(2),
+              'd': dist.toStringAsFixed(1),
+            })),
+      ]),
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
     );
     if (dist < 0.15) return text;
