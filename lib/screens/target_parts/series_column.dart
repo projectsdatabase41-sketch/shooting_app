@@ -109,8 +109,16 @@ class _SeriesColumnState extends State<_SeriesColumn> {
     final layout = layoutExercise(vm.exercise, vm.session.shots);
     final shots = layout.countingShots;
     if (shots.isEmpty) {
+      // ТЗ Синего (1.1): вместо прочерка — подсказка, что здесь появится.
       return Center(
-        child: Text('-', style: TextStyle(color: cs.onSurfaceVariant)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            tr('Сводка по сериям будет здесь'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+          ),
+        ),
       );
     }
     // Суммы строго по раскладке серий: «лишние» выстрелы в сумму не идут,
