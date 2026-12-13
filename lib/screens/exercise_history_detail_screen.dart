@@ -783,6 +783,9 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
     setState(() => _openSeries = _openSeries == seriesNo ? null : seriesNo);
   }
 
+  List<StabilityPoint> _stabilityPoints(List<Shot> s, TargetFace f) =>
+      stabilitySeries(s, f);
+
   List<Shot> get shots => widget.shots;
   TargetFace get face => widget.face;
 
@@ -864,7 +867,7 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
         )),
       // Стабильность (отзыв 13): не оценка, а разлёт от локального СТП в
       // калибрах — 10.5 с разных сторон здесь сразу видно.
-      if (shots.where((s) => s.counts).length >= 3)
+      if (_stabilityPoints(shots, face).length >= 3)
         ('stability', _block(
           title: tr('Стабильность выстрелов'),
           subtitle: tr('Отклонение от среднего по соседним выстрелам, в калибрах: ниже — ровнее'),
@@ -872,10 +875,10 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
             height: 180,
             child: CustomPaint(
               painter: StabilityGraphPainter(
-                points: stabilitySeries(shots, face),
+                points: _stabilityPoints(shots, face),
                 lineColor: accent,
                 axisColor: cs.onSurfaceVariant,
-                maxY: 2.0,
+                maxY: stabilityMaxY(_stabilityPoints(shots, face)),
               ),
               child: const SizedBox.expand(),
             ),

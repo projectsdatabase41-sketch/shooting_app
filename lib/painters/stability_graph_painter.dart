@@ -151,3 +151,20 @@ class StabilityGraphPainter extends CustomPainter {
       old.lineColor != lineColor ||
       old.maxY != maxY;
 }
+
+/// Подобрать шкалу под разброс: отзыв 15 — «график лежит на полу». Берём
+/// максимум по точкам, добавляем воздух и не опускаемся ниже 0.6 калибра,
+/// чтобы кучная стрельба не рисовалась пустым полем.
+double stabilityMaxY(List<StabilityPoint> points, {double min = 0.6}) {
+  if (points.isEmpty) return min;
+  var top = 0.0;
+  for (final p in points) {
+    if (p.calibers > top) top = p.calibers;
+  }
+  final padded = top * 1.25;
+  // Человеческие шаги шкалы: 0.6, 1, 1.5, 2, 3, 4, 6, 8…
+  for (final step in const [0.6, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0]) {
+    if (padded <= step) return step;
+  }
+  return padded;
+}

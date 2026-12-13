@@ -29,7 +29,7 @@ class TargetPainter extends CustomPainter {
   final bool isEditing;
   final double? draftXMm;
   final double? draftYMm;
-  final int? draftShotNumber;
+  final String? draftShotNumber;
   final double zoom;
   final Offset pan;
 

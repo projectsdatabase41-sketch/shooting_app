@@ -864,13 +864,14 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// зум после правки, удаление — последним и через пустое место).
   Widget _wideRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
+    final fav = _currentFavorite(vm);
     return SingleChildScrollView(
       child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _SidePill(
-              icon: Icons.star_border,
+              icon: fav ? Icons.star : Icons.star_border,
               label: tr('В избранное'),
               onTap: () {
                 final shots = vm.session.shots;
@@ -959,6 +960,17 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   bool _moduleOn(BuildContext context, AppModule m) =>
       ModuleGate.isOnContext(context, m);
 
+  /// Избран ли текущий (или последний) выстрел — от этого зависит вид звезды
+  /// (отзыв 15: «не понятно, активирована ли она»).
+  bool _currentFavorite(TargetViewModel vm) {
+    final shots = vm.session.shots;
+    if (shots.isEmpty) return false;
+    final idx = vm.selectedIndex >= 0 && vm.selectedIndex < shots.length
+        ? vm.selectedIndex
+        : shots.length - 1;
+    return shots[idx].isFavorite;
+  }
+
   void _openSectionPanel(
       BuildContext context, TargetViewModel vm, WorkspacePage page) {
     showGlassSheet<void>(
@@ -979,35 +991,8 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           child: FractionallySizedBox(
             heightFactor: 0.92,
             child: Column(children: [
-              // Своя компактная шапка у каждой панели (макет 30.11):
-              // у чата ИИ её нет, но там заголовок уже внутри экрана.
-              Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                        color: Theme.of(ctx).colorScheme.outlineVariant),
-                  ),
-                ),
-                child: Row(children: [
-                  Expanded(
-                    child: Text(
-                      page.title,
-                      style: Theme.of(ctx)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: tr('Свернуть'),
-                    onPressed: () => Navigator.of(ctx).maybePop(),
-                    icon: const Icon(Icons.keyboard_arrow_down),
-                  ),
-                ]),
-              ),
+              // Отзыв 15: подпись раздела и стрелку «свернуть» из таких окон
+              // убрали — остаётся только ручка перетаскивания и содержимое.
               Expanded(child: _pageBody(page, vm)),
             ]),
           ),
@@ -1114,11 +1099,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// выстрелу, статистика, тренер, ассистент, упростить, удалить, Match.
   Widget _portraitRail(BuildContext context, TargetViewModel vm) {
     void panel(WorkspacePage page) => _openSectionPanel(context, vm, page);
+    final fav = _currentFavorite(vm);
     return SingleChildScrollView(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const SizedBox(height: 2),
         GlassCircleButton(
-          icon: const BoldIcon(Icons.star_border),
+          icon: BoldIcon(fav ? Icons.star : Icons.star_border),
           tooltip: tr('В избранное'),
           onTap: () {
             final shots = vm.session.shots;
@@ -1199,10 +1185,15 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
       case WorkspacePage.target:
         pageChild = const _TargetPage();
       case WorkspacePage.statistics:
-        pageChild = _StatisticsPage(
-          session: vm.session,
-          face: vm.face,
-          exerciseName: vm.exercise.shownName,
+        // Отзыв 15: страница не листалась — родитель давал Expanded без
+        // прокрутки, а сама страница Column. Оборачиваем в скролл.
+        pageChild = SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: _StatisticsPage(
+            session: vm.session,
+            face: vm.face,
+            exerciseName: vm.exercise.shownName,
+          ),
         );
       case WorkspacePage.shots:
         pageChild = const ShotListSheet();

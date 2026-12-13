@@ -433,6 +433,30 @@ class TargetViewModel extends ChangeNotifier {
   /// выстрела — черновик новой пробоины показывал номер предыдущей.
   /// У уже существующей — её собственный номер, при перемещении он не
   /// меняется.
+  /// Подпись черновика (отзыв 15: при правке «60» превращалось в «79» — брался
+  /// абсолютный номер выстрела вместе с пристрелкой). Считаем как на мишени:
+  /// зачётные — по порядку среди зачётных, пристрелка — с префиксом P.
+  String? get draftShotLabel {
+    if (!isEditing) return null;
+    if (isAddingNew) {
+      final next = session.shots.where((s) => s.counts).length + 1;
+      return '$next';
+    }
+    final ref = _preEditSnapshot;
+    if (ref == null) return null;
+    if (!ref.counts) {
+      final sighting = session.shots
+          .where((s) => !s.counts)
+          .toList()
+          .indexWhere((s) => s.id == ref.id);
+      return 'P${sighting >= 0 ? sighting + 1 : 1}';
+    }
+    final counting = session.shots
+        .where((s) => s.counts)
+        .toList()
+        .indexWhere((s) => s.id == ref.id);
+    return '${counting >= 0 ? counting + 1 : ref.shotNumber}';
+  }
   int? get draftShotNumber {
     if (!isEditing) return null;
     if (isAddingNew) return session.shots.length + 1;

@@ -19,6 +19,8 @@ class StatsBlocks {
     'dist': /*tr*/ 'Распределение по габаритам',
     'group': /*tr*/ 'СТП и кучность',
     'series': /*tr*/ 'Результат по сериям',
+    // Отзыв 15: график стабильности теперь есть и в общей статистике.
+    'stability': /*tr*/ 'Стабильность выстрелов',
   };
 
   static final ValueNotifier<int> revision = ValueNotifier(0);

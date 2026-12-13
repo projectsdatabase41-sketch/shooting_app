@@ -1,0 +1,16 @@
+﻿node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+logs/
+*.log
+*.min.js
+*.map
+*.lock
+.env
+.env.*
+secrets/
+vendor/
+.cache/

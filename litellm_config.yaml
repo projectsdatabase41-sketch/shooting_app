@@ -1,0 +1,17 @@
+﻿model_list:
+  - model_name: primary
+    litellm_params:
+      model: anthropic/claude-sonnet-4-20250514
+      api_key: os.environ/REAL_ANTHROPIC_KEY
+
+  - model_name: free-local
+    litellm_params:
+      model: ollama/llama3.2:3b
+      api_base: http://127.0.0.1:11434
+
+router_settings:
+  fallbacks:
+    - primary: ["free-local"]
+
+general_settings:
+  master_key: sk-local-1234

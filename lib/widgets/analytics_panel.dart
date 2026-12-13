@@ -9,6 +9,7 @@ import '../models/shot.dart';
 import '../models/target_face.dart';
 import '../painters/analytics_painters.dart';
 import '../painters/score_graph_painter.dart';
+import '../painters/stability_graph_painter.dart';
 import '../theme/app_theme.dart';
 import 'empty_state.dart';
 import 'section_header.dart';
@@ -214,7 +215,25 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
           ),
         )),
       if (showSeries && series.length > 1)
-        ('series', _block(
+        // Отзыв 15: стабильность в общей статистике — тот же расчёт, что в
+      // истории тренировки (отклонение от локального СТП в калибрах).
+      if (shots.where((s) => s.counts).length >= 3)
+        ('stability', _block(
+          title: tr('Стабильность выстрелов'),
+          subtitle: tr('Отклонение от среднего по соседним выстрелам, в калибрах: ниже — ровнее'),
+          child: SizedBox(
+            height: 180,
+            child: CustomPaint(
+              painter: StabilityGraphPainter(
+                points: stabilitySeries(shots, face),
+                lineColor: cs.primary,
+                axisColor: cs.onSurfaceVariant,
+                maxY: stabilityMaxY(stabilitySeries(shots, face)),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        )),      ('series', _block(
           // Отзыв владельца 22.11, пункт 3: вместо столбчатой диаграммы —
           // ряд кнопок «номер серии · сумма с десятыми»; по нажатию
           // раскрывается список выстрелов этой серии. Средний результат
