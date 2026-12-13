@@ -782,6 +782,16 @@ class _PlanEditor extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // ТЗ Синего (4.1): этапы — аккордеон. Свёрнутая ступень
+                  // показывает только число этапов; первая раскрыта.
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: EdgeInsets.zero,
+                    initiallyExpanded: i == 0,
+                    title: Text(
+                        tr('{n} этапов', {'n': stage.steps.length}),
+                        style: Theme.of(context).textTheme.labelMedium),
+                    children: [
                   for (final (j, step) in stage.steps.indexed)
                     Padding(
                       // Отзыв 23.11 №10: этапы внутри ступени тоже не
@@ -851,6 +861,8 @@ class _PlanEditor extends StatelessWidget {
                     },
                     icon: const Icon(Icons.add, size: 18),
                     label: Text(tr('Этап')),
+                  ),
+                    ],
                   ),
                 ],
               ),
