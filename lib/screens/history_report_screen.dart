@@ -245,8 +245,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
           const SizedBox(height: 6),
           Center(
             child: SizedBox(
-              width: 180,
-              height: 120,
+              width: 240,
+              height: 200,
               child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -751,11 +751,13 @@ class _StpPainter extends CustomPainter {
     canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
     canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
     if (series.isEmpty) return;
-    var far = 1.0;
+    // Автозум (ТЗ Синего, п. 2.1): масштаб по фактическому разбросу, чтобы
+    // точки занимали 70–80% площади, а не жались в центре.
+    var far = 0.5; // полмиллиметра — минимальный разброс, чтобы не «взорвать» масштаб
     for (final p in series) {
       far = math.max(far, math.max(p.x.abs(), p.y.abs()));
     }
-    final scale = (size.shortestSide / 2 - 22) / far;
+    final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
     final offsets = [
       for (final p in series) c + Offset(p.x * scale, -p.y * scale)
     ];
@@ -775,24 +777,20 @@ class _StpPainter extends CustomPainter {
           ..strokeWidth = 1.2);
     for (var i = 0; i < offsets.length; i++) {
       final off = offsets[i];
-      canvas.drawCircle(off, 6, Paint()..color = color.withValues(alpha: 0.25));
-      canvas.drawCircle(off, 3.5, Paint()..color = color);
+      canvas.drawCircle(off, 11, Paint()..color = color.withValues(alpha: 0.18));
+      canvas.drawCircle(off, 8, Paint()..color = color);
+      // Номер серии — внутри маркера: подписи рядом перекрывали друг друга
+      // при кучной стрельбе (ТЗ Синего, п. 2.1).
       final tp = TextPainter(
         text: TextSpan(
             text: '${i + 1}',
-            style: TextStyle(
-                color: axis, fontSize: 9, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w800)),
         textDirection: TextDirection.ltr,
       )..layout();
-      // Подпись с белой подложкой, сдвиг чередуется, чтобы не лечь на линию.
-      final up = i.isEven;
-      final label = off + Offset(7, up ? -16 : 6);
-      final bg = RRect.fromRectAndRadius(
-        Rect.fromLTWH(label.dx - 2, label.dy - 1, tp.width + 4, tp.height + 2),
-        const Radius.circular(3),
-      );
-      canvas.drawRRect(bg, Paint()..color = const Color(0xCC1E1A24));
-      tp.paint(canvas, label);
+      tp.paint(canvas, off - Offset(tp.width / 2, tp.height / 2));
     }
   }
 
