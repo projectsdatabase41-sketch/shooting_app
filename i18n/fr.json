@@ -1,4 +1,5 @@
 {
+  " · среднее {avg} · СТП {d} мм": "· moyenne {avg} · STP {d} mm",
   " от {p}": " de {p}",
   " — заметка сохранена": " — note enregistrée",
   "(без текста)": "(sans texte)",
@@ -1018,6 +1019,7 @@
   "Наплыв": "Afflux",
   "Напоминания": "Rappels",
   "Напоминания приходят на это устройство по его времени. Сервер в этом не участвует.": "Les rappels arrivent sur cet appareil selon son horaire. Le serveur n'est pas impliqué.",
+  "Напр.": "ex.",
   "Направление смещения (°)": "Direction de déviation (°)",
   "Направление: {a}° {s}": "Direction : {a}° {s}",
   "Например gpt-4o-mini, qwen2.5-vl, llava": "Par exemple gpt-4o-mini, qwen2.5-vl, llava",
@@ -1880,7 +1882,6 @@
   "Серия {n}": "Série {n}",
   "Серия {n} из {m}": "Série {n} de {m}",
   "Серия {n}: {p}": "Série {n} : {p}",
-  "Серия {n}: {sum} · среднее {avg} · СТП {d} мм": "Série {n} : {sum} · moyenne {avg} · ECS {d} mm",
   "Серия {seriesNo}": "Série {seriesNo}",
   "Сеть недоступна или адрес базы неверен ({e})": "Le réseau est indisponible ou l’adresse de la base est erronée ({e})",
   "Сеть недоступна или чат временно недоступен ({e})": "Le réseau est indisponible ou le chat est temporairement indisponible ({e})",
