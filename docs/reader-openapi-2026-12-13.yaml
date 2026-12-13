@@ -7,6 +7,8 @@ info:
     Токен выдаёт владелец в приложении (Настройки → Доступ читателям).
     Данные уже ограничены токеном: за его пределами ничего не существует.
     Поле `sensitive` помечает то, что владелец попросил не пересказывать.
+security:
+  - bearerAuth: []
 servers:
   - url: https://{project}.supabase.co/rest/v1
     variables:
@@ -22,9 +24,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [p_token]
-              properties:
-                p_token: { type: string, example: nxs_r_… }
+              properties: {}
       responses:
         "200": { description: Контракт }
         "401": { description: Токен недействителен, истёк или отозван }
@@ -37,9 +37,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [p_token]
               properties:
-                p_token: { type: string }
                 p_space: { type: string, example: shooting }
                 p_since: { type: string, format: date-time }
       responses:
@@ -85,3 +83,14 @@ paths:
                 p_reader: { type: string, format: uuid }
       responses:
         "204": { description: Отозвано }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: nxs_r
+      description: |
+        Токен читателя передаётся ТОЛЬКО в заголовке Authorization: Bearer.
+        Токен в query-параметре не принимается: для коннекторов без заголовков
+        предусмотрен одноразовый код обмена.
