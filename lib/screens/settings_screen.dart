@@ -45,6 +45,7 @@ import '../services/chat_messages_repository.dart';
 import '../services/chat_sync_service.dart';
 import '../services/coach_link.dart';
 import '../services/modules_settings.dart';
+import 'readers_access_screen.dart';
 
 /// Настройки (раздел 9 ТЗ) — сгруппированы по назначению в отдельные
 /// "папки" (решение пользователя), вместо одного длинного списка:
@@ -118,6 +119,13 @@ class SettingsScreen extends StatelessWidget {
                   builder: (_) => const DiagnosticScreen())),
             ),
           ListTile(
+            leading: const Icon(Icons.vpn_key_outlined),
+            title: Text(tr('Доступ читателям')),
+            subtitle: Text(tr('Тренер или врач: временный токен к разрешённым данным')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const ReadersAccessScreen())),
+          ),          ListTile(
             leading: const Icon(Icons.storage_outlined),
             title: Text(tr('Данные и синхронизация')),
             subtitle: Text(tr('Резервные копии и обмен данными')),
