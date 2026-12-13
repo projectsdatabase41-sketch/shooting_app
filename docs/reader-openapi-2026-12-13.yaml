@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: Nexus Reader
+  version: "1"
+  description: |
+    Доступ читателя (тренер, врач) к разрешённым данным спортсмена Nexus.
+    Токен выдаёт владелец в приложении (Настройки → Доступ читателям).
+    Данные уже ограничены токеном: за его пределами ничего не существует.
+    Поле `sensitive` помечает то, что владелец попросил не пересказывать.
+servers:
+  - url: https://{project}.supabase.co/rest/v1
+    variables:
+      project:
+        default: your-project
+paths:
+  /rpc/reader_manifest:
+    post:
+      summary: Скоуп и инструкция контракта, без данных
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_token]
+              properties:
+                p_token: { type: string, example: nxs_r_… }
+      responses:
+        "200": { description: Контракт }
+        "401": { description: Токен недействителен, истёк или отозван }
+  /rpc/reader_data:
+    post:
+      summary: Данные в пределах контракта за период
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_token]
+              properties:
+                p_token: { type: string }
+                p_space: { type: string, example: shooting }
+                p_since: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Документ nexus-reader/1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schema: { type: string, example: nexus-reader/1 }
+                  contract:
+                    type: object
+                    properties:
+                      reader: { type: string }
+                      kind: { type: string, enum: [coach, doctor, other] }
+                      instructions: { type: string }
+                  period:
+                    type: object
+                    properties:
+                      from: { type: string, format: date-time }
+                      to: { type: string, format: date-time }
+                  tables:
+                    type: object
+                    additionalProperties: true
+                  sensitive:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+        "401": { description: Токен недействителен }
+  /rpc/reader_revoke:
+    post:
+      summary: Отозвать контракт (вызывается из приложения владельца)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_reader]
+              properties:
+                p_reader: { type: string, format: uuid }
+      responses:
+        "204": { description: Отозвано }
