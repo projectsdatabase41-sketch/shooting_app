@@ -195,3 +195,49 @@ end $$;
 grant execute on function reader_manifest(text) to anon;
 grant execute on function reader_data(text, text, timestamptz) to anon;
 grant execute on function reader_revoke(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Правки по ревью Синего (14.12): лимит запросов — отдельно от аудита,
+-- с advisory lock, чтобы не раздувать журнал на каждый вызов.
+create table if not exists rate_limits (
+  reader_id    uuid primary key references readers(id) on delete cascade,
+  window_start timestamptz not null default now(),
+  count        int not null default 0
+);
+
+create or replace function reader_check(p_token text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reader readers;
+  v_now    timestamptz := now();
+begin
+  select * into v_reader from readers
+   where token_hash = encode(digest(p_token, 'sha256'), 'hex')
+   limit 1;
+  if v_reader.id is null then return null; end if;
+  if v_reader.revoked_at is not null then return null; end if;
+  if v_reader.expires_at < v_now then return null; end if;
+
+  -- Сериализуем обновление счётчика по читателю.
+  perform pg_advisory_xact_lock(hashtext(v_reader.id::text));
+  insert into rate_limits(reader_id, window_start, count)
+  values (v_reader.id, v_now, 1)
+  on conflict (reader_id) do update
+    set count = case
+          when rate_limits.window_start < v_now - interval '1 hour' then 1
+          else rate_limits.count + 1 end,
+        window_start = case
+          when rate_limits.window_start < v_now - interval '1 hour' then v_now
+          else rate_limits.window_start end;
+  if (select count from rate_limits where reader_id = v_reader.id)
+       > v_reader.rate_limit then
+    insert into reader_audit(reader_id, method, ok)
+    values (v_reader.id, 'rate_limited', false);
+    return null;
+  end if;
+  return v_reader.id;
+end $$;
