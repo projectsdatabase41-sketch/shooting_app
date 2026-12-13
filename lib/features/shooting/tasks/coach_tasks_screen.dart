@@ -369,6 +369,13 @@ class _CoachTaskEditorScreenState extends State<_CoachTaskEditorScreen> {
         if (r.plan != null) {
           setState(() {
             _plan = r.plan;
+            // Помечаем всё, что собрал ИИ: тренер должен отличать своё от
+            // сгенерированного (ТЗ Синего, п. 4.3).
+            for (final st in _plan!.stages) {
+              for (final sp in st.steps) {
+                sp.fromAi = true;
+              }
+            }
             if (_title.text.trim().isEmpty) _title.text = r.plan!.title;
           });
           break;
@@ -786,7 +793,16 @@ class _PlanEditor extends StatelessWidget {
                         leading: Icon(step.isShooting
                             ? Icons.gps_fixed
                             : Icons.self_improvement),
-                        title: Text(step.title),
+                        title: Row(children: [
+                          Flexible(child: Text(step.title)),
+                          // ТЗ Синего (4.3): звёздочка у этапов, собранных ИИ.
+                          if (step.fromAi) ...[
+                            const SizedBox(width: 6),
+                            Icon(Icons.auto_awesome,
+                                size: 14,
+                                color: Theme.of(context).colorScheme.primary),
+                          ],
+                        ]),
                         subtitle: Text(
                           [
                             if (step.isShooting)

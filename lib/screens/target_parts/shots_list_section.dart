@@ -43,8 +43,9 @@ class _ShotsListSection extends StatelessWidget {
         totalTenths += sum;
         totalWhole += whole;
       }
+      // ТЗ Синего (1.2): воздух между сериями — 16 вместо 10, без линий.
       blocks.add(Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 2),
+        padding: const EdgeInsets.only(top: 16, bottom: 2),
         child: Row(children: [
           Text(title,
               style: theme.textTheme.labelLarge

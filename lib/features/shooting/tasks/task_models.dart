@@ -34,6 +34,10 @@ class TaskStep {
   String noteMode;
   bool keepStats;
 
+  /// Собрано кнопкой «Собрать с ИИ» — в списке помечается звёздочкой
+  /// (ТЗ Синего, п. 4.3).
+  bool fromAi;
+
   TaskStep({
     this.id,
     required this.title,
@@ -43,6 +47,7 @@ class TaskStep {
     this.sighting,
     this.noteMode = 'step',
     this.keepStats = false,
+    this.fromAi = false,
   });
 
   bool get isShooting =>
@@ -68,6 +73,7 @@ class TaskStep {
         sighting: (j['sighting'] as Map?)?.cast<String, dynamic>(),
         noteMode: '${j['note_mode'] ?? 'step'}',
         keepStats: j['keep_stats'] == true,
+        fromAi: j['from_ai'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -78,6 +84,7 @@ class TaskStep {
         if (sighting != null) 'sighting': sighting,
         'note_mode': noteMode,
         'keep_stats': keepStats,
+        if (fromAi) 'from_ai': true,
       };
 }
 
