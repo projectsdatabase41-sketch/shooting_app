@@ -790,6 +790,14 @@ class _ChatContactsView extends StatelessWidget {
                                       : null,
                                   online:
                                       !c.isGroup && ChatPresence.online(c.id),
+                                  // Жёлтое кольцо: писал недавно, но не 
+                                  // в сети (ревью Синего).
+                                  recently: !c.isGroup &&
+                                      !ChatPresence.online(c.id) &&
+                                      (m != null &&
+                                          DateTime.now().difference(
+                                                  m.createdAt) <
+                                              const Duration(hours: 24)),
                                 ),
                                 title: Row(
                                   children: [

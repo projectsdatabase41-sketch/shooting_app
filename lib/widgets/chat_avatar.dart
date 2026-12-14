@@ -15,8 +15,12 @@ class ChatAvatar extends StatelessWidget {
   /// Зелёная точка «в сети» (друзья, см. ChatPresence).
   final bool online;
 
+  /// Жёлтое кольцо «был недавно» (ревью Синего: кольца у аватаров).
+  /// Показывается, только если не в сети.
+  final bool recently;
+
   const ChatAvatar(
-      {super.key, required this.base64, required this.nickname, this.radius = 20, this.background, this.online = false});
+      {super.key, required this.base64, required this.nickname, this.radius = 20, this.background, this.online = false, this.recently = false});
 
   /// Декодированные фото — чтобы аватар не перегружался (и не мигал) на каждой перестройке.
   static final Map<String, MemoryImage> _cache = {};
