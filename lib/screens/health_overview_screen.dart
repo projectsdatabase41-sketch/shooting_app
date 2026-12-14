@@ -419,6 +419,7 @@ class _SelfReportDialogState extends State<_SelfReportDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return AlertDialog(
       title: Text(tr('Самочувствие за сегодня')),
       content: SizedBox(
@@ -427,25 +428,41 @@ class _SelfReportDialogState extends State<_SelfReportDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Отзыв 17 (3) и ревью Синего: слайдер вместо пяти кнопок и
+              // подпись к выбранному значению — чтобы не гадать, 5 это хорошо
+              // или ужас (у стресса и боли 5 — плохо, у остальных — хорошо).
               for (final k in SelfReport.scales)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(SelfReport.scaleTitles[k] ?? k,
-                          style: theme.textTheme.bodyMedium),
-                      Wrap(
-                        spacing: 4,
-                        children: [
-                          for (var i = 1; i <= 5; i++)
-                            ChoiceChip(
-                              label: Text('$i'),
-                              selected: _v[k] == i,
-                              onSelected: (_) => setState(() => _v[k] = i),
-                            ),
-                        ],
-                      ),
+                      Row(children: [
+                        Expanded(
+                            child: Text(SelfReport.scaleTitles[k] ?? k,
+                                style: theme.textTheme.bodyMedium)),
+                        Text(
+                          SelfReport.scaleHints[k]?[_v[k]! - 1] ?? '${_v[k]}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                              color: cs.primary, fontWeight: FontWeight.w700),
+                        ),
+                      ]),
+                      Row(children: [
+                        Text('1', style: theme.textTheme.labelSmall),
+                        Expanded(
+                          child: Slider(
+                            min: 1,
+                            max: 5,
+                            divisions: 4,
+                            value: _v[k]!.toDouble(),
+                            label:
+                                SelfReport.scaleHints[k]?[_v[k]! - 1] ?? '${_v[k]}',
+                            onChanged: (v) =>
+                                setState(() => _v[k] = v.round()),
+                          ),
+                        ),
+                        Text('5', style: theme.textTheme.labelSmall),
+                      ]),
                     ],
                   ),
                 ),
