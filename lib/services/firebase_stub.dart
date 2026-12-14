@@ -15,7 +15,7 @@ class FirebaseMessaging {
 }
 
 class Firebase {
-  static apps = const <String>[];
+  static const apps = <String>[];
   static Future<void> initializeApp({dynamic options}) async {}
 }
 
