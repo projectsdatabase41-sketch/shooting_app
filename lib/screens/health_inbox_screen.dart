@@ -222,9 +222,12 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    // Отзыв 17 (8): здесь только неразобранное. Разобранное и применённое
+    // живёт в своих пространствах — иначе список превращается в свалку.
+    final pending = _notes.where((n) => n.isNew || n.failed).toList();
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassHeader(title: Text(tr('Заметки-разбор'))),
+      appBar: GlassHeader(title: Text(tr('Неразобранные записи'))),
       body: AppBackdrop(
         kind: 'settings',
         child: ListView(
@@ -248,11 +251,11 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
               label: Text(tr('Добавить заметку')),
             ),
             const SizedBox(height: 12),
-            if (_notes.isEmpty)
-              Text(tr('Инбокс пуст.'),
+            if (pending.isEmpty)
+              Text(tr('Разобрали всё — новых записей нет.'),
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: cs.onSurfaceVariant)),
-            for (final n in _notes) _noteCard(theme, cs, n),
+            for (final n in pending) _noteCard(theme, cs, n),
           ],
         ),
       ),
