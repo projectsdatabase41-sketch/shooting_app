@@ -1,0 +1,187 @@
+name: shooting_app
+description: Приложение для стрелкового спорта — запись и анализ результатов по мишеням ISSF.
+publish_to: 'none'
+version: 0.2.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # v3.x грузит нативную библиотеку через Dart build hooks (native
+  # assets) вместо ручного DynamicLibrary.open — это единственный
+  # способ, который одинаково работает и для `flutter run`, и для
+  # `flutter test` на Windows/Linux/macOS. sqlite3_flutter_libs (для
+  # версии 2.x) больше не нужен и объявлен устаревшим апстримом.
+  sqlite3: ^3.0.0
+  path_provider: ^2.1.2
+  path: ^1.9.0
+  file_picker: ^8.0.0
+  share_plus: ^12.0.2
+  uuid: ^4.4.0
+  crypto: ^3.0.3
+  http: ^1.2.1
+  intl: ^0.19.0
+  provider: ^6.1.2
+  # Только декодирование/масштабирование фото для детектора пробоин
+  # (logic/shot_photo_detection.dart) — чистый Dart, без нативных
+  # биндингов и без OpenCV: тот же принцип минимума зависимостей, что и
+  # везде в проекте.
+  image: ^4.2.0
+  archive: ^4.0.0
+  # Живая камера для "Фото мишени" — только на Android (см.
+  # camera_scan_screen.dart): пакет не поддерживает Windows desktop, там
+  # остаётся выбор файла через file_picker.
+  camera: ^0.11.0+2
+  # Открыть сайт Supabase из формы первого подключения (создать свой
+  # проект) — единственное применение, полноценный webview не нужен.
+  url_launcher: ^6.3.0
+  # Акселерометр для авто-спуска камеры на вебе (camera_web не отдаёт
+  # кадры потока — startImageStream там бросает UnimplementedError,
+  # поэтому "трясётся ли картинка" там определяется не по пикселям, как
+  # на Android, а по датчику движения телефона).
+  sensors_plus: ^7.1.0
+  # Только для фото профиля в чате — специально ВМЕСТО file_picker:
+  # у file_picker выбор изображения идёт через общий системный chooser
+  # (ACTION_GET_CONTENT), который на части Android-прошивок предлагает
+  # среди прочего и "Камеру" — а снимок камерой Android сохраняет в
+  # галерею сам, это стандартное поведение приложения камеры, а не
+  # что-то, что можно отключить на стороне file_picker. image_picker
+  # открывает системную ГАЛЕРЕЮ напрямую, без промежуточного chooser'а,
+  # и лишней копии в галерее не появляется.
+  image_picker: ^1.1.2
+  # Push-уведомления чата (FCM) — только Android (см. push_service.dart):
+  # Windows: Firebase убран намеренно — его C++ SDK (~600 МБ) качается с dl.google.com
+# и ломает сборку. Мессенджер работает через Supabase, без push-уведомлений.
+# проект Firebase пока не создан (lib/services/firebase_settings.dart
+  # пуст), но зависимости безопасно добавить заранее — без вызова
+  # Firebase.initializeApp() они ничего не делают и сборку не трогают.
+  # "Позвать тренера" (chat_thread_screen.dart) — отдельный канал
+  # уведомлений с рингтоном устройства и усиленной вибрацией вместо
+  # обычного пинга. Только Android (см. push_service.dart) — тот же
+  # принцип минимума зависимостей: пакет, а не свой платформенный канал.
+  flutter_local_notifications: ^18.0.1
+  # Часовой пояс для ежедневных напоминаний (пора есть, зарядка).
+  timezone: ^0.10.1
+  flutter_timezone: ^4.1.0
+  # Настоящее цветовое колесо (HSV) для диалога выбора цвета — раньше
+  # была самодельная сетка из 64 квадратиков-приближений вместо точного
+  # круга, ручной HSV-виджет того же уровня качества смысла не имеет
+  # писать самим, когда есть проверенный пакет.
+  flutter_colorpicker: ^1.1.0
+  # Встроенный просмотрщик STEP/GLB: WebView поверх файлов из APK
+  # (WebViewAssetLoader отдаёт их под https-origin — иначе ES-модули и
+  # wasm не грузятся). Только Android/iOS; на вебе — iframe, на десктопе —
+  # внешний браузер.
+  flutter_inappwebview: ^6.1.5
+  web_socket_channel: ^3.0.3
+  flutter_webrtc: ^1.6.2+hotfix.3
+  background_downloader: ">=9.5.9 <9.6.0"
+  emoji_picker_flutter: ^4.5.4
+  web: ^1.1.1
+  # Редактор фото перед отправкой (обрезка/поворот, яркость/контраст,
+  # рисование от руки, текст) — закрывает все нужные инструменты одним
+  # пакетом, поддерживает веб (через web worker).
+  pro_image_editor: ^11.5.5
+  # Просмотр PDF прямо в приложении вместо ухода во внешнее — без
+  # лицензии (в отличие от Syncfusion) и без CDN на вебе (в отличие
+  # от pdfx — тот на вебе грузит pdf.js с jsdelivr.net; здесь WASM
+  # вшит в саму сборку, см. deploy-web.yml про --no-web-resources-cdn:
+  # тот же принцип, внешних зависимостей на сайте не прибавляем).
+  pdfrx: ^1.3.5
+  audioplayers: ^6.7.1
+  gal: ^2.3.3
+  media_store_plus: ^0.1.3
+  scrollable_positioned_list: ^0.3.8
+  record: ^6.2.1
+  video_player: ^2.11.1
+  share_handler: ^0.0.25
+  flutter_tts: ^4.2.5
+  permission_handler: ^11.4.0
+  flutter_secure_storage: 9.2.2
+  encrypt: ^5.0.3
+  local_auth: 2.3.0
+  pointycastle: ^3.9.1
+  screen_brightness: ^2.1.11
+  bluetooth_low_energy: ^6.2.1
+  speech_to_text: ^7.4.0
+  cryptography: ^2.9.0
+  pdf: ^3.12.0
+  printing: ^5.14.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  # Только для разовой генерации ярлыка (icon: Pusl) — не рантайм-зависимость.
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+  # Roboto вшит в приложение: на вебе без него шрифт берётся из интернета (fonts.gstatic.com), и на
+  # телефонах, где он не грузится, вместо цифр и знаков видны квадратики.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-light.ttf
+          weight: 300
+        - asset: assets/fonts/Roboto-regular.ttf
+        - asset: assets/fonts/Roboto-medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-bold.ttf
+          weight: 700
+  assets:
+    - lib/db/local_schema.sql
+    - lib/db/puls_install.sql
+    - lib/db/nexus_personal_db.sql
+    - docs/gdrive-script.gs
+    - assets/icon/badge.png
+    # Встроенный просмотрщик STEP/GLB (three.js + OpenCascade в wasm):
+    # открывается WebView из самого APK, без сети. Каталоги перечислены
+    # по отдельности — Flutter не обходит вложенные папки сам.
+    - assets/webview/
+    - assets/webview/vendor/
+    - assets/webview/vendor/jsm/
+    - assets/webview/vendor/jsm/controls/
+    - assets/webview/vendor/jsm/environments/
+    - assets/webview/vendor/jsm/loaders/
+    - assets/webview/vendor/jsm/utils/
+    # Каталог 3D-моделей с Google Drive (лист ID файлов собран заранее,
+    # владелец 24.11 — «модели должны лететь с гугл диска»). Читается
+    # сервисом lib/services/drive_models_catalog.dart.
+    - assets/models/
+    # PNG-превью моделей: наши рендеры (329 шт., ~5 МБ). Каталог моделей
+    # лежит на Google Диске, картинок там нет, поэтому они вшиты в APK.
+    - assets/models/previews/
+    # Пиктограммы изготовок для плиток упражнений — силуэты, сгенерированные
+    # владельцем 25.11 (белый фон убран, чёрный цвет перекрашивается в теме).
+    - assets/stances/
+    # Каталог готовых пакетов озвучки финалов (модуль «Озвучка», владелец
+    # 24.11): lang/file/bytes/phrases/driveId, читает voice_pack_store.dart.
+    - assets/voice/
+    # Встроенные словари интерфейса (en/de/zh), см. lib/i18n/i18n.dart.
+    - assets/i18n/
+    # Справочник ИИ по заданиям тренера (lib/tasks/task_ai.dart).
+    - assets/ai/
+    # Тихий звук нового сообщения в открытом чате.
+    - assets/sounds/
+    # Заставка при запуске и цикличная анимация ожидания.
+    - assets/video/
+    # Фоновые картинки экранов (tools/gen_backgrounds.py).
+    - assets/bg/web/
+    - assets/wall/
+    - assets/bg/android/
+    - assets/bg/chat/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/nexus_icon_dark.png"
+  adaptive_icon_background: "#0B0D10"
+  adaptive_icon_foreground: "assets/icon/nexus_icon_adaptive_fg.png"
+  web:
+    generate: false
+    image_path: "assets/icon/nexus_icon_dark.png"
+    background_color: "#1a202c"
+    theme_color: "#1a202c"

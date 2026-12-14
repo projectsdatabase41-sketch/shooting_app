@@ -30,18 +30,18 @@ function createWindow(): BrowserWindow {
       sandbox: true,
     },
   })
-  require('node:fs').appendFileSync('D:/work/nexus-main.err', 'window created, loading file\n')
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
-  win.webContents.on('did-finish-load', () =>
-      require('node:fs').appendFileSync('D:/work/nexus-main.err', 'renderer loaded\n'))
-  win.webContents.on('did-fail-load', (_e, code, desc) =>
-      require('node:fs').appendFileSync('D:/work/nexus-main.err', 'load failed ' + code + ' ' + desc + '\n'))
   return win
 }
 
 process.on('uncaughtException', (e) => {
   console.error('uncaught', e)
-  require('node:fs').appendFileSync('D:/work/nexus-main.err', String(e) + '\n' + (e as Error).stack + '\n')
+  try {
+    require('node:fs').appendFileSync(
+      path.join(app.getPath('userData'), 'errors.log'),
+      new Date().toISOString() + ' ' + String(e) + '\n' + (e as Error).stack + '\n',
+    )
+  } catch {}
 })
 
 app.whenReady().then(async () => {
