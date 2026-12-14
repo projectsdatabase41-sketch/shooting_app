@@ -94,8 +94,8 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               _onboarding(theme, cs),
               const SizedBox(height: 16),
             ],
-            // Отзыв 13: обзор разбит на простые блоки — Здоровье, Питание, Сила.
-            _sectionTitle(theme, tr('Здоровье')),
+            // Ревью Синего: в шапке уже «Здоровье» — подзаголовок не
+            // повторяем, начинаем сразу с карточек.
             _selfCard(theme, cs),
             const SizedBox(height: 10),
             _statsCard(theme, cs),
