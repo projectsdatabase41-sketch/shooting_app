@@ -291,6 +291,7 @@ class HealthFlower extends StatelessWidget {
               values: [for (final p in petals) p.value.clamp(0.0, 1.0)],
               color: cs.primary,
               grid: cs.outlineVariant,
+              fill: true,
             ),
           ),
         ),
@@ -311,11 +312,15 @@ class HealthFlower extends StatelessWidget {
 }
 
 class _FlowerPainter extends CustomPainter {
+  final bool fill;
   final List<double> values;
   final Color color;
   final Color grid;
   _FlowerPainter(
-      {required this.values, required this.color, required this.grid});
+      {required this.values,
+      required this.color,
+      required this.grid,
+      this.fill = false});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -327,6 +332,7 @@ class _FlowerPainter extends CustomPainter {
       ..strokeWidth = 1
       ..color = grid;
     final petal = Paint()..color = color.withValues(alpha: 0.35);
+    final fillPaint = Paint()..color = color.withValues(alpha: 0.18);
     final petalEdge = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
@@ -356,7 +362,8 @@ class _FlowerPainter extends CustomPainter {
       }
     }
     path.close();
-    canvas.drawPath(path, petal);
+    // Ревью Синего: фигура залита полупрозрачным, иначе читается как паутинка.
+    canvas.drawPath(path, fill ? fillPaint : petal);
     canvas.drawPath(path, petalEdge);
   }
 
