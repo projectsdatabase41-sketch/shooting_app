@@ -91,11 +91,13 @@ class StabilityGraphPainter extends CustomPainter {
     for (var k = 0; k <= 4; k++) {
       final y = pb - ph * k / 4;
       canvas.drawLine(Offset(left, y), Offset(pr, y), grid);
-      _text(canvas, (maxY * k / 4).toStringAsFixed(1),
+      // Шкала Y: сверху — ровно (1.0), снизу — разлёт (0).
+      _text(canvas, (1 - k / 4).toStringAsFixed(2),
           Offset(left - 6, y), alignRight: true);
     }
     for (final th in thresholds) {
-      final y = pb - ph * (th / maxY).clamp(0.0, 1.0);
+      // Порог разлёта — линия на своём уровне «ровности».
+      final y = pb - ph * (1 - (th / maxY).clamp(0.0, 1.0));
       final dash = Paint()
         ..color = lineColor.withValues(alpha: 0.5)
         ..strokeWidth = 1;
@@ -110,9 +112,11 @@ class StabilityGraphPainter extends CustomPainter {
     if (points.length < 2) return;
 
     final lastIndex = math.max(points.last.index, 1);
+    // Отзыв 18: график должен падать при плохой стрельбе — выше значит
+    // лучше. Считаем «ровность»: 1 без отклонения, 0 на пределе шкалы.
     Offset at(StabilityPoint p) => Offset(
           left + pw * (p.index / lastIndex),
-          pb - ph * (p.calibers / maxY).clamp(0.0, 1.0),
+          pb - ph * (1 - (p.calibers / maxY).clamp(0.0, 1.0)),
         );
     final path = Path()..moveTo(at(points.first).dx, at(points.first).dy);
     for (var i = 1; i < points.length; i++) {
