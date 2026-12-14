@@ -243,12 +243,27 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
         title: Text(tr('Самочувствие сегодня'),
             style: theme.textTheme.titleSmall
                 ?.copyWith(fontWeight: FontWeight.w700)),
-        subtitle: Text(today == null
-            ? tr('Отметьте 7 шкал — это дешевле любых анализов')
-            : tr('Средняя оценка {v} из 5 · изменять', {
-                'v': today.average.toStringAsFixed(1)
-              })),
-        trailing: Icon(today == null ? Icons.add : Icons.edit, size: 20),
+        // Ревью Синего (часть 2): оценка крупнее и цветом — красный при
+        // низкой, зелёный при высокой; вместо иконки карандаша явная кнопка
+        // «Оценить», кликабельна вся карточка.
+        subtitle: today == null
+            ? Text(tr('Отметьте 7 шкал — это дешевле любых анализов'))
+            : Row(children: [
+                Text(today.average.toStringAsFixed(1),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: today.average < 2.5
+                            ? cs.error
+                            : (today.average >= 3.5
+                                ? const Color(0xFF3DDC84)
+                                : cs.primary))),
+                const SizedBox(width: 4),
+                Text(tr('из 5'), style: theme.textTheme.bodySmall),
+              ]),
+        trailing: FilledButton.tonal(
+          onPressed: () => _editSelfReport(today),
+          child: Text(today == null ? tr('Оценить') : tr('Изменить')),
+        ),
         onTap: () => _editSelfReport(today),
       ),
     );
