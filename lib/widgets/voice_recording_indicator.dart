@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
@@ -29,12 +30,18 @@ class VoiceRecordingIndicator extends StatefulWidget {
   /// отправка; отмена остаётся отдельной кнопкой с крестиком).
   final VoidCallback onTap;
 
+  /// Живой уровень микрофона 0…1. Если передан, столбики идут в такт голосу
+  /// (как просил владелец: «столбики прыгают в такт громкости»), а не по
+  /// синусу. Синус остаётся запасным — например, когда уровень не передают.
+  final ValueListenable<double>? level;
+
   const VoiceRecordingIndicator({
     super.key,
     required this.recording,
     required this.elapsed,
     required this.color,
     required this.onTap,
+    this.level,
   });
 
   @override
@@ -109,6 +116,51 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  /// Столбики «частот» высотой 2…14 px.
+  ///
+  /// С живым уровнем микрофона ([VoiceRecordingIndicator.level]) высота идёт
+  /// за громкостью: громче — выше, плюс небольшой бегущий «горб», чтобы полоса
+  /// двигалась и в тишине. Без уровня — синус от времени контроллера: на
+  /// CanvasKit случайные скачки каждый кадр дороже и дёргаются.
+  Widget _bars(double t) {
+    Widget row(double Function(int i) heightAt) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < _barCount; i++) ...[
+              SizedBox(
+                width: _barWidth,
+                height: heightAt(i).clamp(_barMin, _barMax),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    borderRadius: BorderRadius.circular(_barWidth / 2),
+                  ),
+                ),
+              ),
+              if (i != _barCount - 1) const SizedBox(width: _barGap),
+            ],
+          ],
+        );
+    final level = widget.level;
+    if (level == null) {
+      return row((i) =>
+          _barMin +
+          (_barMax - _barMin) *
+              ((math.sin(2 * math.pi * t + i * 0.55) + 1) / 2));
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: level,
+      builder: (_, v, __) {
+        final amp = v.clamp(0.0, 1.0);
+        return row((i) {
+          final wave = (math.sin(2 * math.pi * t + i * 0.55) + 1) / 2;
+          // Центральные столбики реагируют сильнее крайних.
+          final shape = 1 - (i - (_barCount - 1) / 2).abs() / _barCount;
+          return _barMin + (_barMax - _barMin) * (amp * shape + 0.15 * wave);
+        });
+      },
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -156,24 +208,7 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
               ),
             ),
             const SizedBox(width: 7),
-            // Столбики «частот»: высота 2…14 px, фаза сдвинута по индексу.
-            // Синус от времени контроллера, а не Math.random на каждом кадре:
-            // на CanvasKit случайные скачки каждый кадр дороже и дёргаются.
-            for (var i = 0; i < _barCount; i++) ...[
-              SizedBox(
-                width: _barWidth,
-                height: _barMin +
-                    (_barMax - _barMin) *
-                        ((math.sin(2 * math.pi * t + i * 0.55) + 1) / 2),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: widget.color,
-                    borderRadius: BorderRadius.circular(_barWidth / 2),
-                  ),
-                ),
-              ),
-              if (i != _barCount - 1) const SizedBox(width: _barGap),
-            ],
+            _bars(t),
             const SizedBox(width: 7),
             // Цифры табличные — таймер не «пляшет» при смене секунд.
             Text(

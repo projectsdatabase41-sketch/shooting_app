@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'in_app_file_picker_screen.dart';
 import 'audio_player_screen.dart';
 import '../widgets/voice_bubble.dart';
+import '../widgets/voice_recording_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -391,10 +393,15 @@ class _NoteDialogState extends State<_NoteDialog> {
   /// Аудиозапись как в мессенджере (отзыв 20): файл, секунды, волна.
   VoiceClip? _clip;
   bool _recording = false;
+
+  /// Тикающая длительность записи и её старт — для анимации как в чате.
+  Duration _elapsed = Duration.zero;
+  Timer? _tick;
   final VoiceRecorder _recorder = VoiceRecorder();
 
   @override
   void dispose() {
+    _tick?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -428,9 +435,16 @@ class _NoteDialogState extends State<_NoteDialog> {
             content: Text(tr('Микрофон недоступен — проверьте разрешение'))));
         return;
       }
+      // Тикаем раз в секунду для таймера, как в чате.
+      _elapsed = Duration.zero;
+      _tick?.cancel();
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _elapsed += const Duration(seconds: 1));
+      });
       setState(() => _recording = true);
       return;
     }
+    _tick?.cancel();
     final clip = await _recorder.stop();
     if (!mounted) return;
     setState(() {
@@ -466,12 +480,22 @@ class _NoteDialogState extends State<_NoteDialog> {
           const SizedBox(height: 8),
           Row(
             children: [
-              IconButton(
-                tooltip: _recording ? tr('Остановить запись') : tr('Записать голос'),
-                onPressed: _toggleRecord,
-                icon: Icon(_recording ? Icons.stop_circle : Icons.mic,
-                    color: _recording ? Theme.of(context).colorScheme.error : null),
-              ),
+              if (_recording)
+                // Пока пишем — та же анимация, что в чате: квадрат, дорожка
+                // по громкости и таймер; тап останавливает запись.
+                VoiceRecordingIndicator(
+                  recording: true,
+                  elapsed: _elapsed,
+                  color: Theme.of(context).colorScheme.primary,
+                  level: _recorder.level,
+                  onTap: _toggleRecord,
+                )
+              else
+                IconButton(
+                  tooltip: tr('Записать голос'),
+                  onPressed: _toggleRecord,
+                  icon: const Icon(Icons.mic),
+                ),
               IconButton(
                 tooltip: tr('Надиктовать в текст'),
                 onPressed: _listening ? null : _voice,

@@ -2525,55 +2525,17 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                   // 12 столбиков «частот» и таймер ММ:СС (Desktop\Запись
                   // голосового сообщения.txt). Тап по кнопке останавливает
                   // запись с отправкой; отмена — крестиком слева.
+                  // Живой уровень микрофона: столбики идут за голосом (как в
+                  // промпте владельца), таймер — внутри индикатора. Отдельной
+                  // второй дорожки справа больше нет — она дублировала полосу.
                   VoiceRecordingIndicator(
                     recording: _voiceRecording,
                     elapsed: Duration(seconds: _voiceSecs),
                     color: cs.primary,
+                    level: _voice.level,
                     onTap: () => _finishVoice(send: true),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(
-                    // Живой уровень голоса: столбики прыгают в такт громкости.
-                    // Число столбиков считаем по доступной ширине (столбик с
-                    // отступом — 5 px): рядом появился индикатор записи, и
-                    // прежние фиксированные 22 на узком экране вылезали за
-                    // край пилюли.
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _voice.level,
-                      builder: (_, v, __) => LayoutBuilder(
-                        builder: (_, box) {
-                          final n = (box.maxWidth / 5)
-                              .floor()
-                              .clamp(0, 22)
-                              .toInt();
-                          return Row(
-                            children: [
-                              for (var i = 0; i < n; i++)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 2),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 90),
-                                    width: 3,
-                                    height: 4 +
-                                        18 *
-                                            (v *
-                                                    (0.35 +
-                                                        0.65 *
-                                                            ((i * 7919) % 13) /
-                                                            12))
-                                                .clamp(0.0, 1.0),
-                                    decoration: BoxDecoration(
-                                      color: cs.primary.withValues(alpha: 0.85),
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
