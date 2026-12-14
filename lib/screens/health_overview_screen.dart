@@ -339,20 +339,31 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
     );
   }
 
+  /// Ревью Синего (часть 2): быстрые действия одним блоком — чипсы рядом.
   Widget _quickActions(ThemeData theme, ColorScheme cs) => Row(children: [
         Expanded(
-          child: FilledButton.icon(
-            onPressed: () => _open(const FitnessScreen()),
-            icon: const Icon(Icons.add),
-            label: Text(tr('Тренировка')),
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.fitness_center_outlined, color: cs.primary),
+              title: Text(tr('Тренировка')),
+              trailing: const Icon(Icons.add, size: 18),
+              onTap: () => _open(const FitnessScreen()),
+            ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _open(const NutritionScreen()),
-            icon: const Icon(Icons.add),
-            label: Text(tr('Еда')),
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.restaurant_outlined, color: cs.primary),
+              title: Text(tr('Еда')),
+              trailing: const Icon(Icons.add, size: 18),
+              onTap: () => _open(const NutritionScreen()),
+            ),
           ),
         ),
       ]);
