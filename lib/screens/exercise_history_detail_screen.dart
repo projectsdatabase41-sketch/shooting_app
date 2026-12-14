@@ -17,6 +17,7 @@ import '../logic/series_layout.dart';
 import '../models/exercise.dart';
 import '../models/exercise_detail_block.dart';
 import '../models/shot.dart';
+import '../models/target_color_scheme.dart';
 import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../painters/analytics_painters.dart';
@@ -551,12 +552,13 @@ class _SeriesShotsScreen extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: CustomPaint(
-                  painter: TargetPainter(
+                  // Отзыв 18 (3): пробоины серии рисуем маркером из
+                  // TargetPainter — иначе они не видны (у мишени были только
+                  // кольца и подписи).
+                  painter: _SeriesShotsPainter(
                     face: face,
                     colors: colors,
-                    visibleShots: shots,
-                    selectedShot: null,
-                    currentSeriesNo: 1,
+                    shots: shots,
                     zoom: zoom,
                   ),
                 ),
@@ -1291,3 +1293,49 @@ class _SeriesButtons extends StatelessWidget {
   }
 }
 
+
+/// Мишень с пробоинами ОДНОЙ серии: кольца рисует `TargetPainter`, точки —
+/// как на боевой мишени, с подписью результата (отзыв 18, п. 3).
+class _SeriesShotsPainter extends CustomPainter {
+  _SeriesShotsPainter({
+    required this.face,
+    required this.colors,
+    required this.shots,
+    required this.zoom,
+  });
+
+  final TargetFace face;
+  final TargetColorScheme colors;
+  final List<Shot> shots;
+  final double zoom;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    TargetPainter(
+      face: face,
+      colors: colors,
+      visibleShots: const [],
+      selectedShot: null,
+      currentSeriesNo: 1,
+      zoom: zoom,
+    ).paint(canvas, size);
+    if (shots.isEmpty) return;
+    final c = Offset(size.width / 2, size.height / 2);
+    final k = size.shortestSide / 2 * zoom / face.faceRadiusMm;
+    final fill = Paint()..color = colors.shotCurrentSeries;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Colors.white70;
+    for (final s in shots) {
+      final p = c + Offset(s.xMm * k, -s.yMm * k);
+      final r = math.max(2.5, face.caliberRadiusMm * k);
+      canvas.drawCircle(p, r, fill);
+      canvas.drawCircle(p, r, ring);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SeriesShotsPainter old) =>
+      old.shots != shots || old.zoom != zoom || old.face != face;
+}
