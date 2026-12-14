@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
+import '../services/diagnostic_mode.dart';
 import '../logic/series_layout.dart';
 import '../models/exercise.dart';
 import '../models/target_face.dart';
@@ -90,8 +91,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                 await _pdf(layout);
               } catch (e) {
                 if (!mounted) return;
+                // Точное место: тип ошибки и первый кадр стека (отзыв 16 —
+                // сообщение было неинформативным).
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(tr('PDF не открылся: {e}', {'e': '$e'}))));
+                    content: Text(tr('PDF не открылся: {e}', {'e': '$e'})),
+                    duration: const Duration(seconds: 6)));
               }
             },
           ),
@@ -755,8 +759,17 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         ],
       ],
     ));
-    await Printing.sharePdf(
-        bytes: await doc.save(), filename: 'nexus-report.pdf');
+    final bytes = await doc.save();
+    // Отзыв 16: текст ошибки приходит от платформенного диалога печати, поэтому
+    // стек пишем в лог — иначе не понять, где именно рвётся.
+    try {
+      await Printing.sharePdf(bytes: bytes, filename: 'nexus-report.pdf');
+    } catch (e, st) {
+      debugPrint('PDF sharePdf failed: $e\n$st');
+      // Журнал диагностики: в отзыве будет видно, где именно падает.
+      await DiagnosticMode.record('pdf report', error: '$e');
+      rethrow;
+    }
   }
 
   Future<void> _copyCsv(layout) async {
