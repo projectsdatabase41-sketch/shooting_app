@@ -79,16 +79,40 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _reload();
   }
 
+  /// Читаемый текст записи для базы: заметка уже текст, у файла — имя файла
+  /// рядом с расширением (чтобы понять, о чём запись), у голоса — расшифровка.
+  String _readableText(InboxNote n) {
+    final base = n.rawText.trim();
+    if (base.isNotEmpty && !base.contains(RegExp(r'[\\/]'))) {
+      return n.transcript.isNotEmpty ? n.transcript : base;
+    }
+    if (n.transcript.isNotEmpty) return n.transcript;
+    if (n.filePath.isNotEmpty) {
+      final name = n.filePath.split(RegExp(r'[\\/]')).last;
+      return name;
+    }
+    return base;
+  }
   Future<void> _parse(InboxNote note) async {
     setState(() => _busy.add(note.id));
     try {
       final suggestions = await _parser.parse(note);
       _repo.replaceSuggestions(note.id, suggestions);
+      // Отзыв 17/18: в базе запись должна быть читаемой, а не путём к файлу —
+      // файл остаётся в filePath. Ничего не удаляем: текст и имя файла вместе.
+      final readable = _readableText(note);
       _repo.saveNote(InboxNote(
         id: note.id,
         createdAt: note.createdAt,
         source: note.source,
-        rawText: note.rawText,
+        rawText: readable,
+        filePath: note.filePath,
+        kind: note.kind,
+        space: note.space,
+        transcript: note.transcript,
+        pinned: note.pinned,
+        audioMs: note.audioMs,
+        wave: note.wave,
         status: 'parsed',
       ));
     } catch (e) {
