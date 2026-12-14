@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../i18n/i18n.dart';
+import '../models/chat_contact.dart';
+import '../services/chat_messages_repository.dart';
 import '../services/supabase_auth_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -28,6 +30,7 @@ class ReadersAccessScreen extends StatefulWidget {
 class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
   late SupabaseAuthService _auth;
   List<dynamic> _readers = const [];
+
   bool _loading = true;
   String? _error;
 
@@ -55,7 +58,10 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
           'GET', 'readers?select=id,kind,label,expires_at,revoked_at&order=created_at.desc');
       if (!mounted) return;
       setState(() {
-        _readers = rows as List<dynamic>;
+        // Отзыв 18 (2): отозванный токен из списка исчезает.
+        _readers = (rows as List<dynamic>)
+            .where((r) => (r as Map)['revoked_at'] == null)
+            .toList();
         _loading = false;
       });
     } catch (e) {
@@ -67,59 +73,73 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
     }
   }
 
-  /// Скоупы по умолчанию: тренер видит стрельбу, врач — здоровье.
-  static const _presets = <String, ({String space, String tables})>{
-    'coach': (space: 'shooting', tables: 'sessions, series, exercises'),
-    'doctor': (
-      space: 'health',
-      tables: 'medical_records, self_reports, nutrition_meals, fitness_workouts'
-    ),
-    'other': (space: 'shooting', tables: 'sessions'),
-  };
+
+  /// Друзья мессенджера, кого можно позвать читателем (отзыв 17: «кому —
+  /// выбор из списка друзей»).
+  Future<List<ChatContact>> _loadFriends() async {
+    try {
+      final db = context.read<AppDataStore>().db;
+      final list = ChatMessagesRepository(db).listContacts();
+      return list.where((c) => !c.isGroup).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<void> _create() async {
-    final label = TextEditingController();
-    final tables = TextEditingController(text: _presets['coach']!.tables);
-    var kind = 'coach';
+    final friends = await _loadFriends();
+    if (!mounted) return;
+    if (friends.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Сначала добавьте друзей в мессенджере'))));
+      return;
+    }
+    var friendId = friends.first.id;
+    var space = 'shooting';
     var days = 90;
+    var label = TextEditingController(text: friends.first.nickname);
+    var kind = 'coach';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
           title: Text(tr('Новый читатель')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-                controller: label,
-                decoration: InputDecoration(labelText: tr('Кому (имя)'))),
-            const SizedBox(height: 8),
+            // Отзыв 17 (1) и 18 (2): читатель — это друг из мессенджера и
+            // пространство целиком, а не ручное имя и список таблиц.
             DropdownButtonFormField<String>(
-              initialValue: kind,
-              decoration: InputDecoration(labelText: tr('Роль')),
+              initialValue: friendId,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('Кому')),
               items: [
-                DropdownMenuItem(value: 'coach', child: Text(tr('Тренер'))),
-                DropdownMenuItem(value: 'doctor', child: Text(tr('Врач'))),
-                DropdownMenuItem(value: 'other', child: Text(tr('Другое'))),
+                for (final f in friends)
+                  DropdownMenuItem(
+                      value: f.id,
+                      child: Text(f.nickname, overflow: TextOverflow.ellipsis)),
               ],
-              onChanged: (v) => setS(() {
-                kind = v ?? 'coach';
-                tables.text = _presets[kind]!.tables;
-              }),
+              onChanged: (v) => setS(() => friendId = v ?? ''),
             ),
             const SizedBox(height: 8),
-            TextField(
-                controller: tables,
-                decoration: InputDecoration(
-                    labelText: tr('Таблицы'), helperText: tr('через запятую'))),
+            DropdownButtonFormField<String>(
+              initialValue: space,
+              decoration: InputDecoration(labelText: tr('Пространство')),
+              items: [
+                DropdownMenuItem(value: 'shooting', child: Text(tr('Стрельба'))),
+                DropdownMenuItem(value: 'health', child: Text(tr('Здоровье'))),
+                DropdownMenuItem(value: 'finals', child: Text(tr('Финалы'))),
+              ],
+              onChanged: (v) => setS(() => space = v ?? 'shooting'),
+            ),
             const SizedBox(height: 8),
             Row(children: [
-              Text(tr('Срок, дней')),
+              Text(days == 0 ? tr('Бессрочно') : tr('Срок, дней')),
               Expanded(
                 child: Slider(
-                  min: 1,
+                  min: 0,
                   max: 365,
-                  divisions: 12,
+                  divisions: 13,
                   value: days.toDouble(),
-                  label: '$days',
+                  label: days == 0 ? tr('бессрочно') : '$days',
                   onChanged: (v) => setS(() => days = v.round()),
                 ),
               ),
@@ -136,30 +156,31 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
         ),
       ),
     );
-    if (ok != true || label.text.trim().isEmpty) return;
+    if (ok != true) return;
+    final friend = friends.firstWhere((f) => f.id == friendId, orElse: () => friends.first);
+    label.text = friend.nickname;
+    final kindForSpace = space == 'health' ? 'doctor' : 'coach';
+    kind = kindForSpace;
 
     // Токен: 32 случайных байта, в базу уходит только sha256.
     final raw = const Uuid().v4() + const Uuid().v4();
     final token = 'nxs_r_${base64Url.encode(utf8.encode(raw)).replaceAll('=', '')}';
     final hash = sha256.convert(utf8.encode(token)).toString();
     final id = const Uuid().v4();
-    final expires = DateTime.now().toUtc().add(Duration(days: days));
-    final list = [
-      for (final t in tables.text.split(','))
-        if (t.trim().isNotEmpty) t.trim()
-    ];
+    // 0 — бессрочно (решение владельца 14.12): expires_at = NULL, отозвать можно в любой момент.
+    final expires = days == 0 ? null : DateTime.now().toUtc().add(Duration(days: days));
     try {
       await _auth.rest('POST', 'readers', body: {
         'id': id,
         'kind': kind,
         'label': label.text.trim(),
         'token_hash': hash,
-        'expires_at': expires.toIso8601String(),
+        'expires_at': expires?.toIso8601String(),
       });
       await _auth.rest('POST', 'contracts', body: {
         'reader_id': id,
-        'space': _presets[kind]!.space,
-        'tables': list,
+        'space': space,
+        'tables': const <String>[],
         'period_days': 90,
         'instructions': '',
       });
