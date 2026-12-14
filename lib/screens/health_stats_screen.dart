@@ -42,6 +42,10 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
   SelfReportAverages _avg7 = SelfReportAverages.empty;
   SelfReportAverages _avg30 = SelfReportAverages.empty;
 
+  /// Отзыв 18 / ревью Синего: самочувствие — переключатель 7/30 дней,
+  /// чтобы не занимать пол-экрана двумя списками.
+  bool _show30 = false;
+
   @override
   void initState() {
     super.initState();
@@ -212,11 +216,56 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
     if (avg.days == 0) {
       return _section(theme, title, [tr('Пока нет отметок самочувствия')]);
     }
-    return _section(theme, title, [
-      tr('Дней с отметкой: {n}', {'n': avg.days}),
-      if (avg.days < 3) tr('Мало данных для тренда (n = {n})', {'n': avg.days}),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // Переключатель 7/30 дней (ревью Синего).
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('7 дней'))),
+              ButtonSegment(value: true, label: Text(tr('30 дней'))),
+            ],
+            selected: {_show30},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() => _show30 = v.first),
+          ),
+        ]),
+      ),
+      _section(theme, title, [
+        tr('Дней с отметкой: {n}', {'n': avg.days}),
+        if (avg.days < 3) tr('Мало данных для тренда (n = {n})', {'n': avg.days}),
+      ]),
+      // Полоски вместо строк: видно сразу, где проседает; у стресса и боли
+      // полоска краснеет при высоком значении (ревью Синего).
       for (final e in avg.byScale.entries)
-        '${_scaleLabel(e.key)}: ${e.value.toStringAsFixed(1)} / 5',
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            SizedBox(
+              width: 110,
+              child: Text(_scaleLabel(e.key),
+                  style: Theme.of(context).textTheme.labelMedium),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (e.value / 5).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  color: SelfReport.invertedScales.contains(e.key) && e.value >= 3.5
+                      ? Theme.of(context).colorScheme.error
+                      : Theme.of(context).colorScheme.primary,
+                  backgroundColor:
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(e.value.toStringAsFixed(1),
+                style: Theme.of(context).textTheme.labelMedium),
+          ]),
+        ),
     ]);
   }
 }
