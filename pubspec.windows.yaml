@@ -76,7 +76,6 @@ dependencies:
   # внешний браузер.
   flutter_inappwebview: ^6.1.5
   web_socket_channel: ^3.0.3
-  flutter_webrtc: ^1.6.2+hotfix.3
   background_downloader: ">=9.5.9 <9.6.0"
   emoji_picker_flutter: ^4.5.4
   web: ^1.1.1
@@ -109,6 +108,16 @@ dependencies:
   cryptography: ^2.9.0
   pdf: ^3.12.0
   printing: ^5.14.3
+
+dependency_overrides:
+  firebase_messaging:
+    path: win_stubs/firebase_messaging
+  flutter_webrtc:
+    path: win_stubs/flutter_webrtc
+  firebase_core:
+    path: win_stubs/firebase_core
+  firebase_crashlytics:
+    path: win_stubs/firebase_crashlytics
 
 dev_dependencies:
   flutter_test:

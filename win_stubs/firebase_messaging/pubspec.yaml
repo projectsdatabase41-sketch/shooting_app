@@ -1,0 +1,5 @@
+name: firebase_messaging
+version: 15.1.3
+description: Локальная заглушка для Windows-сборки (настоящий пакет не собирается без C++ SDK).
+environment:
+  sdk: '>=3.0.0 <4.0.0'

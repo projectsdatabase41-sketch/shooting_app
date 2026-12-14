@@ -1,0 +1,5 @@
+name: firebase_crashlytics
+version: 4.3.10
+description: Локальная заглушка для Windows-сборки.
+environment:
+  sdk: '>=3.0.0 <4.0.0'
