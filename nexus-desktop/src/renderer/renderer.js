@@ -23,3 +23,15 @@ async function refresh() {
 
 refresh()
 setInterval(refresh, 5000)
+
+// Кнопка отзывов: в режиме разработчика видна, нажатие — форма-заглушка.
+const fab = document.getElementById('feedback-fab')
+window.nexus.devMode().then((on) => {
+  if (on && fab) {
+    fab.hidden = false
+    fab.addEventListener('click', () => {
+      const msg = prompt('Отзыв (режим разработчика):')
+      if (msg && msg.trim()) window.nexus.sendFeedback(msg.trim())
+    })
+  }
+})

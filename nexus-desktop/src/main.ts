@@ -47,6 +47,14 @@ process.on('uncaughtException', (e) => {
 app.whenReady().then(async () => {
   await core.load()
   ipcMain.handle('nexus:status', () => core.status())
+  // Режим разработчика — переменная окружения NEXUS_DEV=1.
+  ipcMain.handle('nexus:devMode', () => process.env.NEXUS_DEV === '1')
+  // Отзыв из окна: пишем в файл рядом с папкой профиля (потом уедет в базу).
+  ipcMain.handle('nexus:feedback', (_e, text: unknown) => {
+    const line = JSON.stringify({ at: new Date().toISOString(), text: String(text ?? '').slice(0, 2000) })
+    require('node:fs').appendFileSync(path.join(app.getPath('userData'), 'feedback.jsonl'), line + '\n')
+    return true
+  })
   createWindow()
 
   app.on('activate', () => {

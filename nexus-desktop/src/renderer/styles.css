@@ -133,3 +133,27 @@ html, body {
   font-size: 12px;
   background: var(--panel);
 }
+
+/* Кнопка отзывов (FAB) — круглая, как в приложении; видна в режиме разработчика. */
+.fab {
+  position: fixed;
+  right: 22px;
+  bottom: 46px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid var(--stroke);
+  background: var(--panel-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+}
+.fab:hover { border-color: var(--accent); }
+.fab .fab-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fab[hidden] { display: none; }
