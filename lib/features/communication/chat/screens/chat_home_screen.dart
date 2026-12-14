@@ -600,15 +600,22 @@ class _ChatContactsView extends StatelessWidget {
         ));
     return Scaffold(
       extendBodyBehindAppBar: true,
+      // Ревью Синего: шапки мессенджера к одной капсуле — «назад» внутри
+      // заголовка, как у чата, а не отдельной кнопкой сбоку.
       appBar: GlassHeader(
-        leading: GlassCircleButton(
-          icon: const BoldIcon(Icons.arrow_back),
-          tooltip: tr('Назад'),
-          onTap: () => ChatHomeScreen.close(context),
-        ),
-        title: Text(tr('Мессенджер'),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          InkWell(
+            onTap: () => ChatHomeScreen.close(context),
+            borderRadius: BorderRadius.circular(20),
+            child: const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: BoldIcon(Icons.arrow_back),
+            ),
+          ),
+          Text(tr('Мессенджер'),
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
+        ]),
         // Меню (шторка с профилем, контактами, настройками) — справа, после широкой шапки.
         actions: [
           Builder(
