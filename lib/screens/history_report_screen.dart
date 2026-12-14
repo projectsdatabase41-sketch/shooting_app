@@ -242,8 +242,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               Expanded(flex: 4, child: series),
             ]);
           }),
-          const SizedBox(height: 16),
-          Text(tr('СТП по сериям'),
+          // Отзыв 16 (п. 2): СТП — не одна точка на серию, а линия смещения
+          // по каждому выстрелу: как двигался центр группы внутри серии.
+          Text(tr('СТП по выстрелам'),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
@@ -252,33 +253,26 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               width: 240,
               height: 200,
               child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: cs.outlineVariant),
-            ),
-            child: CustomPaint(
-              painter: _StpPainter(
-                series: [
-                  for (final shots in layout.series)
-                    (
-                      series: 0,
-                      x: shots.isEmpty
-                          ? 0.0
-                          : shots.fold<double>(0, (a, sh) => a + sh.xMm) /
-                              shots.length,
-                      y: shots.isEmpty
-                          ? 0.0
-                          : shots.fold<double>(0, (a, sh) => a + sh.yMm) /
-                              shots.length,
-                    )
-                ],
-                color: cs.primary,
-                axis: cs.onSurfaceVariant,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainer,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: CustomPaint(
+                  painter: _StpByShotsPainter(
+                    series: [
+                      for (final shots in layout.series)
+                        [
+                          for (final sh in shots)
+                            (x: sh.xMm, y: sh.yMm),
+                        ]
+                    ],
+                    color: cs.primary,
+                    axis: cs.onSurfaceVariant,
+                  ),
+                ),
               ),
-            ),
-          ),
             ),
           ),
           const SizedBox(height: 16),
@@ -896,5 +890,75 @@ class _StpPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StpPainter old) =>
+      old.series != series || old.color != color;
+}
+
+/// Траектория СТП ВНУТРИ серии: после каждого выстрела пересчитывается
+/// среднее (СТП) и точки соединяются линией (отзыв 16, п. 2). Раньше на
+/// серию был один пункт — сдвиг группы по ходу серии не был виден.
+class _StpByShotsPainter extends CustomPainter {
+  _StpByShotsPainter({required this.series, required this.color, required this.axis});
+
+  final List<List<({double x, double y})>> series;
+  final Color color;
+  final Color axis;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final axisPaint = Paint()
+      ..color = axis.withValues(alpha: 0.4)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
+    canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
+
+    // Точки СТП: для каждого выстрела — накопленное среднее (x, y).
+    final tracks = <List<Offset>>[];
+    var far = 0.5;
+    for (final shots in series) {
+      final track = <Offset>[];
+      double sx = 0, sy = 0;
+      for (var i = 0; i < shots.length; i++) {
+        sx += shots[i].x;
+        sy += shots[i].y;
+        final mx = sx / (i + 1);
+        final my = sy / (i + 1);
+        far = math.max(far, math.max(mx.abs(), my.abs()));
+        track.add(Offset(mx, my));
+      }
+      if (track.isNotEmpty) tracks.add(track);
+    }
+    if (tracks.isEmpty) return;
+    final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
+    for (var s = 0; s < tracks.length; s++) {
+      final track = tracks[s];
+      final alpha = 0.35 + 0.65 * (s + 1) / tracks.length;
+      final path = Path();
+      for (var i = 0; i < track.length; i++) {
+        final p = c + Offset(track[i].dx * scale, -track[i].dy * scale);
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      canvas.drawPath(
+          path,
+          Paint()
+            ..color = color.withValues(alpha: alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+      for (var i = 0; i < track.length; i++) {
+        final p = c + Offset(track[i].dx * scale, -track[i].dy * scale);
+        canvas.drawCircle(
+            p,
+            i == track.length - 1 ? 4 : 2,
+            Paint()..color = color.withValues(alpha: alpha));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StpByShotsPainter old) =>
       old.series != series || old.color != color;
 }
