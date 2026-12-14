@@ -461,6 +461,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final averages = <Shot>[];
     final worstSeries = <Shot>[];
     final bestSeries = <Shot>[];
+    // Отзыв 16: средний выстрел каждой серии по порядку (для графика серий).
+    final seriesAverages = <Shot>[];
 
     // Тренировки без выстрелов в ряд не попадают, поэтому подписи
     // нельзя взять целиком: они бы разъехались с точками. Индекс
@@ -477,6 +479,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
       final stats = ShotAnalytics(s.shots, TargetFace.byCode(s.targetFaceCode)).seriesStats;
       if (stats.isEmpty) continue;
+      for (final st in stats) {
+        seriesAverages.add(point(seriesAverages.length, st.average, s.startedAt));
+      }
       // Сравниваем серии по СУММЕ, но рисуем средний выстрел: серии
       // бывают неполными (тренировку прервали), и неполная серия по
       // сумме всегда «худшая», хотя стреляли в ней хорошо.
@@ -491,6 +496,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     }
 
     return [
+      // Отзыв 16: вместо «результата по сериям» — средний выстрел серии по
+      // всем сериям подряд. Старые серии тусклее, последняя — ярче: видно,
+      // куда двигается форма.
+      if (seriesAverages.isNotEmpty) ...[
+        AnalyticsDynamics(
+          title: tr('Средний выстрел по сериям'),
+          subtitle: tr('Все серии подряд: старые тусклее, последняя ярче'),
+          points: seriesAverages,
+          maxY: 10.9,
+          xLabels: [for (var i = 0; i < seriesAverages.length; i++) '${i + 1}'],
+          labelLast: 8,
+          fadeAge: true,
+        ),
+      ],
       if (averages.isNotEmpty)
         AnalyticsDynamics(
           title: tr('Средний выстрел'),

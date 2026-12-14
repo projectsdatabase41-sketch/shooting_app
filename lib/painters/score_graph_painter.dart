@@ -51,6 +51,14 @@ class ScoreGraphPainter extends CustomPainter {
   /// пикселей, и подписать можно каждую точку.
   final bool verticalXLabels;
 
+  /// Подписать под осью X только последние N точек (отзыв 16): в срезе
+  /// «по сериям» подписи всех серий не помещаются и сливаются.
+  final int? labelLast;
+
+  /// Отзыв 16: старое тусклее, новое ярче — для линии «средний выстрел по
+  /// сериям», где важно видеть, куда двигается форма.
+  final bool fadeAge;
+
   ScoreGraphPainter({
     required this.shots,
     required this.lineColor,
@@ -60,6 +68,8 @@ class ScoreGraphPainter extends CustomPainter {
     this.yTickStep = 2,
     this.xLabels,
     this.verticalXLabels = false,
+    this.labelLast,
+    this.fadeAge = false,
   });
 
   static const double _leftMargin = 34;
@@ -119,8 +129,14 @@ class ScoreGraphPainter extends CustomPainter {
     // Вертикальные подписи узкие, их влезает больше: 20 против 8.
     final maxLabels = verticalXLabels ? 20 : 8;
     final labelStep = shots.length <= 12 ? 1 : (shots.length / maxLabels).ceil();
+    // Отзыв 16: в срезе «по сериям» точек много — подписываем только хвост.
+    final firstLabeled =
+        labelLast == null ? 0 : (shots.length - labelLast!).clamp(0, shots.length);
     for (var i = 0; i < shots.length; i++) {
-      if (i % labelStep != 0 && i != shots.length - 1) continue;
+      if (i < firstLabeled) continue;
+      if (labelLast == null &&
+          i % labelStep != 0 &&
+          i != shots.length - 1) continue;
       final p = pointAt(i);
       canvas.drawLine(Offset(p.dx, plotBottom), Offset(p.dx, plotBottom + 3), axisPaint);
       final label = xLabels != null && i < xLabels!.length ? xLabels![i] : '${i + 1}';
@@ -141,17 +157,37 @@ class ScoreGraphPainter extends CustomPainter {
         path.lineTo(p.dx, p.dy);
       }
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = lineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
+    if (fadeAge) {
+      // Каждый отрезок рисуется своим цветом: хвост яркий, начало тусклое.
+      for (var i = 1; i < shots.length; i++) {
+        final t = shots.length < 2 ? 1.0 : i / (shots.length - 1);
+        canvas.drawLine(
+          pointAt(i - 1),
+          pointAt(i),
+          Paint()
+            ..color = lineColor.withValues(alpha: 0.15 + 0.85 * t)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      }
+      for (var i = 0; i < shots.length; i++) {
+        final t = shots.length < 2 ? 1.0 : i / (shots.length - 1);
+        canvas.drawCircle(pointAt(i), 2.5,
+            Paint()..color = lineColor.withValues(alpha: 0.15 + 0.85 * t));
+      }
+    } else {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = lineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
 
-    for (var i = 0; i < shots.length; i++) {
-      final p = pointAt(i);
-      canvas.drawCircle(p, 2.5, Paint()..color = lineColor);
+      for (var i = 0; i < shots.length; i++) {
+        final p = pointAt(i);
+        canvas.drawCircle(p, 2.5, Paint()..color = lineColor);
+      }
     }
   }
 

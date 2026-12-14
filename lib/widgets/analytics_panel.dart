@@ -152,6 +152,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
                   yTickStep: (modes[mode].maxY - modes[mode].effectiveMinY) / 5,
                   xLabels: modes[mode].xLabels,
                   verticalXLabels: modes[mode].verticalXLabels,
+                  labelLast: modes[mode].labelLast,
+                  fadeAge: modes[mode].fadeAge,
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -675,12 +677,21 @@ class AnalyticsDynamics {
   /// Низ шкалы. `null` — посчитать по точкам (на балл ниже худшей).
   final double? minY;
 
+  /// Подписать на графике последние N точек (отзыв 16): в срезе «по сериям»
+  /// подписи всех серий сливаются. `null` — подписывать все.
+  final int? labelLast;
+
+  /// Тусклее к началу, ярче к концу (отзыв 16).
+  final bool fadeAge;
+
   const AnalyticsDynamics({
     required this.title,
     required this.subtitle,
     required this.points,
     required this.maxY,
     this.minY,
+    this.labelLast,
+    this.fadeAge = false,
     this.xLabels,
     this.verticalXLabels = false,
   });

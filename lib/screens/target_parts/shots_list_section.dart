@@ -169,13 +169,19 @@ class _ShotsListSection extends StatelessWidget {
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
+              // Ширина под результат: крупный шрифт последнего выстрела
+              // (21 sp) вместе с «10.8» не должен обрезаться (отзыв 14.12).
               SizedBox(
-                width: 46,
-                child: Text(
-                  score.toStringAsFixed(1),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: scoreStyle,
+                width: last ? 64 : 58,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    score.toStringAsFixed(1),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: scoreStyle,
+                  ),
                 ),
               ),
               if (sighting || extra)
