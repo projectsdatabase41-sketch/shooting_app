@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:;"
+    />
+    <title>Nexus</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <nav class="side">
+        <div class="brand">Nexus</div>
+        <div class="nav-item active"><span class="dot"></span>Тренировка</div>
+        <div class="nav-item"><span class="dot"></span>История</div>
+        <div class="nav-item"><span class="dot"></span>Статистика</div>
+        <div class="nav-item"><span class="dot"></span>Заметки</div>
+        <div class="nav-item"><span class="dot"></span>Читатели</div>
+        <div class="nav-item"><span class="dot"></span>Ассистент</div>
+        <div class="nav-item soon"><span class="dot"></span>3D-модели · позже</div>
+        <div class="nav-item soon"><span class="dot"></span>Мессенджер · позже</div>
+      </nav>
+
+      <main class="main">
+        <header class="titlebar">
+          <span class="title">Тренировка</span>
+          <span class="status" id="status"><span class="lamp"></span>ядро запускается…</span>
+        </header>
+
+        <section class="content">
+          <div class="card">
+            <h2>Каркас Nexus Desktop</h2>
+            <p>
+              Окно и ядро на Cordis уже подняты. Дальше сюда подключается
+              Flutter-слой отрисовки: мишень, серии, статистика. Секретов в
+              окне нет — только мост к ядру.
+            </p>
+            <p id="platform"></p>
+          </div>
+        </section>
+
+        <footer class="footer">
+          <span id="version"></span>
+          <span>local-first · SQLite</span>
+        </footer>
+      </main>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>
