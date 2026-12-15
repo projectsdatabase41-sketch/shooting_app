@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'in_app_file_picker_screen.dart';
 import 'audio_player_screen.dart';
 import '../widgets/voice_bubble.dart';
@@ -481,12 +483,47 @@ class _NoteDialogState extends State<_NoteDialog> {
     });
   }
   Future<void> _attach() async {
-    // Отзыв 13: не открываем системный проводник — выбираем файл внутри
-    // приложения, с поиском по имени и расширению.
-    final path = await Navigator.of(context).push<String>(MaterialPageRoute(
-        builder: (_) => const InAppFilePickerScreen()));
+    // Отзыв 17 (4): сначала предлагаем выбрать способ — системный проводник
+    // для файлов, галерея для фото или витрина приложения (поиск по имени).
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.folder_open_outlined),
+            title: Text(tr('Файл с устройства')),
+            subtitle: Text(tr('Системный проводник')),
+            onTap: () => Navigator.pop(ctx, 'file'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(tr('Фото из галереи')),
+            onTap: () => Navigator.pop(ctx, 'gallery'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.search),
+            title: Text(tr('В приложении')),
+            subtitle: Text(tr('Поиск по названию и расширению')),
+            onTap: () => Navigator.pop(ctx, 'app'),
+          ),
+        ]),
+      ),
+    );
+    if (mode == null || !mounted) return;
+    String? path;
+    if (mode == 'file') {
+      final res = await FilePicker.platform.pickFiles();
+      path = res?.files.single.path;
+    } else if (mode == 'gallery') {
+      final img = await ImagePicker().pickImage(source: ImageSource.gallery);
+      path = img?.path;
+    } else {
+      path = await Navigator.of(context).push<String>(MaterialPageRoute(
+          builder: (_) => const InAppFilePickerScreen()));
+    }
     if (path == null || path.isEmpty || !mounted) return;
-    setState(() => _filePath = path);
+    setState(() => _filePath = path!);
   }
 
   @override
