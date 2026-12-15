@@ -15,6 +15,7 @@ import '../logic/ai_context.dart';
 import '../services/ai_service.dart';
 import 'package:shooting_app/features/knowledge/screens/ai_knowledge_screen.dart';
 import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
+import '../services/ai_data_access.dart';
 import '../services/ai_settings.dart';
 import '../services/local_db_service.dart';
 import '../services/supabase_auth_service.dart';
@@ -584,6 +585,22 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AiKnowledgeScreen())),
           ),
+          ]),
+          // Отзыв 20: доступ ИИ к данным — понятными категориями, а не сырыми таблицами.
+          if (_tab == AiSettingsTab.memory) _card([
+            Text(tr('Доступ ИИ к моим данным'),
+                style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(
+                tr('Что ассистент может видеть. Это категории данных, а не таблицы; выключенное он не получит.'),
+                style: theme.textTheme.bodySmall),
+            for (final key in AiDataAccess.keys)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(AiDataAccess.labels[key]!)),
+                value: AiDataAccess.isOn(_db, key),
+                onChanged: (v) => setState(() => AiDataAccess.set(_db, key, v)),
+              ),
           ]),
           if (_tab == AiSettingsTab.memory) _card([
           SectionHeader(title: tr('Инструкция ассистенту')),

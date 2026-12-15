@@ -71,7 +71,17 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
           // что раньше висело в шапке, плюс остальные разделы стрельбы.
           PopupMenuButton<String>(
             tooltip: tr('Ещё'),
-            icon: const Icon(Icons.more_horiz),
+            // Отзыв 20: отдельная круглая кнопка, как «назад», точки вертикально.
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.colorScheme.surfaceContainerHigh,
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+              ),
+              child: Icon(Icons.more_vert, color: theme.colorScheme.onSurface),
+            ),
             onSelected: (v) {
               switch (v) {
                 case 'exercise':

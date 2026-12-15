@@ -350,7 +350,10 @@ class AiChatViewModel extends ChangeNotifier {
           ? SourceQuotes.render(quotes,
               heading: tr('Из материалов (дословно):'))
           : '';
-      final answerText = quoteBlock.isEmpty ? reply.text : (reply.text.trim().isEmpty ? quoteBlock : '${reply.text.trim()}\n\n$quoteBlock');
+      // Отзыв 20: модель иногда выплёвывает служебные рассуждения о промпте
+      // («Смена оформления: … ключи appearance в CONTEXT …») — режем такие строки.
+      final cleanText = _cleanReply(reply.text);
+      final answerText = quoteBlock.isEmpty ? cleanText : (cleanText.trim().isEmpty ? quoteBlock : '${cleanText.trim()}\n\n$quoteBlock');
       messages.add(AiMessage(
         fromUser: false,
         text: answerText,
@@ -508,5 +511,24 @@ class AiChatViewModel extends ChangeNotifier {
   void clear() {
     messages.clear();
     notifyListeners();
+  }
+  /// Убирает из ответа служебные рассуждения модели о промпте/контексте
+  /// (отзыв 20): строки с внутренними маркерами вроде CONTEXT, «ключи
+  /// appearance», «Смена оформления: …». Обычный текст ответа не трогается.
+  static String _cleanReply(String raw) {
+    if (raw.trim().isEmpty) return raw;
+    final internal = RegExp(
+      r'CONTEXT|ключи appearance|Смена оформления:|пользователь просит|AiProfile|system prompt',
+      caseSensitive: false,
+    );
+    final lines = raw.split('\n');
+    final kept = <String>[];
+    for (final line in lines) {
+      if (internal.hasMatch(line)) continue;
+      kept.add(line);
+    }
+    final text = kept.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+    if (text.isEmpty) return raw;
+    return text;
   }
 }

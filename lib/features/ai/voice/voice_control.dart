@@ -106,6 +106,9 @@ class VoiceControl {
   final SpeechToText _stt = SpeechToText();
   bool _ready = false;
 
+  /// Идёт распознавание (для собственного индикатора, без глобальной шторки).
+  bool _busy = false;
+
   static String _locale() => switch (I18n.code) {
         'en' => 'en_US',
         'de' => 'de_DE',
@@ -115,8 +118,9 @@ class VoiceControl {
 
   /// Слушает одну фразу. `null` — не получилось (нет доступа к микрофону, нет распознавателя, тишина).
   Future<String?> listenOnce(
-      {Duration listenFor = const Duration(seconds: 8)}) async {
-    if (listening.value) {
+      {Duration listenFor = const Duration(seconds: 8),
+      bool global = true}) async {
+    if (_busy || (global && listening.value)) {
       await stop();
       return null;
     }
@@ -129,17 +133,29 @@ class VoiceControl {
       // Несколько сеансов подряд: системное распознавание заканчивает сеанс на первой короткой паузе
       // («что» ... «можешь»). Ждём настоящую паузу — сеанс без новых слов — и только тогда отдаём фразу целиком.
       heard.value = '';
-      listening.value = true;
+      _busy = true;
+      // global=false — для голосового ввода в чате ИИ: свой индикатор в
+      // поле ввода, без второй плавающей кнопки голосового помощника.
+      if (global) listening.value = true;
       final parts = <String>[];
-      final deadline = DateTime.now().add(listenFor + const Duration(seconds: 8));
+      final deadline = DateTime.now().add(listenFor);
       var firstSession = true;
-      while (DateTime.now().isBefore(deadline)) {
-        final text = await _session(firstSession ? listenFor : const Duration(seconds: 2), parts.join(' '));
+      while (DateTime.now().isBefore(deadline) && _busy) {
+        final text = await _session(
+            firstSession
+                ? listenFor
+                : const Duration(seconds: 4),
+            parts.join(' '));
         firstSession = false;
-        if (!listening.value) break; // нажали ещё раз — остановили
-        if (text == null || text.trim().isEmpty) break; // пауза: новых слов нет
-        parts.add(text.trim());
-        heard.value = parts.join(' ');
+        if (!_busy) break; // нажали ещё раз — остановили
+        if (text != null && text.trim().isNotEmpty) {
+          parts.add(text.trim());
+          heard.value = parts.join(' ');
+        } else {
+          // Отзыв 20: после молчания запись не заканчиваем — ждём с
+          // короткой паузой, пока пользователь не заговорит или не нажмёт стоп.
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
       }
       final all = parts.join(' ').trim();
       return all.isEmpty ? null : all;
@@ -147,7 +163,8 @@ class VoiceControl {
       debugPrint('Voice listen: $e');
       return null;
     } finally {
-      listening.value = false;
+      _busy = false;
+      if (global) listening.value = false;
       try {
         await _stt.stop();
       } catch (_) {}
@@ -164,7 +181,7 @@ class VoiceControl {
           if (r.finalResult && !done.isCompleted) done.complete(r.recognizedWords);
         },
         listenFor: listenFor,
-        pauseFor: const Duration(seconds: 2),
+        pauseFor: const Duration(seconds: 4),
         localeId: _locale(),
         listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: true),
       );
@@ -175,6 +192,7 @@ class VoiceControl {
   }
 
   Future<void> stop() async {
+    _busy = false;
     try {
       await _stt.stop();
     } catch (_) {}

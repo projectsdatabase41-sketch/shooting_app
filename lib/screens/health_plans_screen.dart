@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
@@ -63,7 +66,15 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
     final cs = theme.colorScheme;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassHeader(title: Text(tr('Планы и тесты'))),
+      appBar: GlassHeader(title: Text(tr('Планы и тесты')), actions: [
+        // Отзыв 20: таймер/секундомер для упражнений «на время» (запекание).
+        IconButton(
+          tooltip: tr('Таймер / секундомер'),
+          icon: const Icon(Icons.timer_outlined),
+          onPressed: () => showDialog<void>(
+              context: context, builder: (_) => const _TimerDialog()),
+        ),
+      ]),
       body: AppBackdrop(
         kind: 'settings',
         child: ListView(
@@ -377,6 +388,114 @@ class _TestDialogState extends State<_TestDialog> {
             ),
           ),
           child: Text(tr('Сохранить')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Таймер и секундомер для упражнений «на время» (отзыв 20): обратный
+/// отсчёт по введённым минутам или секундомер вперёд, вибрация по окончании.
+class _TimerDialog extends StatefulWidget {
+  const _TimerDialog();
+
+  @override
+  State<_TimerDialog> createState() => _TimerDialogState();
+}
+
+class _TimerDialogState extends State<_TimerDialog> {
+  Timer? _tick;
+  bool _running = false;
+  bool _countdown = false;
+  int _elapsed = 0;
+  final _minutes = TextEditingController(text: '5');
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _minutes.dispose();
+    super.dispose();
+  }
+
+  int get _limit {
+    final m = int.tryParse(_minutes.text.trim()) ?? 0;
+    return (m * 60).clamp(0, 86400);
+  }
+
+  void _startStop() {
+    if (_running) {
+      _tick?.cancel();
+      setState(() => _running = false);
+      return;
+    }
+    if (_countdown && _limit <= 0) return;
+    setState(() => _running = true);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        _elapsed += 1;
+        if (_countdown && _elapsed >= _limit) {
+          _running = false;
+          _tick?.cancel();
+          HapticFeedback.vibrate();
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(tr('Время вышло')), duration: const Duration(seconds: 5)));
+        }
+      });
+    });
+  }
+
+  void _reset() {
+    _tick?.cancel();
+    setState(() {
+      _running = false;
+      _elapsed = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _countdown ? (_limit - _elapsed).clamp(0, 86400) : _elapsed;
+    final mm = (shown ~/ 60).toString().padLeft(2, '0');
+    final ss = (shown % 60).toString().padLeft(2, '0');
+    return AlertDialog(
+      title: Text(tr('Таймер')),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(value: false, label: Text(tr('Секундомер'))),
+            ButtonSegment(value: true, label: Text(tr('Обратный отсчёт'))),
+          ],
+          selected: {_countdown},
+          showSelectedIcon: false,
+          onSelectionChanged: _running
+              ? null
+              : (v) => setState(() {
+                    _countdown = v.first;
+                    _elapsed = 0;
+                  }),
+        ),
+        const SizedBox(height: 12),
+        if (_countdown)
+          TextField(
+            controller: _minutes,
+            enabled: !_running,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: tr('Минут')),
+            onChanged: (_) => setState(() => _elapsed = 0),
+          ),
+        const SizedBox(height: 12),
+        Text('$mm:$ss',
+            style: const TextStyle(
+                fontSize: 44,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()])),
+      ]),
+      actions: [
+        TextButton(onPressed: _reset, child: Text(tr('Сброс'))),
+        FilledButton(
+          onPressed: (_countdown && _limit <= 0) ? null : _startStop,
+          child: Text(_running ? tr('Пауза') : tr('Старт')),
         ),
       ],
     );

@@ -250,6 +250,13 @@ class _FitnessScreenState extends State<FitnessScreen> {
                       _week.volumeKg.toStringAsFixed(0)),
                 ],
               ),
+              // Отзыв 20: график нагрузки по дням (объём в кг).
+              const SizedBox(height: 14),
+              Text(tr('Нагрузка по дням, кг'),
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              _DailyLoadBars(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -611,6 +618,94 @@ class _TemplatesDialogState extends State<_TemplatesDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(tr('Закрыть'))),
         FilledButton(onPressed: _create, child: Text(tr('Создать'))),
+      ],
+    );
+  }
+}
+
+/// Столбики суточного объёма за последние 7 дней (отзыв 20) и средняя
+/// нагрузка — простая «суточная норма» для ориентира.
+class _DailyLoadBars extends StatelessWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _DailyLoadBars({required this.items, required this.theme, required this.cs});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final days = <DateTime>[];
+    final values = <double>[];
+    for (var i = 6; i >= 0; i--) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      days.add(d);
+      var sum = 0.0;
+      for (final w in items) {
+        final t = w.occurredAt;
+        if (t.year == d.year && t.month == d.month && t.day == d.day) {
+          sum += w.volumeKg;
+        }
+      }
+      values.add(sum);
+    }
+    final maxV = values.fold<double>(0, (a, b) => b > a ? b : a);
+    final avg = values.reduce((a, b) => a + b) / values.length;
+    const names = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 92,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(values[i] > 0 ? values[i].toStringAsFixed(0) : '',
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(fontSize: 9, color: cs.onSurfaceVariant)),
+                        const SizedBox(height: 2),
+                        Container(
+                          height: maxV <= 0
+                              ? 2
+                              : (62 * values[i] / maxV).clamp(2.0, 62.0),
+                          decoration: BoxDecoration(
+                            color: values[i] > 0
+                                ? cs.primary
+                                : cs.outlineVariant.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final d in days)
+              Expanded(
+                child: Center(
+                  child: Text(names[d.weekday - 1],
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(fontSize: 9, color: cs.onSurfaceVariant)),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr('Средняя нагрузка за день: {v} кг', {'v': avg.toStringAsFixed(0)}),
+          style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
       ],
     );
   }

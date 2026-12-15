@@ -135,6 +135,9 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     // сортировать с другого устройства.
     _pushInboxToSupabase(savedNote);
     _reload();
+    // Отзыв 20: новая запись ложится черновиком в переходную базу (health_inbox),
+    // и ИИ сразу разбирает её в предложения для нужных таблиц.
+    unawaited(_parse(savedNote));
   }
 
   /// Читаемый текст записи для базы: заметка уже текст, у файла — имя файла
@@ -646,10 +649,32 @@ class _NoteDialogState extends State<_NoteDialog> {
                 ),
               if (_filePath.isNotEmpty)
                 Expanded(
-                  child: Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall),
+                  // Отзыв 20: прикреплённое фото показываем превью, файл — имя.
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall),
+                      if (RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic)\$',
+                              caseSensitive: false)
+                          .hasMatch(_filePath))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.file(File(_filePath),
+                                height: 120,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    const SizedBox.shrink()),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
             ],
           ),

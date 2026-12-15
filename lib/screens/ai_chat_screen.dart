@@ -8,7 +8,6 @@ import '../services/app_lock.dart';
 import '../theme/backdrop_tint.dart';
 import '../widgets/glass_route.dart';
 import 'dart:async';
-import 'dart:math' as math;
 import '../logic/friendly_error.dart';
 import '../logic/ai_space_summary.dart';
 import 'dart:typed_data';
@@ -183,30 +182,81 @@ class _ModelPickerButtonState extends State<_ModelPickerButton> {
       showDragHandle: true,
       builder: (ctx) {
         final current = s.chatModelChoice;
-        Widget tile(
-                {required String value,
-                required String title,
-                String? subtitle,
-                bool enabled = true}) =>
-            ListTile(
-              title: Text(title),
-              subtitle: subtitle == null ? null : Text(subtitle),
-              trailing: current == value ? const Icon(Icons.check) : null,
-              enabled: enabled,
-              onTap: enabled ? () => Navigator.of(ctx).pop(value) : null,
-            );
+        final cs = Theme.of(ctx).colorScheme;
+        Widget cardTile(String value, String title, String? subtitle, IconData ico) {
+          final sel = current == value;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Material(
+              color: sel
+                  ? cs.primary.withValues(alpha: 0.14)
+                  : cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.of(ctx).pop(value),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(children: [
+                    Icon(ico, size: 18, color: sel ? cs.primary : cs.onSurfaceVariant),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13)),
+                            if (subtitle != null && subtitle.isNotEmpty)
+                              Text(subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 11, color: cs.onSurfaceVariant)),
+                          ]),
+                    ),
+                    if (sel) Icon(Icons.check_circle, size: 18, color: cs.primary),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        }
         return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(title: Text(tr('Модель ответа'))),
-              tile(
-                  value: 'auto',
-                  title: tr('Авто'),
-                  subtitle: tr('Как решают настройки ИИ')),
-              const Divider(),
-              for (final m in s.models) tile(value: m, title: m),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Icon(Icons.tune, size: 18, color: cs.primary),
+                const SizedBox(width: 8),
+                Text(tr('Модель ответа'),
+                    style: Theme.of(ctx).textTheme.titleSmall),
+              ]),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  cardTile('auto', tr('Авто'), tr('Как решают настройки ИИ'),
+                      Icons.auto_awesome),
+                  if (s.models.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4, left: 2),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(tr('Модели в цепочке'),
+                            style: Theme.of(ctx)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(color: cs.onSurfaceVariant)),
+                      ),
+                    ),
+                    for (final m in s.models)
+                      cardTile(m, _shortLabel(m), m, Icons.smart_toy_outlined),
+                  ],
+                ]),
+              ),
+            ]),
           ),
         );
       },
@@ -305,7 +355,7 @@ class _AiChatBodyState extends State<_AiChatBody> {
     final String? recognized;
     try {
       recognized = await VoiceControl.instance
-          .listenOnce(listenFor: _voiceMaxListen);
+          .listenOnce(listenFor: _voiceMaxListen, global: false);
     } finally {
       _voiceTimer?.cancel();
       _voiceTimer = null;
@@ -621,7 +671,12 @@ class _AiChatBodyState extends State<_AiChatBody> {
           onSaveNote: (message.note != null && !message.noteCreated)
               ? () => _saveNote(context, vm, i)
               : null,
-          onApplyAppearance: (message.appearance != null && !message.appearanceApplied) ? () => _applyAppearance(context, vm, i) : null,
+          // Отзыв 20: та же кнопка и возвращает оформление, если оно уже применено.
+          onApplyAppearance: message.appearance == null
+              ? null
+              : message.appearanceApplied
+                  ? () => _undoAppearance(context, vm, i)
+                  : () => _applyAppearance(context, vm, i),
           onSendFeedback: (message.feedback != null && !message.feedbackSent)
               ? () => _sendFeedback(context, vm, i)
               : null,
@@ -702,16 +757,22 @@ class _AiChatBodyState extends State<_AiChatBody> {
           content: Text(tr('Упражнение «{name}» создано', {'name': ex.name}))));
   }
 
-  /// Применяет настройки оформления от ИИ по кнопке; в уведомлении - «Отменить».
+  /// Что было до применения каждого предложения оформления — чтобы вернуть.
+  final Map<int, Map<String, dynamic>> _appearanceBefore = {};
+
+  /// Применяет настройки оформления от ИИ по кнопке; уведомление гаснет
+  /// само через 5 секунд (отзыв 20), «Отменить» остаётся в нём же.
   void _applyAppearance(BuildContext context, AiChatViewModel vm, int index) {
     final spec = vm.messages[index].appearance;
     if (spec == null) return;
     final db = context.read<AppDataStore>().db;
     final before = BackdropTint.applyAppearance(db, spec);
+    _appearanceBefore[index] = before;
     vm.markAppearanceApplied(index, true);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
         content: Text(tr('Оформление изменено')),
         action: SnackBarAction(
           label: tr('Отменить'),
@@ -723,6 +784,21 @@ class _AiChatBodyState extends State<_AiChatBody> {
       ));
   }
 
+  /// Отзыв 20: вернуть оформление, которое было до предложения ИИ.
+  void _undoAppearance(BuildContext context, AiChatViewModel vm, int index) {
+    final before = _appearanceBefore[index];
+    if (before == null) return;
+    final db = context.read<AppDataStore>().db;
+    BackdropTint.restoreAppearance(db, before);
+    _appearanceBefore.remove(index);
+    vm.markAppearanceApplied(index, false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text(tr('Оформление возвращено')),
+      ));
+  }
   /// Сохраняет заметку, которую предложил ассистент, в дневник тренера —
   /// тот же принцип показа-на-подтверждение, что и у `_createExercise`.
   void _saveNote(BuildContext context, AiChatViewModel vm, int index) {
@@ -791,68 +867,52 @@ class _AiChatBodyState extends State<_AiChatBody> {
     }
   }
 
-  /// Кнопки режима над строкой ввода: Fast / Normal / Think. Тот же
-  /// «стеклянный» стиль, что у остальных кнопок чата (веб и Android);
-  /// выбранный режим залит основным цветом. Пока идёт ответ — недоступны.
+  /// Отзыв 20: три режима скорости (Fast/Normal/Think) убраны — осталась
+  /// одна кнопка размышления, курсивом цветом кнопок.
   Widget _modeSelector(AiChatViewModel vm) {
     final cs = Theme.of(context).colorScheme;
     final settings = vm.service.settings;
-    final items = <(String, IconData, String, String)>[
-      ('fast', Icons.bolt, 'Fast', tr('Быстрый ответ: короткий простой запрос')),
-      ('normal', Icons.tune, 'Normal', tr('Точный ответ: числа пересчитываются и проверяются')),
-      (
-        'think',
-        Icons.psychology_outlined,
-        'Think',
-        tr('Три помощника: план, решение, проверка — дольше, но точнее')
-      ),
-    ];
+    final on = settings.chatMode == 'think';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8, left: 2),
-      child: Row(
-        children: [
-          for (final it in items)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Tooltip(
-                message: it.$4,
-                child: SizedBox(
-                  height: 36,
-                  child: GlassPill(
-                    onTap: vm.busy
-                        ? null
-                        : () => setState(() => settings.chatMode = it.$1),
-                    color: settings.chatMode == it.$1
-                        ? cs.primary.withValues(alpha: 0.85)
-                        : null,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(it.$2,
-                            size: 18,
-                            color: settings.chatMode == it.$1
-                                ? cs.onPrimary
-                                : cs.onSurface),
-                        const SizedBox(width: 6),
-                        Text(it.$3,
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                                color: settings.chatMode == it.$1
-                                    ? cs.onPrimary
-                                    : cs.onSurface)),
-                      ],
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(
+          message: on
+              ? tr('Размышление включено: модель проверяет и объясняет ответ')
+              : tr('Включить размышление: дольше, но точнее'),
+          child: SizedBox(
+            height: 36,
+            child: GlassPill(
+              onTap: vm.busy
+                  ? null
+                  : () => setState(
+                      () => settings.chatMode = on ? 'normal' : 'think'),
+              color: on ? cs.primary.withValues(alpha: 0.85) : null,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.psychology_outlined,
+                      size: 18, color: on ? cs.onPrimary : cs.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    tr('Размышляю'),
+                    style: TextStyle(
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: on ? cs.onPrimary : cs.primary,
                     ),
                   ),
-                ),
+                ],
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
-
   Widget _buildInput(AiChatViewModel vm) {
     // embedded: true — экран живёт внутри PageView мишени, а не под
     // своим Scaffold, и не подвигается под клавиатуру сам (жалоба
@@ -1545,28 +1605,10 @@ class _ThinkingOrb extends StatefulWidget {
 
 class _ThinkingOrbState extends State<_ThinkingOrb>
     with SingleTickerProviderStateMixin {
-  /// Размер сферы в пузыре: 104 px — посередине диапазона 96–120 из
-  /// задачи; фиксированный, чтобы пузырь не менял размер и не дёргал
-  /// ленту (требование «компактно, не дёргает ленту»).
-  static const double _orbD = 104;
-
-  /// Цикл вращения сферы: 2400 мс попадает в заданный диапазон
-  /// 2000–2600 мс и задан в промпте владельца как «спокойный» темп.
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
-
-  /// «Уменьшить движение» в системе: сфера замирает статичным кадром,
-  /// контроллер не тикает (требование D — как у VoiceRecordingIndicator).
+      vsync: this, duration: const Duration(milliseconds: 1400));
   bool _still = false;
 
-  /// Счётчик секунд для смены фаз: Stopwatch не зависит от повторов
-  /// контроллера (repeat сбрасывает value, а фазы должны идти подряд) —
-  /// 1 фаза ≈ 1.2 с, как в промпте владельца (labelLoop 1150 мс).
-  final Stopwatch _clock = Stopwatch()..start();
-
-  // Запуск/остановка здесь, а не в инициализаторе поля: нужно сначала
-  // посмотреть disableAnimations, иначе при включённом ограничении
-  // анимация успевает тикнуть вхолостую.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1574,257 +1616,55 @@ class _ThinkingOrbState extends State<_ThinkingOrb>
     if (_still) {
       if (_c.isAnimating) _c.stop();
     } else if (!_c.isAnimating) {
-      _c.repeat();
+      _c.repeat(reverse: true);
     }
   }
 
   @override
   void dispose() {
-    _clock.stop();
     _c.dispose();
     super.dispose();
-  }
-
-  /// Подпись фазы под сферой. Четыре строки из промпта владельца
-  /// (Thinking/Searching/Analyzing/Composing) сменяются по внутреннему
-  /// счётчику секунд. Реальный шаг пайплайна из AiChatViewModel показываем,
-  /// когда он «дальше» декоративной ротации — сформировался ответ или
-  /// идёт проверка: правда важнее анимации.
-  String _phaseLabel() {
-    if (widget.phase == 'Формулирую ответ') return tr('Собираю ответ…');
-    if (widget.phase == 'Проверяю') return tr('Анализирую…');
-    const phases = ['Думаю…', 'Ищу…', 'Анализирую…', 'Собираю ответ…'];
-    final i = (_clock.elapsedMilliseconds ~/ 1200) % phases.length;
-    final label = tr(phases[i]);
-    return widget.progress.isEmpty ? label : '$label ${widget.progress}';
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final text = widget.progress.isEmpty
+        ? tr('Думаю…')
+        : '${tr('Думаю…')} ${widget.progress}';
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: cs.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Появление: сфера «собирается» — лёгкий разгон масштаба с
-            // мягким отскоком (Curves.easeOutBack), отсылка к фазам
-            // launch/assemble промпта владельца. Один раз при входе, без
-            // повторов — лента не дёргается.
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeOutBack,
-              builder: (context, v, child) => Opacity(
-                opacity: v.clamp(0.0, 1.0),
-                child: Transform.scale(scale: 0.6 + 0.4 * v, child: child),
-              ),
-              child: SizedBox(
-                width: _orbD,
-                height: _orbD,
-                child: AnimatedBuilder(
-                  animation: _c,
-                  builder: (_, __) => CustomPaint(
-                    painter: _OrbPainter(
-                      t: _still ? 0.3 : _c.value,
-                      primary: cs.primary,
-                      tertiary: cs.tertiary,
-                    ),
-                  ),
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) {
+            // Отзыв 20: без сферы и колец — только «Думаю…» с плавным
+            // мерцанием текста; курсив, цвет кнопок.
+            final t = _still ? 1.0 : 0.45 + 0.55 * _c.value;
+            return Opacity(
+              opacity: t,
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  color: cs.primary,
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            // Смена фаз с коротким кроссфейдом — как «swapLabel» в промпте.
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: Text(
-                _phaseLabel(),
-                key: ValueKey(_phaseLabel()),
-                style: TextStyle(color: cs.onSurfaceVariant),
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
 }
-
-/// Рисовальщик сферы: радиальные градиенты из colorScheme.primary/tertiary,
-/// внутреннее свечение, вращающиеся дуги-кольца и частицы по орбитам.
-///
-/// Все позиции частиц детерминированы по индексу (золотой угол,
-/// const goldenAngle ≈ 2.39996) — никакого Random на кадр: иначе на
-/// CanvasKit/в тестах каждый кадр рисуется по-новому и включается
-/// перерисовка впустую.
-class _OrbPainter extends CustomPainter {
-  _OrbPainter({required this.t, required this.primary, required this.tertiary});
-
-  /// Фаза цикла [0..1] от AnimationController (_ThinkingOrb).
-  final double t;
-  final Color primary;
-  final Color tertiary;
-
-  static const double _tau = math.pi * 2;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-
-    // Мягкое ореольное свечение вокруг сферы — слой «halo» из промпта.
-    // Тонкий alpha у primary на тёмном фоне даёт глубину как у стекла.
-    final glowPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          primary.withValues(alpha: 0.30),
-          primary.withValues(alpha: 0.0),
-        ],
-        stops: const [0.0, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: size.width / 2));
-    canvas.drawCircle(center, size.width / 2, glowPaint);
-
-    // Пульс радиуса: ±4 % — спокойное «дыхание» (аналог orb.pop в промпте).
-    final r = size.width * 0.31 * (1 + 0.04 * math.sin(t * _tau));
-
-    // Сфера: радиальный градиент со смещённым фокусом — свет сверху-слева,
-    // к краю холоднее и темнее (tertiary). Промпт рисует то же самое
-    // светло-зелёной палитрой, здесь — цвета темы приложения.
-    final light = center - Offset(r * 0.35, r * 0.4);
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Color.lerp(primary, Colors.white, 0.7)!,
-            primary,
-            Color.lerp(tertiary, primary, 0.25)!,
-          ],
-          stops: const [0.0, 0.55, 1.0],
-          // Фокус — Alignment в нормированных координатах круга-шейдера:
-          // свет сверху-слева (как светлая точка в промпте). Радиус фокуса
-          // — доля радиуса градиента, чтобы переход был мягким.
-          focal: const Alignment(-0.35, -0.4),
-          focalRadius: 0.05,
-        ).createShader(Rect.fromCircle(center: center, radius: r)),
-    );
-
-    // Внутреннее свечение в точке света (поток «sphere glow» из промпта).
-    canvas.drawCircle(
-      light,
-      r * 0.4,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.45),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-          stops: const [0.0, 1.0],
-        ).createShader(Rect.fromCircle(center: light, radius: r * 0.4)),
-    );
-    // Тонкая кромка по краю шара отделяет его от ореола.
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Colors.white.withValues(alpha: 0.10),
-    );
-
-    // Три кольца-дуги с прозрачностью: разный радиус, скорость и высота
-    // эллипса создают ощущение «3D-вращения», как у кольца-орбиты в промпте.
-    _ring(canvas, center, r * 1.22,
-        start: t * _tau,
-        sweep: _tau * 0.25,
-        width: 1.6,
-        color: primary.withValues(alpha: 0.45));
-    _ring(canvas, center, r * 1.05,
-        start: -t * _tau * 0.6 + 2.1,
-        sweep: _tau * 0.25,
-        width: 1.2,
-        color: Colors.white.withValues(alpha: 0.18));
-    // Среднее кольцо — эллипс: рисуем в сжатой системе координат.
-    canvas
-      ..save()
-      ..translate(center.dx, center.dy)
-      ..scale(1.0, 0.42);
-    _ring(canvas, Offset.zero, r * 1.5,
-        start: -t * _tau * 0.7 + 1.0,
-        sweep: _tau * 0.25,
-        width: 1.4,
-        color: tertiary.withValues(alpha: 0.5));
-    canvas.restore();
-
-    // Частицы по орбитам — 16 точек (задача: 12–20). Детерминированные
-    // позиции по индексу: золотой угол по «меридиану», три «пояса» с
-    // разными наклоном и скоростью; глубина — по синусу фазы: она
-    // управляет только яркостью и размером точки (дальние — тусклее и
-    // мельче), рисуем всё поверх шара, физического перекрытия нет.
-    const count = 16;
-    for (var i = 0; i < count; i++) {
-      final band = i % 3;
-      final phi0 = i * 2.39996;
-      final orbit = r * (0.35 + 0.18 * (band / 2));
-      // Распределение скоростей по остатку индекса — тоже детерминизм.
-      final speed = (band == 0 ? 1.0 : (band == 1 ? -0.8 : 0.6)) *
-          (0.55 + 0.1 * (i % 5));
-      final phi = phi0 + t * _tau * speed;
-      final depth = (math.sin(phi) + 1) / 2; // 0 — сзади, 1 — спереди
-      final tilt = band == 1 ? 0.35 : 0.45;
-      final p = Offset(
-        center.dx + math.cos(phi) * orbit,
-        center.dy + math.sin(phi) * orbit * tilt,
-      );
-      // Дальние точки тусклее и мельче — простая имитация глубины.
-      final dotColor = Color.lerp(tertiary, Colors.white, 0.2 + 0.6 * depth)!
-          .withValues(alpha: 0.15 + 0.5 * depth);
-      canvas.drawCircle(p, 1.1 + 1.0 * depth, Paint()..color = dotColor);
-    }
-  }
-
-  /// Одна дуга-кольцо: круг на радиусе [radius] от угла [start]
-  /// длиной [sweep], только обводка.
-  void _ring(
-    Canvas canvas,
-    Offset center,
-    double radius, {
-    required double start,
-    required double sweep,
-    required double width,
-    required Color color,
-  }) {
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      start,
-      sweep,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..strokeCap = StrokeCap.round
-        ..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _OrbPainter oldDelegate) =>
-      // Кадр зависит только от фазы контроллера и цветов темы: если и то и
-      // то не менялось — рисуем заново впустую, CanvasKit и так нагружен.
-      oldDelegate.t != t ||
-      oldDelegate.primary != primary ||
-      oldDelegate.tertiary != tertiary;
-}
-
 /// Свёрнутый блок «Завершено размышление».
 ///
 /// Рассуждения модели не выбрасываются, а прячутся под раскрывающийся

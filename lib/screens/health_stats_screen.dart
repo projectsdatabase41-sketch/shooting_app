@@ -243,7 +243,34 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
         tr('Дней с отметкой: {n}', {'n': avg.days}),
         if (avg.days < 3) tr('Мало данных для тренда (n = {n})', {'n': avg.days}),
       ]),
-      // Полоски вместо строк: видно сразу, где проседает; у стресса и боли
+      // Отзыв 20: самочувствие «звездой» (радар), как цветок выше, и с линией
+      // нормы — сразу видно, где проседает.
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: SizedBox(
+          height: 240,
+          child: CustomPaint(
+            painter: _SelfRadarPainter(
+              values: [
+                for (final k in SelfReport.scales)
+                  (SelfReport.invertedScales.contains(k)
+                          ? 6.0 - (avg.byScale[k] ?? 0)
+                          : (avg.byScale[k] ?? 0)) /
+                      5.0
+              ],
+              labels: [for (final k in SelfReport.scales) _scaleLabel(k)],
+              color: cs.primary,
+              normColor: cs.tertiary,
+              grid: cs.outlineVariant,
+            ),
+          ),
+        ),
+      ),
+      Text(
+        tr('Норма — пунктирный круг 3.5 из 5 (стресс и боль считаются наоборот)'),
+        style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+      ),
+      const SizedBox(height: 6),      // Полоски вместо строк: видно сразу, где проседает; у стресса и боли
       // полоска краснеет при высоком значении (ревью Синего).
       for (final e in avg.byScale.entries)
         Padding(
@@ -377,4 +404,104 @@ class _FlowerPainter extends CustomPainter {
   @override
   bool shouldRepaint(_FlowerPainter old) =>
       old.values != values || old.color != color;
+}
+
+/// Радар самочувствия: 7 осей, значения 0..1 (стресс и боль перевёрнуты —
+/// низкий уровень это хорошо), пунктирная линия нормы 3.5/5 (отзыв 20).
+class _SelfRadarPainter extends CustomPainter {
+  _SelfRadarPainter({
+    required this.values,
+    required this.labels,
+    required this.color,
+    required this.normColor,
+    required this.grid,
+  });
+
+  final List<double> values;
+  final List<String> labels;
+  final Color color;
+  final Color normColor;
+  final Color grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2 + 4);
+    final r = math.min(size.width, size.height) / 2 - 34;
+    final n = values.isEmpty ? 1 : values.length;
+    final gridPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = grid.withValues(alpha: 0.55);
+
+    for (final f in [0.2, 0.4, 0.6, 0.8, 1.0]) {
+      canvas.drawCircle(c, r * f, gridPaint);
+    }
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      canvas.drawLine(c, c + Offset(math.cos(a) * r, math.sin(a) * r), gridPaint);
+    }
+
+    // Норма 3.5 из 5 = 0.7 радиуса, пунктиром.
+    final normPath = Path()..addOval(Rect.fromCircle(center: c, radius: r * 0.7));
+    final normPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = normColor.withValues(alpha: 0.85);
+    for (final m in normPath.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + 6), normPaint);
+        d += 12;
+      }
+    }
+
+    final path = Path();
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      final v = values[i].clamp(0.04, 1.0).toDouble();
+      final p = c + Offset(math.cos(a) * r * v, math.sin(a) * r * v);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.22));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = color,
+    );
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      final v = values[i].clamp(0.04, 1.0).toDouble();
+      canvas.drawCircle(
+        c + Offset(math.cos(a) * r * v, math.sin(a) * r * v),
+        3,
+        Paint()..color = color,
+      );
+    }
+
+    // Подписи осей по кругу.
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      final pos = c + Offset(math.cos(a) * (r + 20), math.sin(a) * (r + 16));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: labels[i],
+          style: TextStyle(color: color.withValues(alpha: 0.85), fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SelfRadarPainter old) =>
+      old.values != values || old.color != color || old.labels != labels;
 }
