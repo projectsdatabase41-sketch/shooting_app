@@ -168,6 +168,7 @@
   "Апелляция подана": "Appeal submitted",
   "Архив": "Archive",
   "Ассистент": "Assistant",
+  "Ассистент выключен в «Модулях»": "Assistant disabled in Modules",
   "Ассистент забудет прежний вопрос и ответ": "The assistant will forget the previous question and answer",
   "Ассистент ответил не JSON-объектом": "The assistant did not reply with a JSON object",
   "Ассистент пока ничего не запомнил": "The assistant hasn't remembered anything yet",
