@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -42,7 +43,17 @@ class ChatTranslationService {
       'q': text,
       'langpair': 'autodetect|$target',
     });
-    final res = await _client.get(uri).timeout(_timeout);
+    // Отзыв 20: 10-секундный тайм-аут переводчика больше не всплывает
+    // необработанным TimeoutException (в вебе — в отчёты об ошибках).
+    late final http.Response res;
+    try {
+      res = await _client.get(uri).timeout(_timeout);
+    } on TimeoutException {
+      _backoffUntil = DateTime.now().add(const Duration(minutes: 1));
+      return null;
+    } catch (_) {
+      return null;
+    }
     if (res.statusCode == 429) {
       // Бесплатный переводчик часто отвечает «слишком много запросов».
       // Это не поломка приложения: молча пропускаем перевод и не засоряем
@@ -51,7 +62,12 @@ class ChatTranslationService {
       return null;
     }
     if (res.statusCode != 200) throw Exception(tr('Переводчик ответил {statusCode}', {'statusCode': res.statusCode}));
-    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      return null;
+    }
     if (decoded is! Map) return null;
 
     // MyMemory отвечает HTTP 200 даже когда сам перевод не удался —

@@ -181,6 +181,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      // Отзыв 20: прокрутка спасает поле ввода от перекрытия клавиатурой и
+      // смещения координат курсора при длинном тексте.
+      scrollable: true,
       title: Text(widget.initial == null
           ? tr('Новое напоминание')
           : tr('Изменить напоминание')),
