@@ -1,3 +1,7 @@
+
+> **Отменено 15.12.2026.** Владелец отклонил обёртку старых экранов Flutter.
+> Flutter-оболочка удалена; ПК-приложение переписано на Electron + Cordis —
+> см. `docs/plan-2026-12-15-desktop-electron.md`.
 # План: оболочка Nexus Desktop по образцу (rail + sidebar + topbar + ИИ-панель)
 
 Источник: `C:\Users\Admin\Downloads\deepseek_html_20261215_d00a71.html`
