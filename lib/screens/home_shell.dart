@@ -1,6 +1,8 @@
 import '../gdrive/gdrive_screen.dart';
 import '../viewer/step_viewer_screen.dart';
 import 'news_screen.dart';
+import 'settings_modules_screen.dart';
+import '../desktop/desktop_shell.dart';
 import 'fitness_screen.dart';
 import 'health_overview_screen.dart';
 import 'health_inbox_screen.dart';
@@ -277,6 +279,17 @@ class _HomeShellState extends State<HomeShell> {
               : TileBackdropPage(id: id, icon: icon, child: _pageFor(id, store, tabs));
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
         };
+        // ПК: оболочка в стиле «Nexus Desktop» (rail + sidebar + topbar +
+        // ИИ-панель + statusbar). На телефоне и в вебе — прежний плиточный
+        // главный экран.
+        if (isDesktopShell && MediaQuery.sizeOf(context).width >= 1000) {
+          return DesktopShell(
+            deps: DesktopShellDeps(
+              pageBuilder: (id) => _pageFor(id, store, tabs),
+              modulesPage: SettingsModulesScreen(tabs: tabs, specs: specs),
+            ),
+          );
+        }
         return Scaffold(
           extendBodyBehindAppBar: true,
           appBar: GlassHeader(
