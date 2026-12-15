@@ -34,28 +34,29 @@ class DesktopHome extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
         children: [
           // Приветствие.
-          Row(children: [
-            const Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Привет',
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFE6E8EC))),
-              ]),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => onOpenTab('exercises'),
-              icon: const Icon(Icons.play_arrow, size: 18),
-              label: Text(tr('Начать тренировку')),
-            ),
-            const SizedBox(width: 10),
-            FilledButton.icon(
-              onPressed: () => onOpenTab('nutrition'),
-              icon: const Icon(Icons.restaurant_outlined, size: 18),
-              label: Text(tr('Записать приём пищи')),
-            ),
-          ]),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              const Text('Привет',
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFE6E8EC))),
+              OutlinedButton.icon(
+                onPressed: () => onOpenTab('exercises'),
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: Text(tr('Начать тренировку')),
+              ),
+              FilledButton.icon(
+                onPressed: () => onOpenTab('nutrition'),
+                icon: const Icon(Icons.restaurant_outlined, size: 18),
+                label: Text(tr('Записать приём пищи')),
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(
             lastDate == null
@@ -68,7 +69,6 @@ class DesktopHome extends StatelessWidget {
           const _Caption('Пространства'),
           const SizedBox(height: 10),
           LayoutBuilder(builder: (context, box) {
-            final two = box.maxWidth >= 560;
             final cards = <Widget>[
               _SpaceCard(
                 title: 'Стрельба',
@@ -113,31 +113,15 @@ class DesktopHome extends StatelessWidget {
                 onTap: () => onOpenSpace('developer'),
               ),
             ];
-            if (!two) {
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final c in cards) Padding(
-                        padding: const EdgeInsets.only(bottom: 10), child: c),
-                  ]);
-            }
-            final rows = <Widget>[];
-            for (var i = 0; i < cards.length; i += 2) {
-              rows.add(Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: cards[i]),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: i + 1 < cards.length
-                          ? cards[i + 1]
-                          : const SizedBox.shrink()),
-                ]),
-              ));
-            }
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rows);
+            final half = (box.maxWidth - 10) / 2;
+            final width = half < 260 ? box.maxWidth : half;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final c in cards) SizedBox(width: width, child: c),
+              ],
+            );
           }),
           const SizedBox(height: 14),
           const _Caption('Последние тренировки'),

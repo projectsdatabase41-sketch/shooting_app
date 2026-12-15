@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/module/module_gate.dart';
 import '../features/knowledge/screens/ai_knowledge_screen.dart';
+import '../services/modules_settings.dart';
 import '../i18n/i18n.dart';
 import '../screens/ai_chat_screen.dart';
 import '../screens/ai_settings_screen.dart';
@@ -103,7 +105,12 @@ class _DesktopShellState extends State<DesktopShell> {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
+        // Тёмная тема оболочки задаётся здесь явно: макет ПК тёмный, а
+        // основная тема приложения может быть светлой — тогда текст
+        // встроенных экранов и ассистента был бы тёмным на тёмном.
+        child: Theme(
+          data: _deskTheme(),
+          child: Scaffold(
           backgroundColor: const Color(0xFF0F1115),
           body: Column(
             children: [
@@ -125,15 +132,20 @@ class _DesktopShellState extends State<DesktopShell> {
                       child: Column(
                         children: [
                           _Topbar(
+                            // Sidebar уже показывает пространство — в верхней
+                            // строке только раздел (короче и не дублирует).
                             title: space.id == 'home'
                                 ? tr('Главная')
-                                : '${space.title} · ${section.title}',
+                                : section.title,
                             aiOpen: _aiOpen,
                             onToggleAi: () =>
                                 setState(() => _aiOpen = !_aiOpen),
                             onSearch: _openSearch,
                           ),
-                          Expanded(child: content),
+                          // ClipRect: экраны с AppBackdrop рисуют обои по ширине всего
+                          // окна через OverflowBox — без отсечения они залезают на
+                          // sidebar и рейку.
+                          Expanded(child: ClipRect(child: content)),
                         ],
                       ),
                     ),
@@ -159,9 +171,21 @@ class _DesktopShellState extends State<DesktopShell> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
+
+  ThemeData _deskTheme() => ThemeData(
+        brightness: Brightness.dark,
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF4F8CFF),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF171A21),
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0F1115),
+      );
 
   void _goSpace(String id) {
     final spaces = _spaces(context);
@@ -417,7 +441,7 @@ class _Topbar extends StatelessWidget {
           onTap: onSearch,
           borderRadius: BorderRadius.circular(8),
           child: Container(
-            width: 240,
+            width: 200,
             height: 32,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
@@ -509,7 +533,25 @@ class _AiPanel extends StatelessWidget {
             Text(contextLabel, style: const TextStyle(fontSize: 12)),
           ]),
         ),
-        const Expanded(child: AiChatScreen(embedded: true)),
+        // Модуль ассистента может быть выключен в «Модулях» — тогда вместо
+        // пустой панели честно говорим об этом.
+        Expanded(
+          child: Builder(builder: (ctx) {
+            final gate = DbModuleGate(context.read<AppDataStore>().db);
+            if (!gate.isEnabled(AppModule.assistant)) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(tr('Ассистент выключен в «Модулях»'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF9AA0A6))),
+                ),
+              );
+            }
+            return const AiChatScreen(embedded: true);
+          }),
+        ),
       ]),
     );
   }
