@@ -30,6 +30,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!window.Create(L"Nexus", origin, size)) {
     return EXIT_FAILURE;
   }
+  // Настольная оболочка (rail + sidebar + контент + ИИ-панель) рассчитана на
+  // широкое окно — открываем развёрнутым на весь экран.
+  ::ShowWindow(window.GetHandle(), SW_MAXIMIZE);
   window.SetQuitOnClose(true);
 
   ::MSG msg;
