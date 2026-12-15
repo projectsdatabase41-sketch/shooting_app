@@ -29,6 +29,9 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    // Настольная оболочка (rail + sidebar + контент + ИИ-панель) рассчитана
+    // на широкое окно — после первого кадра разворачиваем окно на весь экран.
+    ::ShowWindow(GetHandle(), SW_MAXIMIZE);
   });
 
   // Flutter can complete the first frame before the "show window" callback is
