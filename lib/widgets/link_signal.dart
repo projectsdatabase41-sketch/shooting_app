@@ -90,9 +90,49 @@ extension LinkModeInfo on LinkMode {
 /// уровень шифрования, подпись вместо него не нужна обычному пользователю.
 /// Так задумано по отзыву владельца 22.11, 19:13: «стоит сделать символом
 /// щита где сейчас SB и другие… а то как сейчас спрятать за режим разработчика».
-class LinkSignal extends StatelessWidget {
+class LinkSignal extends StatefulWidget {
   final LinkMode mode;
   const LinkSignal({super.key, required this.mode});
+
+  @override
+  State<LinkSignal> createState() => _LinkSignalState();
+}
+
+class _LinkSignalState extends State<LinkSignal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+      vsync: this, duration: const Duration(seconds: 2));
+  late final Animation<double> _scale = Tween(begin: 1.0, end: 1.07).animate(
+      CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
+
+  bool get _shouldPulse => widget.mode == LinkMode.p2p;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant LinkSignal old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    if (_shouldPulse && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!_shouldPulse && _pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 
   /// Размер щита: в шапке чата рядом с именем собеседника, крупнее не влезает.
   /// Размер щита: 25.11 было 36, владелец попросил «на 20% меньше, линии
@@ -168,6 +208,7 @@ class LinkSignal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final mode = widget.mode;
     final color = mode.colorOn(cs);
     // Сокращений SB/RT/P2P в шапке нет вообще — ни для пользователя, ни в
     // режиме разработчика (отзыв 23.11: «в шапке щит с буквой н, а правее
@@ -183,14 +224,18 @@ class LinkSignal extends StatelessWidget {
           // Подпись даём через Semantics выше, иначе Tooltip прочитают дважды.
           excludeFromSemantics: true,
           message:
-              '${tr('Шифрование')}: ${mode.encryptionLevel}\n${mode.encryptionNote}',
+              '${tr('Конфиденциальность')}: ${mode.encryptionLevel}\n${mode.encryptionNote}',
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Щит и «N» — один значок: буква по центру щита.
-                Stack(
+                // Ревью Синего (часть 1, п. 6): активный (максимальный) щит
+                // мягко пульсирует — привлекает внимание без мигания.
+                ScaleTransition(
+                  scale: _scale,
+                  child: Stack(
                   alignment: Alignment.center,
                   children: [
                     Icon(Icons.shield_outlined, size: _shieldSize, color: color),
@@ -205,6 +250,7 @@ class LinkSignal extends StatelessWidget {
                           height: 1),
                     ),
                   ],
+                ),
                 ),
               ],
             ),
