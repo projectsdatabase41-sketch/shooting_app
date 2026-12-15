@@ -283,7 +283,9 @@ class _ChatContactPanelScreenState extends State<ChatContactPanelScreen> {
         _Tile3D(
             icon: Icons.groups, label: tr('О группе'), onTap: _openGroupInfo),
       _Tile3D(
-        icon: muted ? Icons.notifications_off : Icons.notifications_active,
+        // Ревью Синего (часть 1, п. 5): перечёркнутый колокольчик читался как
+        // «выключить уведомления» — заменён динамиком.
+        icon: muted ? Icons.volume_off : Icons.volume_up,
         label: muted ? tr('Без звука') : tr('Звук'),
         active: !muted,
         onTap: () => setState(() => prefs.setMutedFor(_contact.id, !muted)),
