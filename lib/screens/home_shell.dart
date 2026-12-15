@@ -33,6 +33,7 @@ import '../core/module/spaces.dart';
 import '../services/modules_settings.dart';
 import '../services/space_settings.dart';
 import '../services/whats_new.dart';
+import '../services/reminder_service.dart';
 import '../state/app_data_store.dart';
 import '../state/home_tabs_view_model.dart';
 import '../state/personalization_view_model.dart';
@@ -89,6 +90,16 @@ class _HomeShellState extends State<HomeShell> {
     _services.addListener(_onServicesChanged);
     _personalization.addListener(_onServicesChanged);
     _onServicesChanged(); // сервисы, добавленные в прошлой сессии
+    // Отзыв 17: напоминания не звенели — будильники терялись после
+    // переустановки/перезагрузки. Планируем их при каждом запуске, а не
+    // только при открытии экрана напоминаний.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        final repo = ReminderRepository(db);
+        await ReminderService(db).rescheduleAll(repo.list());
+      } catch (_) {}
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) WhatsNew.maybeShow(context, db);
     });

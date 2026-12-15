@@ -76,6 +76,11 @@ class ReminderService {
     final androidImpl = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await androidImpl?.requestNotificationsPermission();
+    // Точные будильники (Android 12+): без разрешения время уведомления
+    // размывается системой. Не отказ, а просьба.
+    try {
+      await androidImpl?.requestExactAlarmsPermission();
+    } catch (_) {}
     _ready = true;
   }
 
@@ -133,15 +138,21 @@ class ReminderService {
           r.title,
           'Напоминание',
           _next(d, r.hour, r.minute),
+          // Отзыв 17: напоминания не звенели. Важность max + высокий приоритет
+          // (иначе канал создавался «тихим»), звук и вибрация включены.
           const NotificationDetails(
             android: AndroidNotificationDetails(_channelId, 'Напоминания',
                 channelDescription: 'Пора есть, зарядка и другие напоминания',
-                importance: Importance.defaultImportance),
+                importance: Importance.max,
+                priority: Priority.high,
+                playSound: true,
+                enableVibration: true),
             iOS: DarwinNotificationDetails(),
           ),
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          // Точное время, если разрешено; иначе — будить в окне (отзыв 17).
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           // Каждый день — по времени; выбранные дни — по дню недели и времени.
           matchDateTimeComponents: r.daily
               ? DateTimeComponents.time
