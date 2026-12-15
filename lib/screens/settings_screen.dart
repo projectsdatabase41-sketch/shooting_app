@@ -1,4 +1,5 @@
 import 'diagnostic_screen.dart';
+import '../services/fullscreen_mode.dart';
 import '../services/economy_mode.dart';
 import 'dart:async';
 import 'dart:io' show SocketException;
@@ -100,7 +101,20 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           if (ModulesSettings.isOn(store.db, AppModule.assistant))
-          ListTile(
+          // Отзыв 17 (6): полноэкранный режим — без шторки уведомлений.
+          StatefulBuilder(builder: (ctx, setS) {
+            final db = context.read<AppDataStore>().db;
+            return SwitchListTile(
+              secondary: const Icon(Icons.fullscreen_outlined),
+              title: Text(tr('Полноэкранный режим')),
+              subtitle: Text(tr('Скрыть системные полосы и шторку уведомлений')),
+              value: FullscreenMode.isOn(db),
+              onChanged: (v) async {
+                await FullscreenMode.set(db, v);
+                setS(() {});
+              },
+            );
+          }),          ListTile(
             leading: const Icon(Icons.auto_awesome_outlined),
             title: Text(tr('ИИ Ассистент')),
             subtitle: Text(tr('Настройка помощника с ИИ')),

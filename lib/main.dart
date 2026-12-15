@@ -1,4 +1,5 @@
 import 'services/diagnostic_mode.dart';
+import 'services/fullscreen_mode.dart';
 import 'services/app_update_service.dart';
 import 'services/economy_mode.dart';
 import 'dart:async';
@@ -115,6 +116,9 @@ Future<void> main() async {
   } catch (e, st) {
     DemoMode.sendError('SecretBox.init', e, st);
   }
+  // Полноэкранный режим (отзыв 17, п. 6): если владелец его включил,
+  // применяем сразу при запуске.
+  await FullscreenMode.apply(FullscreenMode.isOn(db));
   BackdropTint.load(db);
   TileStyle.isGlass(db); // «стекло» плиток сообщаем теме до первого кадра
   SecretBox.migrate(db);
