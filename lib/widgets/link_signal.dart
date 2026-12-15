@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
-import '../logic/friendly_error.dart';
 import 'glass_route.dart';
 
 /// Как сейчас идут сообщения этой переписки:
@@ -100,71 +99,62 @@ class LinkSignal extends StatelessWidget {
   /// тоньше, свечение мягче, буква ровно по центру» — 28.8 ≈ 29.
   static const double _shieldSize = 29;
 
+  /// Отзыв 17: пояснение уровней было длинным и повторялось. Теперь коротко:
+  /// крупно активный уровень и три строки-подписи. Это «конфиденциальность»,
+  /// а не «шифрование» — шифрование есть всегда, меняется только то, сколько
+  /// видит сервер.
   static void explain(BuildContext context, LinkMode current) {
     showGlassDialog<void>(
       context: context,
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         return AlertDialog(
-          title: Text(tr('Защита сообщений')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Сначала расшифровка значка — иначе щит в шапке непонятен.
-                Text(
-                  tr('Щит с буквой N в шапке чата: серый — шифрование низкое, жёлтый — среднее, зелёный — максимальное.'),
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                for (final m in LinkMode.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.shield_outlined, color: m.colorOn(cs)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Заголовок строки — только уровень шифрования;
-                              // сокращение SB/RT/P2P добавляем в режиме
-                              // разработчика (отзыв владельца 22.11, 19:13).
-                              Text(
-                                [
-                                  '${tr('Шифрование')}: ${m.encryptionLevel}',
-                                  if (friendlyErrorDevMode) m.label,
-                                  if (m == current) tr('сейчас'),
-                                ].join(' · '),
-                                style: TextStyle(
-                                    fontWeight: m == current
-                                        ? FontWeight.w700
-                                        : FontWeight.w500),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(m.encryptionNote,
-                                  style: Theme.of(ctx).textTheme.bodySmall),
-                              if (friendlyErrorDevMode) ...[
-                                const SizedBox(height: 2),
-                                Text(m.description,
-                                    style: Theme.of(ctx)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                            color: cs.onSurfaceVariant
-                                                .withValues(alpha: 0.8))),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+          title: Text(tr('Конфиденциальность')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Icon(Icons.shield_outlined, size: 34, color: current.colorOn(cs)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('Сейчас активно'),
+                          style: Theme.of(ctx).textTheme.labelSmall),
+                      Text(current.encryptionLevel,
+                          style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: current.colorOn(cs))),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(current.encryptionNote,
+                  style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 14),
+              for (final m in LinkMode.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    Icon(Icons.shield_outlined,
+                        size: 18, color: m.colorOn(cs)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(m.encryptionLevel,
+                          style: TextStyle(
+                              fontWeight: m == current
+                                  ? FontWeight.w800
+                                  : FontWeight.w400,
+                              color: m == current ? cs.onSurface : cs.onSurfaceVariant)),
+                    ),
+                    if (m == current)
+                      Icon(Icons.check, size: 16, color: m.colorOn(cs)),
+                  ]),
+                ),
+            ],
           ),
           actions: [
             TextButton(
@@ -175,7 +165,6 @@ class LinkSignal extends StatelessWidget {
       },
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
