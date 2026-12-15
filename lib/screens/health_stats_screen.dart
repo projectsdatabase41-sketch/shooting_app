@@ -110,8 +110,15 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
                 tr('Итог считается по записанным приёмам, не по всем дням'),
             ]),
             _flowerCard(theme, cs),
-            _selfSection(theme, cs, tr('Самочувствие за 7 дней'), _avg7),
-            _selfSection(theme, cs, tr('Самочувствие за 30 дней'), _avg30),
+            // Отзыв 20: один блок с переключателем 7/30, а не два графика.
+            _selfSection(
+              theme,
+              cs,
+              _show30
+                  ? tr('Самочувствие за 30 дней')
+                  : tr('Самочувствие за 7 дней'),
+              _show30 ? _avg30 : _avg7,
+            ),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

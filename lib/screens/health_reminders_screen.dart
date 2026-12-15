@@ -36,10 +36,10 @@ class _HealthRemindersScreenState extends State<HealthRemindersScreen> {
     _service.rescheduleAll(_items);
   }
 
-  Future<void> _add() async {
+  Future<void> _add([Reminder? initial]) async {
     final reminder = await showDialog<Reminder>(
       context: context,
-      builder: (_) => const _ReminderDialog(),
+      builder: (_) => _ReminderDialog(initial: initial),
     );
     if (reminder == null) return;
     _repo.save(reminder);
@@ -80,7 +80,9 @@ class _HealthRemindersScreenState extends State<HealthRemindersScreen> {
                     leading: Icon(Icons.alarm,
                         color: r.enabled ? cs.primary : null),
                     title: Text(r.title),
+                    // Отзыв 20: название и время напоминания можно изменить.
                     subtitle: Text('${r.time} · ${tr(r.daysLabel)}'),
+                    onTap: () => _add(r),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Switch(
                         value: r.enabled,
@@ -135,19 +137,33 @@ class _HealthRemindersScreenState extends State<HealthRemindersScreen> {
 }
 
 class _ReminderDialog extends StatefulWidget {
-  const _ReminderDialog();
+  final Reminder? initial;
+  const _ReminderDialog({this.initial});
 
   @override
   State<_ReminderDialog> createState() => _ReminderDialogState();
 }
 
 class _ReminderDialogState extends State<_ReminderDialog> {
-  final _title = TextEditingController(text: 'Пора поесть');
+  late final TextEditingController _title;
   TimeOfDay _time = const TimeOfDay(hour: 12, minute: 30);
 
   /// Отзыв 19: по умолчанию выбраны все дни, но без выбранного дня
   /// сохранить нельзя (раньше пустой набор молча означал «каждый день»).
-  final Set<int> _days = {1, 2, 3, 4, 5, 6, 7};
+  late final Set<int> _days;
+
+  @override
+  void initState() {
+    super.initState();
+    final init = widget.initial;
+    _title = TextEditingController(text: init?.title ?? 'Пора поесть');
+    if (init != null) {
+      _time = TimeOfDay(hour: init.hour, minute: init.minute);
+      _days = init.weekdays.isEmpty ? {1, 2, 3, 4, 5, 6, 7} : init.weekdays.toSet();
+    } else {
+      _days = {1, 2, 3, 4, 5, 6, 7};
+    }
+  }
 
   @override
   void dispose() {
@@ -165,7 +181,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: Text(tr('Новое напоминание')),
+      title: Text(widget.initial == null
+          ? tr('Новое напоминание')
+          : tr('Изменить напоминание')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,7 +240,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
             Navigator.pop(
               context,
               Reminder(
-                id: 'rm_${DateTime.now().millisecondsSinceEpoch}',
+                id: widget.initial?.id ?? 'rm_${DateTime.now().millisecondsSinceEpoch}',
                 title: title,
                 hour: _time.hour,
                 minute: _time.minute,

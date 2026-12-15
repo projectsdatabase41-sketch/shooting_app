@@ -74,7 +74,15 @@ class SelfReport {
         'focus': focus,
       };
 
-  double get average => values.values.fold<int>(0, (a, b) => a + b) /
+  /// Средний балл «чем больше, тем лучше»: у стресса и боли шкала обратная
+  /// (1 — хорошо, 5 — плохо), поэтому они переворачиваются (отзыв 20).
+  double get average => values.entries.fold<int>(
+          0,
+          (a, e) =>
+              a +
+              (SelfReport.invertedScales.contains(e.key)
+                  ? 6 - e.value
+                  : e.value)) /
       SelfReport.scales.length;
 
   Map<String, Object?> toMap() => {
@@ -116,8 +124,17 @@ class SelfReportAverages {
 
   static const empty = SelfReportAverages(days: 0, byScale: {});
 
-  double get overall =>
-      byScale.isEmpty ? 0 : byScale.values.reduce((a, b) => a + b) / byScale.length;
+  double get overall {
+    if (byScale.isEmpty) return 0;
+    var sum = 0.0;
+    var n = 0;
+    for (final e in byScale.entries) {
+      // Стресс и боль: низкий уровень — это хорошо (отзыв 20).
+      sum += SelfReport.invertedScales.contains(e.key) ? 6 - e.value : e.value;
+      n++;
+    }
+    return n == 0 ? 0 : sum / n;
+  }
 
   static SelfReportAverages of(Iterable<SelfReport> reports,
       {required DateTime from}) {
