@@ -100,7 +100,6 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
   /// регистрации/входа не показываем, чтобы не мигать ей на долю
   /// секунды перед автоматическим входом.
   bool _autoProvisioning = false;
-
   @override
   void initState() {
     super.initState();
@@ -475,7 +474,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
 /// обычных мессенджерах): аватар, ник, строка «о себе», последнее сообщение
 /// и время, счётчик непрочитанных. Общий чат убран (решение пользователя,
 /// позже — сообщества).
-class _ChatContactsView extends StatelessWidget {
+class _ChatContactsView extends StatefulWidget {
   final ChatAuthService auth;
   final ChatMessagesRepository repo;
   final ChatSyncService sync;
@@ -499,6 +498,25 @@ class _ChatContactsView extends StatelessWidget {
     required this.onContactsChanged,
     required this.onOpenThread,
   });
+
+  @override
+  State<_ChatContactsView> createState() => _ChatContactsViewState();
+}
+
+class _ChatContactsViewState extends State<_ChatContactsView> {
+  /// Поиск по списку чатов (ревью Синего, часть 1).
+  String _query = '';
+
+  ChatAuthService get auth => widget.auth;
+  ChatMessagesRepository get repo => widget.repo;
+  ChatSyncService get sync => widget.sync;
+  ChatPreferences get prefs => widget.prefs;
+  LocalDbService get db => widget.db;
+  List<ChatContact> get contacts => widget.contacts;
+  VoidCallback get onContactsChanged => widget.onContactsChanged;
+  void Function(ChatContact) get onOpenThread => widget.onOpenThread;
+  int get incomingRequests => widget.incomingRequests;
+  Future<void> Function() get onFriendsChanged => widget.onFriendsChanged;
 
   /// Ник и «о себе» сохраняются сами при закрытии шторки (решение
   /// пользователя — кнопки «Сохранить» нет). Отправляются всегда, без
@@ -588,6 +606,10 @@ class _ChatContactsView extends StatelessWidget {
         if (tb == null) return -1;
         return tb.compareTo(ta);
       });
+    // Поиск по видимому списку (ревью Синего).
+    final visible = _query.isEmpty
+        ? sorted
+        : sorted.where((c) => c.nickname.toLowerCase().contains(_query)).toList();
     void openSettings() => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ChatSettingsScreen(
             auth: auth,
@@ -746,6 +768,23 @@ class _ChatContactsView extends StatelessWidget {
             child: Column(
               children: [
                 const EmojiWarmup(),
+                // Строка поиска прямо в списке (ревью Синего).
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      14, MediaQuery.paddingOf(context).top + GlassHeader.height + 4, 14, 6),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: tr('Поиск по чатам'),
+                      prefixIcon: const Icon(Icons.search),
+                      isDense: true,
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none),
+                      filled: true,
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: sorted.isEmpty
                       ? EmptyState(
@@ -759,9 +798,9 @@ class _ChatContactsView extends StatelessWidget {
                             // Контекст здесь внутри тела Scaffold — высота шапки уже в padding.top.
                             padding: EdgeInsets.only(
                                 top: MediaQuery.paddingOf(context).top),
-                            itemCount: sorted.length,
+                            itemCount: visible.length,
                             itemBuilder: (context, i) {
-                              final c = sorted[i];
+                              final c = visible[i];
                               final m = last[c.id];
                               final unread = repo.unreadCount(c.id);
                               // «О себе» — только на странице собеседника (решение пользователя),
@@ -777,7 +816,11 @@ class _ChatContactsView extends StatelessWidget {
                                         '');
                                 if (who.isNotEmpty) sub = '$who: $sub';
                               }
-                              return ListTile(
+                              // Ревью Синего (часть 1, п. 3): карточка с отступом.
+                              return Card(
+                                margin: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                child: ListTile(
                                 // Ниже стандартной строки на ~15% (решение пользователя).
                                 visualDensity:
                                     const VisualDensity(vertical: -1),
@@ -839,6 +882,7 @@ class _ChatContactsView extends StatelessWidget {
                                   ],
                                 ),
                                 onTap: () => onOpenThread(c),
+                              ),
                               );
                             },
                           ),
