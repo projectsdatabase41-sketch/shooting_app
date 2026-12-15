@@ -795,9 +795,9 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
                       : ValueListenableBuilder(
                           valueListenable: ChatPresence.seen,
                           builder: (context, _, __) => ListView.builder(
-                            // Контекст здесь внутри тела Scaffold — высота шапки уже в padding.top.
-                            padding: EdgeInsets.only(
-                                top: MediaQuery.paddingOf(context).top),
+                            // Отзыв 19: строка поиска уже ниже шапки — верхний отступ
+                            // под статус-бар давал невидимый пробел перед чатами.
+                            padding: const EdgeInsets.only(top: 2),
                             itemCount: visible.length,
                             itemBuilder: (context, i) {
                               final c = visible[i];

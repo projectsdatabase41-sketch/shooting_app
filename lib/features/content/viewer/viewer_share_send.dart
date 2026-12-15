@@ -7,6 +7,7 @@ import '../../../services/chat_messages_repository.dart';
 import '../../../services/chat_sync_service.dart';
 import '../../../state/app_data_store.dart';
 import '../../../widgets/glass_route.dart';
+import '../../../widgets/top_toast.dart';
 import '../../../models/chat_contact.dart';
 import 'viewer_share.dart';
 
@@ -46,7 +47,10 @@ Future<void> shareModelToMessenger(BuildContext context, String modelUrl) async 
   try {
     await ChatSyncService(auth, repo)
         .send(contact.id, ViewerShare.encode(modelUrl));
-    messenger.showSnackBar(SnackBar(content: Text(tr('Ссылка на модель отправлена'))));
+    // Отзыв 19: уведомление поверх всех окон (корневой Overlay), а не SnackBar.
+    if (context.mounted) {
+      showTopToast(context, tr('Ссылка на модель отправлена'));
+    }
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(tr('Не удалось отправить: {e}', {'e': '$e'}))));
   }
