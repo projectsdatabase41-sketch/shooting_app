@@ -243,6 +243,17 @@ class _HomeTabsBarState extends State<HomeTabsBar> {
             // NavigationBar (onlyShowSelected): семь вкладок на узком
             // экране с подписью у каждой не помещаются.
             if (isSelected) ...[
+              // Ревью Синего (часть 1, п. 5): активная вкладка подчёркнута
+              // короткой линией цвета акцента.
+              Container(
+                width: 18,
+                height: 2,
+                margin: const EdgeInsets.only(top: 1),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
               const SizedBox(height: 2),
               Text(tr(spec.label),
                   maxLines: 1,
