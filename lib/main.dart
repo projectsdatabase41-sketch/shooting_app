@@ -658,12 +658,25 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
               child: Selector<PersonalizationViewModel, double>(
               selector: (_, vm) => vm.fontScale,
               builder: (ctx, user, _) {
-                final mq = MediaQuery.of(ctx);
-                final system = mq.textScaler.scale(100) / 100;
-                return MediaQuery(
-                  data: mq.copyWith(
-                      textScaler: TextScaler.linear(
-                          (system * user).clamp(0.8, 1.8).toDouble())),
+                final mqRaw = MediaQuery.of(ctx);
+                // Отзыв 19: в полноэкранном режиме поля должны занимать всю
+                // высоту — убираем верхний/нижний системный отступ, не
+                // дожидаясь, пока Android сам обнулит MediaQuery.padding.
+                return ValueListenableBuilder<bool>(
+                  valueListenable: FullscreenMode.active,
+                  builder: (ctx, fullscreen, __) {
+                    final mq = fullscreen && !kIsWeb
+                        ? mqRaw.copyWith(
+                            padding: mqRaw.padding.copyWith(top: 0, bottom: 0),
+                            viewPadding:
+                                mqRaw.viewPadding.copyWith(top: 0, bottom: 0),
+                          )
+                        : mqRaw;
+                    final system = mq.textScaler.scale(100) / 100;
+                    return MediaQuery(
+                      data: mq.copyWith(
+                          textScaler: TextScaler.linear(
+                              (system * user).clamp(0.8, 1.8).toDouble())),
                   // Режим «Демо»: кнопка отзыва на каждой странице.
                   child: AnnotatedRegion<SystemUiOverlayStyle>(
                     value: (Theme.of(ctx).brightness == Brightness.dark
@@ -714,7 +727,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
                                   ]),
                                 ),
                         ))),
-                  ),
+                      ),
+                    );
+                  },
                 );
               },
             )),

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
 import 'package:flutter/services.dart';
 
 import 'fullscreen_web_stub.dart'
@@ -13,6 +13,10 @@ import 'local_db_service.dart';
 /// убрать не может — это поведение системы; в приложении своих подсказок нет.
 class FullscreenMode {
   static const _key = 'fullscreen_mode';
+
+  /// Включён ли полноэкранный режим сейчас — экран сам убирает системные
+  /// отступы, чтобы поля занимали всю высоту (отзыв 19).
+  static final ValueNotifier<bool> active = ValueNotifier<bool>(false);
 
   static bool isOn(LocalDbService db) {
     final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_key]);
@@ -40,5 +44,6 @@ class FullscreenMode {
     } catch (_) {
       // платформа не поддерживает — ничего страшного
     }
+    active.value = on;
   }
 }
