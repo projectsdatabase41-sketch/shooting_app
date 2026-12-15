@@ -20,6 +20,7 @@ import '../services/health_inbox_repository.dart';
 import '../services/inbox_parser.dart';
 import '../services/nutrition_service.dart';
 import '../services/self_report_repository.dart';
+import '../services/supabase_auth_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -78,6 +79,33 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       // Диск не должен ломать заметку — тихо пропускаем.
     }
   }
+
+  /// Отзыв 19: отправка неразобранной записи в Supabase (таблица health_inbox).
+  /// Ошибка сети или отсутствие таблицы не мешают локальному сохранению.
+  Future<void> _pushInboxToSupabase(InboxNote note) async {
+    try {
+      final auth = SupabaseAuthService(context.read<AppDataStore>().db);
+      if (!auth.hasBase) return;
+      await auth.rest('POST', 'health_inbox?on_conflict=id', body: {
+        'id': note.id,
+        'owner_id': auth.userId,
+        'created_at': note.createdAt.toUtc().toIso8601String(),
+        'source': note.source,
+        'raw_text': note.rawText,
+        'status': note.status,
+        'error': note.error,
+        'file_path': note.filePath,
+        'kind': note.kind,
+        'space': note.space,
+        'transcript': note.transcript,
+        'pinned': note.pinned ? 1 : 0,
+        'audio_ms': note.audioMs,
+        'wave': note.wave,
+      });
+    } catch (_) {
+      // Тихо: локальная запись уже сохранена.
+    }
+  }
   Future<void> _add() async {
     final picked = await showDialog<
         ({String text, String filePath, bool voice, String audioPath, int audioMs, String wave})>(
@@ -88,7 +116,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     if (picked.text.trim().isEmpty && picked.filePath.isEmpty) return;
     // Отзыв 17 (5): файл записи уходит на Google Диск в папку Nexus.
     if (picked.filePath.isNotEmpty) _uploadToDrive(picked.filePath);
-    _repo.saveNote(InboxNote(
+    final savedNote = InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
       // Отзыв 13: у записи есть тип источника и расшифровка голоса — по ней
@@ -101,7 +129,11 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       transcript: picked.voice ? picked.text.trim() : '',
       audioMs: picked.audioMs,
       wave: picked.wave,
-    ));
+    );
+    _repo.saveNote(savedNote);
+    // Отзыв 19: запись уходит и в личную базу Supabase — потом её можно
+    // сортировать с другого устройства.
+    _pushInboxToSupabase(savedNote);
     _reload();
   }
 

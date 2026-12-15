@@ -849,7 +849,19 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
           final size = MediaQuery.sizeOf(context);
           // Отзыв владельца 26.11: кнопку можно утащить в любое место экрана
           // (она перекрывает контент), позиция запоминается между запусками.
-          final pos = _pos ?? Offset(size.width - 64, 140);
+          // Отзыв 19: сохранённая позиция могла остаться от более широкого окна —
+          // прижимаем её к текущим границам, а у правого края примагничиваем.
+          var pos = _pos ?? Offset(size.width - 64, 140);
+          if (_pos != null) {
+            final maxX = math.max(0.0, size.width - 56);
+            final maxY = math.max(0.0, size.height - 56);
+            final x = pos.dx.clamp(0.0, maxX);
+            if (x > size.width - 110) {
+              pos = Offset(math.max(0.0, size.width - 64), pos.dy.clamp(0.0, maxY));
+            } else {
+              pos = Offset(x, pos.dy.clamp(0.0, maxY));
+            }
+          }
           return Positioned(
             left: pos.dx,
             top: pos.dy,
@@ -865,7 +877,14 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
                   );
                 }),
                 onPanEnd: (_) {
-                  if (_pos != null) _savePos(_pos!);
+                  if (_pos != null) {
+                    // Магнит к правому краю: кнопка отзывов всегда привязана к нему.
+                    if (_pos!.dx > size.width - 110) {
+                      _pos = Offset(math.max(0.0, size.width - 64), _pos!.dy);
+                    }
+                    _savePos(_pos!);
+                    setState(() {});
+                  }
                 },
                 // круглая, как кнопка «назад» (48 px); без tooltip — здесь нет Overlay
                 child: GlassCircleButton(

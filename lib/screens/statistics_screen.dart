@@ -144,27 +144,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  /// Отзыв 19: вместо ряда из четырёх кнопок — один выпадающий список, как
+  /// остальные фильтры статистики (упражнение, тренировка, период).
   Widget _scopeSelector() {
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<_Scope>(
-        segments: [
-          ButtonSegment(value: _Scope.all, label: Text(tr('Всё'))),
-          ButtonSegment(value: _Scope.exercise, label: Text(tr('Упражнение'))),
-          ButtonSegment(value: _Scope.session, label: Text(tr('Тренировка'))),
-          // Отзыв 15: финалы — отдельным срезом.
-          ButtonSegment(value: _Scope.finals, label: Text(tr('Финалы'))),
-        ],
-        selected: {_scope},
-        showSelectedIcon: false,
-        onSelectionChanged: (set) => setState(() {
-          _scope = set.first;
-          _seriesNo = null;
-        }),
-      ),
+    return DropdownButtonFormField<_Scope>(
+      initialValue: _scope,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: tr('Что смотрим')),
+      items: [
+        DropdownMenuItem(value: _Scope.all, child: Text(tr('Все тренировки'))),
+        DropdownMenuItem(value: _Scope.exercise, child: Text(tr('Упражнение'))),
+        DropdownMenuItem(value: _Scope.session, child: Text(tr('Тренировка'))),
+        DropdownMenuItem(value: _Scope.finals, child: Text(tr('Финалы'))),
+      ],
+      onChanged: (v) => setState(() {
+        _scope = v ?? _Scope.all;
+        _seriesNo = null;
+      }),
     );
   }
-
   List<Widget> _scopePickers(AppDataStore store, List<TrainingSession> sessions) {
     final df = DateFormat('dd.MM.yyyy HH:mm');
 

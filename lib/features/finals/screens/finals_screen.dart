@@ -639,6 +639,32 @@ stp — сколько выстрелов до пика формы (1–30), dis
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
         title: Text(tr(f.nameKey), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+        // Отзыв 19: «ИИ подбор сложности» спрятан в меню из трёх точек —
+        // кнопка занимала целую строку в форме ручной сложности.
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: tr('Ещё'),
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              if (v == 'ai') {
+                if (_level != 'manual') {
+                  setState(() => _level = 'manual');
+                }
+                _generateAiDifficulty(store);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'ai',
+                child: Row(children: [
+                  const Icon(Icons.auto_awesome, size: 18),
+                  const SizedBox(width: 8),
+                  Text(tr('ИИ подбор сложности')),
+                ]),
+              ),
+            ],
+          ),
+        ],
       ),
       body: AppBackdrop(kind: 'finals', child: Column(
         children: [
@@ -725,12 +751,7 @@ stp — сколько выстрелов до пика формы (1–30), dis
                   _stepperF(tr('STP (выстрелов к пику)'), _manualStp, 1.0, 30.0, (v) => _manualStp = v, step: 1.0),
                   _stepperF(tr('Направление смещения (°)'), _manualDispersion, -180.0, 180.0, (v) => _manualDispersion = v, step: 1.0),
                   const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    onPressed: () => _generateAiDifficulty(store),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: Text(tr('ИИ подбор сложности')),
-                  ),
-                  const SizedBox(height: 6),
+
                 ],
                 Text(switch (_level) {
                   'auto' => tr('Авто: по умолчанию. Боты стреляют по вашим тренировкам на этой мишени и изготовке, средний результат бота равен вашему среднему. Если тренировок мало — по разряду из профиля и нормативам.'),
@@ -907,13 +928,11 @@ class _Invites extends StatefulWidget {
 
 class _InvitesState extends State<_Invites> {
   List<FinalsInvite> _list = [];
-  bool _listening = false;
   Timer? _listen;
 
   /// «Ждать приглашение»: пока экран открыт, входящие запрашиваются каждые 3 секунды,
   /// и приглашение от ведущего всплывает почти сразу (без этого — раз в десятки секунд).
   void _setListening(bool v) {
-    setState(() => _listening = v);
     _listen?.cancel();
     _listen = null;
     if (!v) return;
@@ -944,20 +963,19 @@ class _InvitesState extends State<_Invites> {
   void initState() {
     super.initState();
     _list = FinalsInviteStore.pending(widget.store.db);
+    // Тихий опрос входящих, пока экран открыт (без кнопки-переключателя).
+    if (ChatAuthService(widget.store.db).isSignedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setListening(true);
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Отзыв 19: переключатель «Ждать приглашение» убран — приглашение и
+    // так приходит в мессенджере; опрос идёт сам, пока открыт экран финалов.
     return Column(children: [
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(tr('Ждать приглашение в финал')),
-        subtitle: Text(ChatAuthService(widget.store.db).isSignedIn
-            ? tr('Пока включено и экран открыт, приглашение приходит почти сразу')
-            : tr('Нужен вход в мессенджер')),
-        value: _listening,
-        onChanged: ChatAuthService(widget.store.db).isSignedIn ? _setListening : null,
-      ),
       for (final i in _list)
         Card(
           child: ListTile(

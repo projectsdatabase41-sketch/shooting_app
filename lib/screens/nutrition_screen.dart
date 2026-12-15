@@ -113,15 +113,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
     );
   }
 
-  Future<void> _manual() async {
-    final meal = await showDialog<NutritionMeal>(
-      context: context,
-      builder: (_) => _AnalyzerDialog(service: _service),
-    );
-    if (meal == null) return;
-    _service.save(meal);
-    _reload();
-  }
 
   Future<void> _delete(NutritionMeal meal) async {
     final ok = await showDialog<bool>(
@@ -171,11 +162,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
             onPressed: _dishes,
             icon: const Icon(Icons.restaurant_menu),
           ),
-          IconButton(
-            tooltip: tr('Добавить вручную'),
-            onPressed: _manual,
-            icon: const Icon(Icons.edit_note),
-          ),
+          // Отзыв 19: «Добавить вручную» и «Анализатор калорий» открывали один
+          // и тот же диалог с записью в базу — оставлена одна кнопка.
+
           IconButton(
             tooltip: tr('Анализатор калорий'),
             onPressed: _analyze,
@@ -426,6 +415,10 @@ class _AnalyzerDialogState extends State<_AnalyzerDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      // Отзыв 19: при клавиатуре окно уходило под шапку — заголовок и
+      // содержимое больше не наезжают, диалог прокручивается.
+      scrollable: true,
+      insetPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       title: Text(tr('Анализатор калорий')),
       content: SingleChildScrollView(
         child: Column(

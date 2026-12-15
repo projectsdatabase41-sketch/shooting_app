@@ -352,6 +352,8 @@ function parseStepInWorker(bytes, params) {
 function loadBuffer(buffer, fileName) {
   const name = fileName || 'model.stp';
   if (/\.(glb|gltf)$/i.test(name)) return loadGltfBuffer(buffer, name);
+  // Отзыв 19: поддержка STL (бинарного и ASCII) — раньше открывались только STEP и GLB.
+  if (/\.stl$/i.test(name)) return loadStlBuffer(buffer, name);
 
   // новый файл — снова выбираем качество автоматически
   state.currentHash = '';
@@ -545,6 +547,65 @@ async function loadGltfBuffer(buffer, fileName) {
   }
 }
 
+
+/** STL (бинарный или ASCII) — треугольная сетка → та же сцена, что у STEP. */
+function loadStlBuffer(buffer, fileName) {
+  const loadId = ++state.loadId;
+  const t0 = performance.now();
+  state.loading = true;
+  state.fileName = fileName || 'model.stl';
+  state.lastBuffer = buffer;
+  state.modelKind = 'stl';
+  state.currentHash = '';
+  state.cacheHit = false;
+  try {
+    startElapsed('Читаю STL…', buffer.byteLength);
+    const pos = parseStl(buffer);
+    if (!pos.length) throw new Error('В STL не найдено треугольников');
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    const material = makeMaterial(new THREE.Color(MODEL_COLOR), 0.35, 0.45);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'STL';
+    const group = new THREE.Group();
+    group.add(mesh);
+    installGroup(group, [{ geometry, faces: null }], 1, pos.length / 9, loadId, [material]);
+    finishLoad(loadId, performance.now() - t0, { stl: true });
+  } catch (e) {
+    if (loadId === state.loadId) abortLoading();
+    throw e;
+  }
+}
+
+function parseStl(buffer) {
+  if (!buffer || buffer.byteLength < 15) return new Float32Array(0);
+  const dv = new DataView(buffer);
+  if (buffer.byteLength > 84) {
+    const n = dv.getUint32(80, true);
+    if (84 + n * 50 === buffer.byteLength) {
+      const out = new Float32Array(n * 9);
+      let off = 84;
+      for (let i = 0; i < n; i += 1) {
+        off += 12; // вектор нормали у грани
+        for (let k = 0; k < 9; k += 1) {
+          out[i * 9 + k] = dv.getFloat32(off, true);
+          off += 4;
+        }
+        off += 2; // атрибуты грани
+      }
+      return out;
+    }
+  }
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(buffer));
+  if (!/^\s*solid/i.test(text)) return new Float32Array(0);
+  const vals = [];
+  for (const m of text.matchAll(/vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g)) {
+    vals.push(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
+  }
+  const n = Math.floor(vals.length / 9);
+  return new Float32Array(vals.slice(0, n * 9));
+}
 function finishLoad(loadId, elapsed, marks) {
   if (loadId !== state.loadId) return;
   stopElapsed();
@@ -675,7 +736,10 @@ function buildMeshFromOcct(meshData) {
   geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
 
   const faces = Array.isArray(meshData.brep_faces) && meshData.brep_faces.length ? meshData.brep_faces : null;
-  const baseColor = occtColor(meshData.color) ?? new THREE.Color(MODEL_COLOR);
+  // Отзыв 19: разные материалы деталей. Явный цвет из STEP важнее; если его
+  // нет — подбираем материал по названию детали (алюминий, латунь, пластик).
+  const preset = occtColor(meshData.color) ? null : materialPreset(meshData.name);
+  const baseColor = occtColor(meshData.color) ?? preset?.color ?? new THREE.Color(MODEL_COLOR);
 
   const faceColors = faces ? faces.map((f) => occtColor(f.color)) : [];
   const hasFaceColors = faceColors.some((c) => c !== null);
@@ -687,7 +751,7 @@ function buildMeshFromOcct(meshData) {
     applyFaceGroups(geometry, faces, index.length / 3);
     material = materials;
   } else {
-    material = makeMaterial(baseColor);
+    material = makeMaterial(baseColor, preset?.metalness ?? 0.18, preset?.roughness ?? 0.52);
   }
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -696,11 +760,30 @@ function buildMeshFromOcct(meshData) {
   return { mesh, geometry, faces, triangleCount: index.length / 3 };
 }
 
-function makeMaterial(color) {
+
+/** Материалы деталей по названию (отзыв 19): алюминий, латунь, пластик и т.д.
+ *  Если у детали в STEP не задан цвет, красим её по материалу из названия. */
+const MATERIAL_PRESETS = [
+  [/латун|brass|бронз|bronze/i, 0xd8b25a, 0.55, 0.32],
+  [/алюм|alumin|д16|6061|amg/i, 0xd6dce5, 0.5, 0.32],
+  [/медь|copper/i, 0xc97a4a, 0.55, 0.3],
+  [/стекл|glass|оргстек|plexiglass/i, 0x9fd6ff, 0.0, 0.1],
+  [/пластик|plastic|abs|нейлон|nylon|полиам|пэ\b/i, 0x2c7a5b, 0.02, 0.75],
+  [/резин|rubber/i, 0x23262c, 0.0, 0.95],
+  [/сталь|steel|stahl|струна/i, 0xc7d0dd, 0.35, 0.45],
+];
+function materialPreset(name) {
+  const s = String(name || '');
+  for (const [re, color, metalness, roughness] of MATERIAL_PRESETS) {
+    if (re.test(s)) return { color: new THREE.Color(color), metalness, roughness };
+  }
+  return null;
+}
+function makeMaterial(color, metalness = 0.18, roughness = 0.52) {
   return new THREE.MeshStandardMaterial({
     color: color.clone ? color.clone() : new THREE.Color(color),
-    metalness: 0.18,
-    roughness: 0.52,
+    metalness,
+    roughness,
     envMapIntensity: 1,
     // В CAD-моделях встречаются вывернутые грани; двусторонний режим надёжнее.
     side: THREE.DoubleSide,

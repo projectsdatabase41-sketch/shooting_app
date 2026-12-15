@@ -1186,14 +1186,8 @@ class _Bubble extends StatelessWidget {
                   onSend: onSendFeedback,
                 ),
               ],
-              if (message.sources.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  tr('Источники: {p}', {'p': message.sources.join(', ')}),
-                  style: theme.textTheme.labelSmall
-                      ?.copyWith(color: fg.withValues(alpha: 0.75)),
-                ),
-              ],
+              // Отзыв 19: источники в ответах ИИ не показываем — лишний шум.
+
               if (message.model != null) ...[
                 const SizedBox(height: 4),
                 Text(

@@ -30,6 +30,11 @@ class VoiceRecordingIndicator extends StatefulWidget {
   /// отправка; отмена остаётся отдельной кнопкой с крестиком).
   final VoidCallback onTap;
 
+  /// Растянуть полосу столбиков на всю доступную ширину (отзыв 19: в чате
+  /// строка записи должна быть на ширину поля ввода). Родитель обязан дать
+  /// ограниченную ширину (например, Expanded).
+  final bool expand;
+
   /// Живой уровень микрофона 0…1. Если передан, столбики идут в такт голосу
   /// (как просил владелец: «столбики прыгают в такт громкости»), а не по
   /// синусу. Синус остаётся запасным — например, когда уровень не передают.
@@ -42,6 +47,7 @@ class VoiceRecordingIndicator extends StatefulWidget {
     required this.color,
     required this.onTap,
     this.level,
+    this.expand = false,
   });
 
   @override
@@ -124,7 +130,10 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
   /// CanvasKit случайные скачки каждый кадр дороже и дёргаются.
   Widget _bars(double t) {
     Widget row(double Function(int i) heightAt) => Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: widget.expand
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.start,
           children: [
             for (var i = 0; i < _barCount; i++) ...[
               SizedBox(
@@ -137,7 +146,8 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
                   ),
                 ),
               ),
-              if (i != _barCount - 1) const SizedBox(width: _barGap),
+              if (i != _barCount - 1 && !widget.expand)
+                const SizedBox(width: _barGap),
             ],
           ],
         );
@@ -172,7 +182,7 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
         final t = still ? 0.0 : _spin.value;
         final angle = still ? 0.0 : _eased.value * 2 * math.pi;
         return Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
           children: [
             // Кнопка с квадратом. Раньше здесь была статичная красная точка.
             Tooltip(
@@ -208,7 +218,7 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
               ),
             ),
             const SizedBox(width: 7),
-            _bars(t),
+            if (widget.expand) Expanded(child: _bars(t)) else _bars(t),
             const SizedBox(width: 7),
             // Цифры табличные — таймер не «пляшет» при смене секунд.
             Text(

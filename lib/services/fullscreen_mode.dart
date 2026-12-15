@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
+
+import 'fullscreen_web_stub.dart'
+    if (dart.library.js_interop) 'fullscreen_web.dart' as web;
 
 import 'local_db_service.dart';
 
@@ -24,6 +28,12 @@ class FullscreenMode {
   }
 
   static Future<void> apply(bool on) async {
+    // Отзыв 19: в вебе SystemChrome не прячет панели браузера — зовём
+    // Fullscreen API документа (кнопка в настройках).
+    if (kIsWeb) {
+      await web.applyWebFullscreen(on);
+      return;
+    }
     try {
       await SystemChrome.setEnabledSystemUIMode(
           on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);

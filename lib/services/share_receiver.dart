@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform, debugPrint;
 import 'package:flutter/material.dart';
 import 'package:share_handler/share_handler.dart';
 
@@ -18,6 +19,10 @@ class ShareReceiver {
 
   static void start(GlobalKey<NavigatorState> navigatorKey, LocalDbService db) {
     if (kIsWeb || _sub != null) return;
+    // Отзыв 19: на Windows у плагина нет реализации — PlatformException и
+    // MissingPluginException на EventChannel давали ложные отчёты «прошлый
+    // сеанс оборвался». Меню «Поделиться» есть только на Android.
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final handler = ShareHandlerPlatform.instance;
       void handle(SharedMedia? media) {
@@ -31,14 +36,18 @@ class ShareReceiver {
           navigatorKey.currentState?.push(MaterialPageRoute(
             builder: (_) => ShareDestinationScreen(db: db, files: files),
           ));
-          handler.resetInitialSharedMedia();
+          // reset тоже асинхронный: ошибки не должны всплывать в отзывы.
+          handler.resetInitialSharedMedia().catchError((_) {});
         });
       }
 
-      handler.getInitialSharedMedia().then(handle);
+      handler.getInitialSharedMedia().then(handle).catchError((Object e) {
+        debugPrint('share_handler: $e');
+      });
       _sub = handler.sharedMediaStream.listen(handle, onError: (_) {});
-    } catch (_) {
+    } catch (e) {
       // платформа без поддержки — просто не принимаем
+      debugPrint('share_handler: $e');
     }
   }
 }

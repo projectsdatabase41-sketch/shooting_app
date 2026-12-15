@@ -2,42 +2,56 @@
 part of '../chat_thread_screen.dart';
 
 class _Bubble extends StatelessWidget {
-  /// Полуокно с моделью: чат остаётся виден, модель крутится жестами; рядом —
-  /// переход на полный экран (описание владельца 12.12: «блок полуокна»).
+  /// Модель открывается отдельным окном поверх чата — как окно отзыва
+  /// (отзыв 19: нижний лист сдвигал мессенджер и перехватывал жесты, из-за
+  /// чего модель не крутилась).
   void _openViewerHalf(BuildContext context, String url) {
-    showModalBottomSheet<void>(
+    showGlassDialog<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.72,
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(children: [
-              Expanded(
-                child: Text(tr('3D-модель'),
-                    style: Theme.of(ctx).textTheme.titleSmall),
-              ),
-              IconButton(
-                tooltip: tr('Во весь экран'),
-                icon: const Icon(Icons.fullscreen),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => StepViewerScreen(modelUrl: url)));
-                },
-              ),
-              IconButton(
-                tooltip: tr('Закрыть'),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ]),
+      builder: (ctx) {
+        final size = MediaQuery.sizeOf(ctx);
+        final w = (size.width - 32).clamp(280.0, 920.0);
+        final h = (size.height * 0.82).clamp(300.0, 760.0);
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: w, maxHeight: h),
+            child: Material(
+              color: Theme.of(ctx).colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(tr('3D-модель'),
+                          style: Theme.of(ctx).textTheme.titleSmall),
+                    ),
+                    IconButton(
+                      tooltip: tr('Во весь экран'),
+                      icon: const Icon(Icons.fullscreen),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => StepViewerScreen(modelUrl: url)));
+                      },
+                    ),
+                    IconButton(
+                      tooltip: tr('Закрыть'),
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ]),
+                ),
+                Expanded(child: StepViewerScreen(modelUrl: url)),
+              ]),
+            ),
           ),
-          Expanded(child: StepViewerScreen(modelUrl: url)),
-        ]),
-      ),
+        );
+      },
     );
   }
 

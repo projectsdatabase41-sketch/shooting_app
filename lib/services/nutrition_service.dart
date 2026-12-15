@@ -149,12 +149,19 @@ class NutritionService {
   Future<NutritionMeal> estimate(String description) async {
     final text = description.trim();
     if (text.isEmpty) throw AiException('Пустое описание еды');
-    final reply = await AiService(AiSettings(db)).ask(
-      systemPrompt: kCalorieInstruction,
-      contextBlock: 'Приём пищи: $text',
-      history: const [],
-      json: true,
-    );
+    // Отзыв 19: оценка бутерброда ждала до 45 с. Ограничиваем ожидание и
+    // честно говорим, что можно ввести значения вручную.
+    final reply = await AiService(AiSettings(db))
+        .ask(
+          systemPrompt: kCalorieInstruction,
+          contextBlock: 'Приём пищи: $text',
+          history: const [],
+          json: true,
+        )
+        .timeout(const Duration(seconds: 25), onTimeout: () {
+      throw AiException(
+          'ИИ не ответил за 25 секунд — попробуйте ещё раз или введите значения вручную');
+    });
     final data = _decode(reply.text);
     if (data == null) {
       throw AiException('ИИ ответил не по схеме: ${reply.text.substring(0, reply.text.length.clamp(0, 120))}');

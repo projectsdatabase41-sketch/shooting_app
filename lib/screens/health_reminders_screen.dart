@@ -145,8 +145,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
   final _title = TextEditingController(text: 'Пора поесть');
   TimeOfDay _time = const TimeOfDay(hour: 12, minute: 30);
 
-  /// Пусто — каждый день (отзыв 12, 10.12: не хватало выбора дней).
-  final Set<int> _days = {};
+  /// Отзыв 19: по умолчанию выбраны все дни, но без выбранного дня
+  /// сохранить нельзя (раньше пустой набор молча означал «каждый день»).
+  final Set<int> _days = {1, 2, 3, 4, 5, 6, 7};
 
   @override
   void dispose() {
@@ -187,7 +188,11 @@ class _ReminderDialogState extends State<_ReminderDialog> {
           const SizedBox(height: 12),
           Text(tr('Дни недели'), style: theme.textTheme.labelMedium),
           Text(
-            _days.isEmpty ? tr('каждый день') : tr('только выбранные дни'),
+            _days.isEmpty
+                ? tr('выберите хотя бы один день')
+                : (_days.length == 7
+                    ? tr('каждый день')
+                    : tr('только выбранные дни')),
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 6),
@@ -209,7 +214,9 @@ class _ReminderDialogState extends State<_ReminderDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
         FilledButton(
-          onPressed: () {
+          onPressed: _days.isEmpty
+              ? null
+              : () {
             final title = _title.text.trim();
             if (title.isEmpty) return;
             Navigator.pop(

@@ -2528,14 +2528,17 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                   // Живой уровень микрофона: столбики идут за голосом (как в
                   // промпте владельца), таймер — внутри индикатора. Отдельной
                   // второй дорожки справа больше нет — она дублировала полосу.
-                  VoiceRecordingIndicator(
-                    recording: _voiceRecording,
-                    elapsed: Duration(seconds: _voiceSecs),
-                    color: cs.primary,
-                    level: _voice.level,
-                    onTap: () => _finishVoice(send: true),
+                  // Отзыв 19: полоса записи — на всю ширину поля ввода.
+                  Expanded(
+                    child: VoiceRecordingIndicator(
+                      recording: _voiceRecording,
+                      elapsed: Duration(seconds: _voiceSecs),
+                      color: cs.primary,
+                      level: _voice.level,
+                      onTap: () => _finishVoice(send: true),
+                      expand: true,
+                    ),
                   ),
-                  const SizedBox(width: 10),
                 ],
               ),
             ),
