@@ -23,6 +23,9 @@ import '../services/self_report_repository.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import '../gdrive/gdrive_service.dart';
+import 'dart:io' show File;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// «Бардак заметок»: сюда кидают текст как есть, разбор запускается вручную,
 /// и любое предложение ИИ применяется только после подтверждения.
@@ -56,6 +59,25 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
 
   void _reload() => setState(() => _notes = _repo.notes());
 
+
+  /// Загрузка файла записи на Google Диск (Nexus/Записи/<тема>). Молча
+  /// пропускаем, если Диск не настроен или платформа без файлов.
+  Future<void> _uploadToDrive(String path) async {
+    if (kIsWeb) return;
+    try {
+      final db = context.read<AppDataStore>().db;
+      if (!GDriveService.configured(db)) return;
+      final f = File(path);
+      if (!await f.exists()) return;
+      final bytes = await f.readAsBytes();
+      final name = path.split(RegExp(r'[\\/]')).last;
+      final svc = GDriveService(db);
+      final dir = await svc.ensurePath('Nexus/Записи/Фото и файлы');
+      await svc.put(dir, name, 'application/octet-stream', bytes);
+    } catch (_) {
+      // Диск не должен ломать заметку — тихо пропускаем.
+    }
+  }
   Future<void> _add() async {
     final picked = await showDialog<
         ({String text, String filePath, bool voice, String audioPath, int audioMs, String wave})>(
@@ -64,6 +86,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     );
     if (picked == null) return;
     if (picked.text.trim().isEmpty && picked.filePath.isEmpty) return;
+    // Отзыв 17 (5): файл записи уходит на Google Диск в папку Nexus.
+    if (picked.filePath.isNotEmpty) _uploadToDrive(picked.filePath);
     _repo.saveNote(InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
@@ -103,7 +127,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       // Отзыв 17/18: в базе запись должна быть читаемой, а не путём к файлу —
       // файл остаётся в filePath. Ничего не удаляем: текст и имя файла вместе.
       final readable = _readableText(note);
-      _repo.saveNote(InboxNote(
+
+    _repo.saveNote(InboxNote(
         id: note.id,
         createdAt: note.createdAt,
         source: note.source,
@@ -118,7 +143,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         status: 'parsed',
       ));
     } catch (e) {
-      _repo.saveNote(InboxNote(
+
+    _repo.saveNote(InboxNote(
         id: note.id,
         createdAt: note.createdAt,
         source: note.source,
