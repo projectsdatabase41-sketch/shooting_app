@@ -308,6 +308,16 @@ class _CircleRecorderScreenState extends State<CircleRecorderScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(fit: StackFit.expand, children: [
+        // Ревью Синего (часть 1, п. 4): мягкий размытый фон вместо чёрного
+        // квадрата — тёплый радиальный ореол вокруг круга.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              colors: [Color(0xFF23262D), Color(0xFF0B0C0E)],
+              radius: 0.9,
+            ),
+          ),
+        ),
         // подсветка экрана по краям (фронтальная камера) — под интерфейсом
         SelfieLightOverlay(light: _light),
         Positioned.fill(child: SelfieLightGestures(light: _light, child: const SizedBox.expand())),
