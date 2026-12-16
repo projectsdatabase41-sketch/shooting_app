@@ -135,9 +135,9 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     // сортировать с другого устройства.
     _pushInboxToSupabase(savedNote);
     _reload();
-    // Отзыв 20: новая запись ложится черновиком в переходную базу (health_inbox),
-    // и ИИ сразу разбирает её в предложения для нужных таблиц.
-    unawaited(_parse(savedNote));
+    // Запись остаётся в бардаке (health_inbox) неструктурированной. ИИ её
+    // не разбирает сама: структурирование запускается позже — с телефона,
+    // с ПК или из любого чата ИИ, подключённого к базе.
   }
 
   /// Читаемый текст записи для базы: заметка уже текст, у файла — имя файла
@@ -177,33 +177,6 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         wave: note.wave,
         status: 'parsed',
       ));
-      // Отзыв 20: уверенные предложения ИИ сразу раскладываются по нужным
-      // таблицам; сомнительные остаются на подтверждение пользователю.
-      for (final s in suggestions) {
-        if (s.targetType != 'nothing' &&
-            s.decision == 'pending' &&
-            s.confidence >= 0.8 &&
-            mounted) {
-          await _apply(
-            InboxNote(
-              id: note.id,
-              createdAt: note.createdAt,
-              source: note.source,
-              rawText: readable,
-              filePath: note.filePath,
-              kind: note.kind,
-              space: note.space,
-              transcript: note.transcript,
-              pinned: note.pinned,
-              audioMs: note.audioMs,
-              wave: note.wave,
-              status: 'parsed',
-            ),
-            s,
-            confirm: false,
-          );
-        }
-      }
     } catch (e) {
 
     _repo.saveNote(InboxNote(
@@ -220,7 +193,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     }
   }
 
-  Future<void> _apply(InboxNote note, InboxSuggestion s, {bool confirm = true}) async {
+  Future<void> _apply(InboxNote note, InboxSuggestion s) async {
     // Защита от дублей (ревью Синего, parse_jobs): повторное применение той же
     // записи не должно создавать вторую тренировку или приём пищи.
     if (note.status == 'applied' || s.decision != 'pending') {
@@ -233,9 +206,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       _reload();
       return;
     }
-    final bool? ok;
-    if (confirm) {
-      ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Применить «{t}»?', {'t': s.title})),
@@ -253,9 +224,6 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         ],
       ),
     );
-    } else {
-      ok = true;
-    }
     if (ok != true) return;
 
     switch (s.targetType) {
