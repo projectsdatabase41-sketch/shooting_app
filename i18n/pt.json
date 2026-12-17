@@ -668,6 +668,7 @@
   "Запись": "Registro",
   "Запись о финале будет удалена с этого устройства.": "O registro de final será excluído deste dispositivo.",
   "Запись появится в модуле после подтверждения. Проверьте данные.": "O registro aparecerá no módulo após a confirmação. Verifique os dados.",
+  "Запись применена. Отправка в базу отложена до появления связи": "Registro aplicado. Envio ao banco adiado até conexão.",
   "Запись слишком большая: {mb} МБ при лимите {max} МБ. Сократите запись или отправьте файлом.": "Registro muito grande: {mb} MB com limite {max} MB. Reduza o registro ou envie como arquivo.",
   "Запишите жалобу, диагноз, назначение или показатель и выберите дисциплину — например, гастроэнтерологию или психологию.": "Escreva reclamação, diagnóstico, prescrição ou indicador e escolha a disciplina — por exemplo, gastroenterologia ou psicologia.",
   "Запишите упражнение, подходы и вес — итог за неделю посчитается сам.": "Escreva exercício, séries e peso — o total da semana será calculado automaticamente.",

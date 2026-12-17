@@ -668,6 +668,7 @@
   "Запись": "Enregistrement",
   "Запись о финале будет удалена с этого устройства.": "Enregistrement de la finale sera supprimé de cet appareil.",
   "Запись появится в модуле после подтверждения. Проверьте данные.": "L'enregistrement apparaîtra dans le module après confirmation. Vérifiez les données.",
+  "Запись применена. Отправка в базу отложена до появления связи": "Enregistrement appliqué. Envoi à la base est différé jusqu'à l'apparition de la connexion",
   "Запись слишком большая: {mb} МБ при лимите {max} МБ. Сократите запись или отправьте файлом.": "Enregistrement trop grand : {mb} Mo au limite {max} Mo. Réduisez l'enregistrement ou envoyez-le par fichier.",
   "Запишите жалобу, диагноз, назначение или показатель и выберите дисциплину — например, гастроэнтерологию или психологию.": "Enregistrez la plainte, le diagnostic, l'ordonnance ou l'indicateur et choisissez la discipline — par exemple, gastro-entérologie ou psychologie.",
   "Запишите упражнение, подходы и вес — итог за неделю посчитается сам.": "Enregistrez l'exercice, les séries et le poids — le total de la semaine sera calculé automatiquement.",
