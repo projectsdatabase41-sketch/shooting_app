@@ -746,6 +746,23 @@ CREATE TABLE IF NOT EXISTS shot_note_templates (
   deleted_at  TEXT
 );
 
+-- Отзыв 23: черновики заданий (то же, что в local_schema.sql).
+CREATE TABLE IF NOT EXISTS task_drafts (
+  id                TEXT PRIMARY KEY,
+  created_at        TEXT NOT NULL,
+  text              TEXT NOT NULL DEFAULT '',
+  transcript        TEXT NOT NULL DEFAULT '',
+  file_path         TEXT NOT NULL DEFAULT '',
+  file_name         TEXT NOT NULL DEFAULT '',
+  audio_ms          INTEGER NOT NULL DEFAULT 0,
+  wave              TEXT NOT NULL DEFAULT '',
+  status            TEXT NOT NULL DEFAULT 'new',
+  converted_task_id TEXT NOT NULL DEFAULT '',
+  error             TEXT NOT NULL DEFAULT '',
+  updated_at        TEXT,
+  deleted_at        TEXT
+);
+
 -- Справочник мишеней — сидируется один раз при первом запуске
 -- (см. LocalDbService.seedTargetFaces), приложение стартует иначе
 -- полностью пустым (раздел 10 ТЗ: без демо-тренировок и упражнений).

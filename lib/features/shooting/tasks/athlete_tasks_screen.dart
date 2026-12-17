@@ -11,6 +11,8 @@ import '../../../widgets/glass_pill.dart';
 import '../../../widgets/press_3d.dart';
 import '../../../widgets/swipe_to_delete.dart';
 import 'coach_tasks_screen.dart';
+import 'task_draft_dialog.dart';
+import 'task_drafts.dart';
 import 'task_models.dart';
 import 'task_run_screen.dart';
 import 'task_service.dart';
@@ -46,7 +48,12 @@ class AthleteTasksScreen extends StatefulWidget {
 class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
   late final AthleteTaskService _service =
       AthleteTaskService(SupabaseAuthService(context.read<AppDataStore>().db));
+  late final TaskDraftsRepository _draftsRepo =
+      TaskDraftsRepository(context.read<AppDataStore>().db);
+  TaskDraftsSync get _draftsSync =>
+      TaskDraftsSync(SupabaseAuthService(context.read<AppDataStore>().db));
   List<TaskPlan>? _tasks;
+  List<TaskDraft> _drafts = const [];
   String? _error;
   _DoneSort _doneSort = _DoneSort.date;
 
@@ -61,6 +68,20 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
   }
 
   Future<void> _load() async {
+    // Отзыв 23: черновики заданий. Сначала забираем изменения из личной базы
+    // (внешний ИИ мог собрать черновик в готовое задание), затем догружаем
+    // туда свои новые черновики.
+    try {
+      final sync = _draftsSync;
+      if (sync.available) await sync.pull(_draftsRepo);
+      final local = _draftsRepo.list();
+      if (sync.available) {
+        for (final d in local) {
+          if (!d.converted && d.error.isEmpty) await sync.push(d);
+        }
+      }
+      if (mounted) setState(() => _drafts = _draftsRepo.list());
+    } catch (_) {}
     if (!_service.available) return;
     try {
       final list = await _service.list();
@@ -97,6 +118,144 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
     if (sent) _load();
   }
 
+  /// Отзыв 23: «+ Задание» → выбрать: черновик (текст/фото/файл/голос) или
+  /// готовое задание в редакторе.
+  Future<void> _createMenu() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.edit_note),
+            title: Text(tr('Черновик задания')),
+            subtitle: Text(tr(
+                'Текст, фото, файл или голос — как есть. Соберём позже — здесь с ИИ или на ПК/ChatGPT')),
+            onTap: () => Navigator.pop(ctx, 'draft'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.task_alt),
+            title: Text(tr('Готовое задание')),
+            subtitle: Text(tr('Редактор задания: вручную или «Собрать с ИИ»')),
+            onTap: () => Navigator.pop(ctx, 'task'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'draft') await _addDraft();
+    if (choice == 'task') await _create();
+  }
+
+  /// Новый черновик задания: сохраняем локально и сразу отправляем в личную
+  /// базу (task_drafts) — чтобы его увидел внешний ИИ (ChatGPT и т. п.).
+  Future<void> _addDraft() async {
+    final d = await showDialog<TaskDraft>(
+        context: context, builder: (_) => const TaskDraftDialog());
+    if (d == null || !mounted) return;
+    _draftsRepo.save(d);
+    setState(() => _drafts = _draftsRepo.list());
+    final err = await _draftsSync.push(d);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(err == null
+              ? tr('Черновик сохранён')
+              : tr('Черновик сохранён на устройстве, но не отправлен в базу: {e}',
+                  {'e': err}))));
+  }
+
+  /// Открыть черновик в редакторе задания (с его текстом). Если задание
+  /// отправлено — черновик считается собранным (status = converted).
+  Future<void> _openDraft(TaskDraft d) async {
+    final sent =
+        await openSelfTaskEditor(context, initialText: d.combinedText);
+    if (sent == true) {
+      _draftsRepo.setStatus(d.id, 'converted');
+      final upd = _draftsRepo
+          .list()
+          .where((e) => e.id == d.id)
+          .toList();
+      if (upd.isNotEmpty) await _draftsSync.push(upd.first);
+    }
+    if (mounted) await _load();
+  }
+
+  Future<void> _removeDraft(TaskDraft d) async {
+    _draftsRepo.delete(d.id);
+    if (mounted) setState(() => _drafts = _draftsRepo.list());
+    await _draftsSync.remove(d.id);
+  }
+
+  static String _shortDateTime(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')} '
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  /// Вкладка «Черновики»: сырые идеи заданий. Тап — редактор задания
+  /// (вручную или «Собрать с ИИ»); свайп — удалить.
+  Widget _draftsList(ThemeData theme, List<TaskDraft> items) {
+    if (items.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              tr('Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.hintColor),
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            tr('Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        for (final d in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SwipeToDelete(
+              itemKey: 'draft-${d.id}',
+              title: tr('Удалить черновик?'),
+              message: tr('Черновик будет удалён. Отменить нельзя.'),
+              confirmLabel: tr('Удалить'),
+              onConfirmed: () => _removeDraft(d),
+              child: Press3D(
+                padding: EdgeInsets.zero,
+                accent: theme.colorScheme.tertiary,
+                onTap: () => _openDraft(d),
+                child: ListTile(
+                  leading: Icon(Icons.edit_note,
+                      color: theme.colorScheme.tertiary),
+                  title: Text(d.displayText,
+                      maxLines: 3, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([
+                    _shortDateTime(d.createdAt),
+                    if (d.fileName.isNotEmpty) d.fileName,
+                    if (d.audioMs > 0)
+                      tr('голос {s} с', {
+                        's': (d.audioMs / 1000).toStringAsFixed(0)
+                      }),
+                  ].join(' · ')),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -115,7 +274,8 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
           child: _error == null
               ? const AppLoader()
               : Text(_error!));
-    } else if (_tasks!.isEmpty) {
+    } else if (_tasks!.isEmpty &&
+        _drafts.where((d) => !d.converted).isEmpty) {
       // Отзыв 24.11: пустой экран — не только подсказка, но и кнопка
       // «+ задание» (создать задание себе).
       body = Center(
@@ -126,7 +286,7 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
                 style: TextStyle(color: theme.hintColor)),
             const SizedBox(height: 16),
             FilledButton.tonalIcon(
-              onPressed: _create,
+              onPressed: _createMenu,
               icon: const Icon(Icons.add),
               label: Text(tr('Задание')),
             ),
@@ -144,15 +304,17 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
             ? a.title.compareTo(b.title)
             : (_lastDoneAt(b) ?? DateTime(0))
                 .compareTo(_lastDoneAt(a) ?? DateTime(0)));
+      final pendingDrafts = [for (final d in _drafts) if (!d.converted) d];
 
       body = DefaultTabController(
-        length: 2,
+        length: 3,
         child: Column(
           children: [
             TabBar(
               tabs: [
                 Tab(text: tr('Активные')),
-                Tab(text: tr('Выполненные ({n})', {'n': done.length}))
+                Tab(text: tr('Выполненные ({n})', {'n': done.length})),
+                Tab(text: tr('Черновики ({n})', {'n': pendingDrafts.length})),
               ],
             ),
             Expanded(
@@ -208,6 +370,10 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
                       ),
                     ],
                   ),
+                  RefreshIndicator(
+                    onRefresh: _load,
+                    child: _draftsList(theme, pendingDrafts),
+                  ),
                 ],
               ),
             ),
@@ -232,7 +398,7 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
       // Появляется также и при пустом списке заданий.
       floatingActionButton: _service.available
           ? FloatingActionButton.extended(
-              onPressed: _create,
+              onPressed: _createMenu,
               icon: const Icon(Icons.add),
               label: Text(tr('Задание')))
           : null,

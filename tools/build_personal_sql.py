@@ -41,6 +41,7 @@ PARTS = [
     ('07 health sync: nutrition, fitness, self-reports, plans', 'sql/health-sync.sql'),
     ('08 health inbox: raw unsorted notes + AI table_docs entry', 'sql/health-inbox.sql'),
     ('09 shot note templates: ready-made shot review phrases (synced with the app)', 'sql/shot-note-templates.sql'),
+    ('10 task drafts: free-form task ideas for the AI to assemble + table_docs for tasks', 'sql/task-drafts.sql'),
 ]
 
 # Russian literals in code -> English; each must occur exactly once in puls_install.sql.
@@ -74,6 +75,7 @@ TABLES = [
     'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results',
     'health_inbox',
     'shot_note_templates',
+    'task_drafts',
 ]
 FUNCTIONS = [
     'list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table',
@@ -81,6 +83,7 @@ FUNCTIONS = [
     'get_coach_chat', 'add_coach_chat',
     'health_sync_purge', 'health_inbox_touch',
     'shot_note_templates_touch',
+    'task_drafts_touch',
 ]
 
 HEADER = """-- ============================================================================

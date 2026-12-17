@@ -31,13 +31,16 @@ typedef _Copy = ({CoachAthlete athlete, TaskPlan task});
 /// отсутствует». Открывает редактор задания в режиме «только себе»
 /// (тот же экран, что у тренера, но получатель — один чип «Себе»).
 /// Возвращает true, если задание отправлено.
-Future<bool> openSelfTaskEditor(BuildContext context) async {
+Future<bool> openSelfTaskEditor(BuildContext context,
+    {String initialText = ''}) async {
   final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
-    builder: (_) => const _CoachTaskEditorScreen(
+    builder: (_) => _CoachTaskEditorScreen(
         // Сервис не нужен: отправка идёт в свою базу (AthleteTaskService).
         service: null,
-        athletes: [],
-        selfOnly: true),
+        athletes: const [],
+        selfOnly: true,
+        // Отзыв 23: из черновика задания — сразу с его текстом.
+        initialText: initialText),
   ));
   return sent == true;
 }
@@ -289,8 +292,14 @@ class _CoachTaskEditorScreen extends StatefulWidget {
   /// отсутствует». Режим «только себе» с экрана спортсмена: чип «Себе»
   /// единственный получатель, списка спортсменов и подсказки о них нет.
   final bool selfOnly;
+
+  /// Отзыв 23: текст черновика, с которого начинается редактор.
+  final String initialText;
   const _CoachTaskEditorScreen(
-      {required this.service, required this.athletes, this.selfOnly = false});
+      {required this.service,
+      required this.athletes,
+      this.selfOnly = false,
+      this.initialText = ''});
 
   @override
   State<_CoachTaskEditorScreen> createState() => _CoachTaskEditorScreenState();
@@ -339,6 +348,8 @@ class _CoachTaskEditorScreenState extends State<_CoachTaskEditorScreen> {
     super.initState();
     // Отзыв 24.11: в режиме «только себе» получатель уже выбран.
     if (widget.selfOnly) _toMe = true;
+    // Отзыв 23: черновик открывается в редакторе со своим текстом.
+    if (widget.initialText.isNotEmpty) _text.text = widget.initialText;
   }
 
   @override

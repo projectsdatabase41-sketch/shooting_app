@@ -415,22 +415,34 @@ class _Bubble extends StatelessWidget {
             translation != null &&
             translation!.trim().isNotEmpty &&
             translation!.trim() != captionText.trim()) ...[
-          const SizedBox(height: 4),
-          Divider(height: 1, thickness: 0.6, color: fg.withValues(alpha: 0.25)),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 3, right: 4),
-                child: Icon(Icons.translate_outlined,
-                    size: 13, color: fg.withValues(alpha: 0.7)),
+          // Отзыв 23: переведённое сообщение растягивалось на всю ширину,
+          // даже когда текст короткий. Виноват был Divider: он в Column
+          // занимает всю доступную ширину и заставлял пузырь расти до неё.
+          // Теперь линия — верхняя рамка самого блока перевода: её ширина
+          // равна ширине текста перевода (или оригинала, если тот шире).
+          Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 4),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                    color: fg.withValues(alpha: 0.25), width: 0.6),
               ),
-              Flexible(
-                child: Text(translation!, style: textStyle),
-              ),
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, right: 4),
+                  child: Icon(Icons.translate_outlined,
+                      size: 13, color: fg.withValues(alpha: 0.7)),
+                ),
+                Flexible(
+                  child: Text(translation!, style: textStyle),
+                ),
+              ],
+            ),
           ),
         ],
       ],

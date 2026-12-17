@@ -569,3 +569,23 @@ CREATE TABLE IF NOT EXISTS shot_note_templates (
   updated_at  TEXT,
   deleted_at  TEXT
 );
+
+-- Отзыв 23: черновики заданий — свободный текст идеи задания (плюс фото/файл/
+-- голос), который сохраняется как есть. Позже его собирает в готовое задание
+-- ИИ в приложении или внешний ИИ (ChatGPT/Kimi) через личную базу (таблица
+-- task_drafts), после чего задание появляется в tasks.
+CREATE TABLE IF NOT EXISTS task_drafts (
+  id                TEXT PRIMARY KEY,
+  created_at        TEXT NOT NULL,
+  text              TEXT NOT NULL DEFAULT '',
+  transcript        TEXT NOT NULL DEFAULT '',
+  file_path         TEXT NOT NULL DEFAULT '',
+  file_name         TEXT NOT NULL DEFAULT '',
+  audio_ms          INTEGER NOT NULL DEFAULT 0,
+  wave              TEXT NOT NULL DEFAULT '',
+  status            TEXT NOT NULL DEFAULT 'new',
+  converted_task_id TEXT NOT NULL DEFAULT '',
+  error             TEXT NOT NULL DEFAULT '',
+  updated_at        TEXT,
+  deleted_at        TEXT
+);

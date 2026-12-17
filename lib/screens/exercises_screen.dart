@@ -126,29 +126,8 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            // Отзыв 13 (14в): «как начать?» — три шага, пока ничего не сделано.
-            if (store.sessions.isEmpty && list.isNotEmpty)
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tr('С чего начать'),
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      Text(
-                        tr('1. Выберите упражнение ниже и начните тренировку. '
-                            '2. Новое упражнение — через «⋮» справа вверху. '
-                            '3. Финал — в разделе «Финалы» ниже.'),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            // Отзыв 23: подсказку «С чего начать» убрали — список упражнений
+            // начинается сразу, без текста-инструкции сверху.
             if (list.isEmpty)
               EmptyState(
                 icon: Icons.fitness_center,
@@ -459,6 +438,18 @@ class _ExerciseCard extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
+    // Отзыв 23: одинаковые пронумерованные серии («Серия 1» … «Серия 12» по
+    // 10 выстрелов) показываем одной строкой «12 серий по 10 выстрелов»
+    // вместо двенадцати одинаковых чипов. Пристрелка/серии с временем и
+    // разноимённые серии (лёжа/стоя) остаются отдельными чипами.
+    final counted = [for (final s in series) if (s.shotCount != null) s];
+    final numbered = RegExp(r'^Серия\s+\d+$');
+    final compactSeries = counted.length >= 2 &&
+        counted.every((s) =>
+            s.shotCount == counted.first.shotCount &&
+            s.counts == counted.first.counts &&
+            numbered.hasMatch(s.name.trim()));
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -521,18 +512,27 @@ class _ExerciseCard extends StatelessWidget {
                           // сумма: «Пристрелка 15 мин · Лёжа 10 · Стоя
                           // 10» — это и есть задание.
                           : [
-                              for (final spec in series)
+                              if (compactSeries)
                                 _MiniChip(
-                                  text: spec.shotCount != null
-                                      ? '${spec.name} ${spec.shotCount}'
-                                      : spec.timeLimit != null
-                                          ? tr('{name} {p} мин', {
-                                              'name': spec.name,
-                                              'p': spec.timeLimit!.inMinutes
-                                            })
-                                          : spec.name,
-                                  muted: !spec.counts,
+                                  text: tr('{n} серий по {size} выстрелов', {
+                                    'n': counted.length,
+                                    'size': counted.first.shotCount!,
+                                  }),
+                                  muted: !counted.first.counts,
                                 ),
+                              for (final spec in series)
+                                if (!(compactSeries && spec.shotCount != null))
+                                  _MiniChip(
+                                    text: spec.shotCount != null
+                                        ? '${spec.name} ${spec.shotCount}'
+                                        : spec.timeLimit != null
+                                            ? tr('{name} {p} мин', {
+                                                'name': spec.name,
+                                                'p': spec.timeLimit!.inMinutes
+                                              })
+                                            : spec.name,
+                                    muted: !spec.counts,
+                                  ),
                             ]),
                       ],
                     ),

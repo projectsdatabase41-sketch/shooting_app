@@ -45,6 +45,7 @@ class DbSetupCheck {
     'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results',
     'health_inbox',
     'shot_note_templates',
+    'task_drafts',
   ];
 
   static const functions = <String>[

@@ -31,6 +31,31 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
   late SupabaseAuthService _auth;
   List<dynamic> _readers = const [];
 
+  /// Отзыв 23: пространства соответствуют реальным данным приложения.
+  /// «Финалы» отдельно не выдаём — это часть стрельбы; зато есть фитнес и
+  /// медкарта (раньше их не было в списке). tables — что попадёт в контракт
+  /// reader_data (белый список таблиц).
+  static const _spaceTitles = <String, String>{
+    'shooting': 'Стрельба (тренировки и финалы)',
+    'health': 'Здоровье (самочувствие, питание, планы)',
+    'fitness': 'Фитнес (дневник нагрузки)',
+    'medical': 'Медкарта',
+  };
+  static const _spaceTables = <String, List<String>>{
+    'shooting': [
+      'training_packages', 'exercises', 'exercise_templates', 'shots', 'series',
+      'shot_samples', 'comments', 'training_notes',
+    ],
+    'health': [
+      'self_reports', 'nutrition_meals', 'nutrition_dishes', 'health_plans',
+      'test_results',
+    ],
+    'fitness': ['fitness_workouts'],
+    'medical': ['health_records'],
+  };
+  static String _spaceKind(String space) =>
+      (space == 'health' || space == 'medical') ? 'doctor' : 'coach';
+
   bool _loading = true;
   String? _error;
 
@@ -96,10 +121,12 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
     }
     var friendId = friends.first.id;
     var space = 'shooting';
-    var days = 90;
-    // Отзыв 21: бессрочный доступ — отдельная галочка, а не только ползунок
-    // «Срок, дней» с нулём в крайнем положении.
+    // Отзыв 21: бессрочный доступ — отдельная галочка.
+    // Отзыв 23: срок — ручной ввод числом (ползунок давал только кратные ~28
+    // дням значения, и поставить 2 дня было нельзя).
     var indefinite = false;
+    final daysCtl = TextEditingController(text: '90');
+    var daysError = '';
     var label = TextEditingController(text: friends.first.nickname);
     var kind = 'coach';
     final ok = await showDialog<bool>(
@@ -127,9 +154,8 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
               initialValue: space,
               decoration: InputDecoration(labelText: tr('Пространство')),
               items: [
-                DropdownMenuItem(value: 'shooting', child: Text(tr('Стрельба'))),
-                DropdownMenuItem(value: 'health', child: Text(tr('Здоровье'))),
-                DropdownMenuItem(value: 'finals', child: Text(tr('Финалы'))),
+                for (final e in _spaceTitles.entries)
+                  DropdownMenuItem(value: e.key, child: Text(tr(e.value))),
               ],
               onChanged: (v) => setS(() => space = v ?? 'shooting'),
             ),
@@ -144,62 +170,75 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
                   style: Theme.of(ctx).textTheme.labelSmall),
               onChanged: (v) => setS(() {
                 indefinite = v ?? false;
-                if (indefinite) days = 0;
-                if (!indefinite && days == 0) days = 90;
               }),
             ),
             if (!indefinite)
-              Row(children: [
-                Text(tr('Срок, дней')),
-                Expanded(
-                  child: Slider(
-                    min: 0,
-                    max: 365,
-                    divisions: 13,
-                    value: days.toDouble(),
-                    label: '$days',
-                    onChanged: (v) => setS(() => days = v.round()),
-                  ),
+              TextField(
+                controller: daysCtl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: tr('Срок, дней'),
+                  hintText: tr('Например, 2'),
+                  errorText: daysError.isEmpty ? null : daysError,
                 ),
-              ]),
+                onChanged: (_) {
+                  if (daysError.isNotEmpty) setS(() => daysError = '');
+                },
+              ),
           ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: Text(tr('Отмена'))),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () {
+                  if (!indefinite) {
+                    final d = int.tryParse(daysCtl.text.trim()) ?? 0;
+                    if (d < 1 || d > 3650) {
+                      setS(() =>
+                          daysError = tr('Введите число дней от 1 до 3650'));
+                      return;
+                    }
+                  }
+                  Navigator.pop(ctx, true);
+                },
                 child: Text(tr('Создать'))),
           ],
         ),
       ),
     );
+    final daysParsed = int.tryParse(daysCtl.text.trim()) ?? 0;
+    daysCtl.dispose();
     if (ok != true) return;
     final friend = friends.firstWhere((f) => f.id == friendId, orElse: () => friends.first);
     label.text = friend.nickname;
-    final kindForSpace = space == 'health' ? 'doctor' : 'coach';
-    kind = kindForSpace;
+    kind = _spaceKind(space);
 
     // Токен: 32 случайных байта, в базу уходит только sha256.
     final raw = const Uuid().v4() + const Uuid().v4();
     final token = 'nxs_r_${base64Url.encode(utf8.encode(raw)).replaceAll('=', '')}';
     final hash = sha256.convert(utf8.encode(token)).toString();
     final id = const Uuid().v4();
-    // 0 — бессрочно (решение владельца 14.12): expires_at = NULL, отозвать можно в любой момент.
-    final expires = days == 0 ? null : DateTime.now().toUtc().add(Duration(days: days));
+    // Бессрочный доступ: в схеме readers.expires_at NOT NULL (SQL читателей),
+    // поэтому пишем далёкую дату — для показа это «бессрочно», а reader_check
+    // (expires_at < now()) её пропускает; отозвать можно в любой момент.
+    final expires = indefinite
+        ? DateTime.utc(9999, 12, 31, 23, 59, 59)
+        : DateTime.now().toUtc().add(Duration(days: daysParsed));
     try {
       await _auth.rest('POST', 'readers', body: {
         'id': id,
         'kind': kind,
         'label': label.text.trim(),
         'token_hash': hash,
-        'expires_at': expires?.toIso8601String(),
+        'expires_at': expires.toIso8601String(),
       });
       await _auth.rest('POST', 'contracts', body: {
         'reader_id': id,
         'space': space,
-        'tables': const <String>[],
-        'period_days': 90,
+        'tables': _spaceTables[space] ?? const <String>[],
+        'period_days': 365,
         'instructions': '',
       });
       if (!mounted) return;
@@ -304,7 +343,7 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
                             color: cs.primary),
                         title: Text('${r['label']}'),
                         subtitle: Text(
-                            '${_kindTitle('${r['kind']}')} · ${r['revoked_at'] != null ? tr('отозван') : (r['expires_at'] == null ? tr('бессрочно') : tr('до {d}', {'d': '${r['expires_at']}'.split('T').first}))}'),
+                            '${_kindTitle('${r['kind']}')} · ${r['revoked_at'] != null ? tr('отозван') : ((r['expires_at'] == null || (DateTime.tryParse('${r['expires_at']}')?.year ?? 0) >= 9000) ? tr('бессрочно') : tr('до {d}', {'d': '${r['expires_at']}'.split('T').first}))}'),
                         trailing: r['revoked_at'] != null
                             ? null
                             : IconButton(

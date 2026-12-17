@@ -65,7 +65,7 @@ begin
       'health_plans', 'test_results', 'health_inbox', 'health_records',
       'readers', 'contracts', 'reader_audit', 'rate_limits',
       'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks',
-      'shot_note_templates'
+      'shot_note_templates', 'task_drafts'
     ]);
   if v_extra is not null then
     raise exception
