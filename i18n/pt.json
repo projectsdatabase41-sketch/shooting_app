@@ -2419,6 +2419,7 @@
   "Черновик сообщения": "Rascunho da mensagem",
   "Черновик сохранён": "Rascunho salvo",
   "Черновик сохранён на устройстве, но не отправлен в базу: {e}": "Rascunho salvo no dispositivo, mas não enviado à base: {e}",
+  "Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.": "Rascunho salvo. Arquivo não carregado no Google Drive (Drive não conectado ou erro) — original permanece apenas no dispositivo.",
   "Черновики ({n})": "Rascunhos ({n})",
   "Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.": "Rascunhos armazenados na sua base (task_drafts). Clique no rascunho para abri-lo no editor — manualmente ou «Montar com IA». IA externa (ChatGPT etc.) conectada a esta base também os vê e pode montar a tarefa.",
   "Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.": "Nenhum rascunho ainda. Clique «Tarefa» → «Rascunho da tarefa»: descreva a ideia em palavras, diga a voz ou anexe foto/arquivo. Depois a IA aqui ou no PC/ChatGPT montará.",

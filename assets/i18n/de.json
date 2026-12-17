@@ -2419,6 +2419,7 @@
   "Черновик сообщения": "Nachrichtenentwurf",
   "Черновик сохранён": "Entwurf gespeichert",
   "Черновик сохранён на устройстве, но не отправлен в базу: {e}": "Entwurf gespeichert, nicht in Datenbank gesendet: {e}",
+  "Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.": "Entwurf gespeichert. Datei nicht auf Google Drive hochgeladen (Laufwerk nicht angeschlossen oder Fehler) — Original bleibt nur auf dem Gerät.",
   "Черновики ({n})": "Entwürfe ({n})",
   "Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.": "Entwürfe in Ihrer Datenbank (task_drafts) gespeichert. Auf einen Entwurf klicken, um ihn im Editor zu öffnen – manuell oder «mit KI zusammenstellen». Externe KI (z. B. ChatGPT) sieht die Entwürfe und kann die Aufgabe erstellen.",
   "Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.": "Keine Entwürfe vorhanden. Klicken Sie «Aufgabe» → «Entwurf Aufgabe»: beschreiben Sie die Idee in Worten, diktieren Sie sie oder hängen Sie Foto/Datei an. Anschließend erstellt KI das hier oder auf PC/ChatGPT.",

@@ -2419,6 +2419,7 @@
   "Черновик сообщения": "Początkowy wiadomość",
   "Черновик сохранён": "Szkic zapisany",
   "Черновик сохранён на устройстве, но не отправлен в базу: {e}": "Szkic zapisany na urządzeniu, ale nie wysłany do bazy: {e}",
+  "Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.": "Draft zapisano. Plik nie został załadowany na Google Drive (Drive nie podłączony lub błąd) — oryginał tylko na urządzeniu.",
   "Черновики ({n})": "Szkice ({n})",
   "Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.": "Szkice przechowywane są w Twojej bazie (task_drafts). Kliknij na szkic, aby otworzyć go w edytorze — ręcznie lub «Zbierać z AI». Zewnętrzne AI (ChatGPT i inne), podłączone do tej bazy, również widzą je i mogą złożyć zadanie.",
   "Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.": "Szkiców jeszcze nie ma. Naciśnij «Zadanie» → «Szkic zadania»: opisz ideę słowami, wzywaj głosem lub załącz foto/plik. Potem ją złoży AI tutaj lub na PC/ChatGPT.",

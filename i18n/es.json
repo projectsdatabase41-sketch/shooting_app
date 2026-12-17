@@ -2419,6 +2419,7 @@
   "Черновик сообщения": "Borrador del mensaje",
   "Черновик сохранён": "Borrador guardado",
   "Черновик сохранён на устройстве, но не отправлен в базу: {e}": "Borrador guardado en el dispositivo, pero no enviado a la base: {e}",
+  "Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.": "Borrador guardado. Archivo no cargado en Google Drive (Disco no conectado o error) — el original quedó solo en el dispositivo.",
   "Черновики ({n})": "Borradores ({n})",
   "Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.": "Los borradores se almacenan en su base (task_drafts). Haga clic en el borrador para abrirlo en el editor — manual o «Generar con IA». El IA externo (ChatGPT y demás), conectado a esta base, también los ve y puede generar la tarea.",
   "Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.": "No hay borradores. Haga clic en «Tarea» → «Borrador de la tarea»: describa la idea con palabras, dictéela con voz o adjunte foto/archivo. Luego la generará la IA aquí o en PC/ChatGPT.",

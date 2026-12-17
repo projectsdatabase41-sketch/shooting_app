@@ -2419,6 +2419,7 @@
   "Черновик сообщения": "Brouillon du message",
   "Черновик сохранён": "Brouillon sauvegardé",
   "Черновик сохранён на устройстве, но не отправлен в базу: {e}": "Brouillon sauvegardé sur l’appareil, mais pas encore envoyé à la base : {e}",
+  "Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.": "Brouillon enregistré. Le fichier n'a pas été chargé sur Google Drive (Disque non connecté ou erreur) — L'original ne reste que sur l'appareil.",
   "Черновики ({n})": "Brouillons ({n})",
   "Черновики хранятся в вашей базе (task_drafts). Нажмите на черновик, чтобы открыть его в редакторе — вручную или «Собрать с ИИ». Внешний ИИ (ChatGPT и др.), подключённый к этой базе, тоже видит их и может собрать задание.": "Les brouillons sont stockés dans votre base (task_drafts). Appuyez sur un brouillon pour l’ouvrir dans l’éditeur — manuel ou «Assembler avec IA». Un IA externe (ChatGPT, etc.) connectée à cette base les voit aussi et peut assembler la mission.",
   "Черновиков пока нет. Нажмите «Задание» → «Черновик задания»: опишите идею словами, надиктуйте голосом или приложите фото/файл. Потом её соберёт ИИ здесь или на ПК/ChatGPT.": "Aucun brouillon pour l’instant. Appuyez sur «Mission» → «Brouillon de la mission» : décrivez l’idée en mots, dictez-la ou joignez une photo/fichier. Ensuite, l’IA ici ou sur PC/ChatGPT l’assemblera.",
