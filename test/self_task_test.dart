@@ -8,7 +8,8 @@ class _Rec extends SupabaseAuthService {
   _Rec(super.db);
   final calls = <(String, String, Object?)>[];
   @override
-  Future<dynamic> rest(String method, String path, {Object? body}) async {
+  Future<dynamic> rest(String method, String path,
+      {Object? body, String? prefer}) async {
     calls.add((method, path, body));
     return const [];
   }
