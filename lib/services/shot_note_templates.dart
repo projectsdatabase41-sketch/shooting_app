@@ -82,6 +82,9 @@ class ShotNoteTemplatesService {
   bool add({required String text, String direction = '', String source = 'user'}) {
     final t = text.trim();
     if (t.isEmpty) return false;
+    // Стартовый набор должен быть в базе и при прямом добавлении (например,
+    // первым действием после установки), иначе дубль «Плавнее нажим» пролезет.
+    seedBuiltins();
     final d = _normDirection(direction);
     final exists = db.db.select(
       'SELECT id FROM shot_note_templates WHERE lower(text) = lower(?) AND deleted_at IS NULL LIMIT 1',
