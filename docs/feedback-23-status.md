@@ -25,3 +25,4 @@
 - `flutter analyze --no-pub --no-fatal-infos` по всему проекту — без errors/warnings (только info, как и раньше).
 - Тесты по затронутым областям: `db_setup_check_test`, `self_task_test`, `task_models_test`, `health_inbox_test`, `shot_note_templates_test`, `personal_health_sync_test`, `health_sync_test` — 27/27 passed.
 - На реальном Android-устройстве не проверялось (adb-устройств нет): проверить ручной ввод дней и создание читателя, вид переведённого пузыря в чате, чипы серий, вкладку «Черновики» и диалог черновика (фото/файл/голос).
+- CI на коммите `5e7c7a9`: Android APK — success, веб-версия на GitHub Pages — success (analyze и flutter test в обоих workflow пройдены).
