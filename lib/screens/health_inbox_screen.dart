@@ -58,6 +58,9 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _nutrition = NutritionService(db);
     _self = SelfReportRepository(db);
     _reload();
+    // Отзыв 21: догружаем в личную базу старые/неотправленные заметки —
+    // иначе внешний ИИ видит только то, что успело уйти при добавлении.
+    unawaited(_pushAllInboxToSupabase());
   }
 
   void _reload() => setState(() => _notes = _repo.notes());
@@ -106,20 +109,31 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         'audio_ms': note.audioMs,
         'wave': note.wave,
       };
-      if (update) {
-        body.remove('id');
-        body.remove('owner_id');
-        body.remove('created_at');
-        await auth.rest('PATCH', 'health_inbox?id=eq.${note.id}', body: body);
-      } else {
-        // Без on_conflict=id: обычный insert (upsert требует Prefer:
-        // resolution=merge-duplicates, которого rest() не выставляет).
-        await auth.rest('POST', 'health_inbox', body: body);
-      }
+      // Upsert по id: и новая запись, и смена статуса после разбора, и
+      // повторная догрузка старых локальных заметок — одним запросом. Без
+      // этого повторная отправка уже существующей строки давала 409.
+      await auth.rest('POST', 'health_inbox?on_conflict=id',
+          body: body,
+          prefer: 'resolution=merge-duplicates,return=minimal');
       return null;
     } catch (e) {
       return friendlyError(e);
     }
+  }
+
+  /// Отзыв 21: заметки, созданные до появления health_inbox в базе (или когда
+  /// не было связи), сами в облако не попадали. При открытии экрана тихо
+  /// догружаем их в личную базу — внешний ИИ (Kimi и т. п.) их увидит.
+  Future<void> _pushAllInboxToSupabase() async {
+    try {
+      final auth = SupabaseAuthService(context.read<AppDataStore>().db);
+      if (!auth.hasBase || !auth.isSignedIn) return;
+      for (final n in _notes) {
+        final err = await _pushInboxToSupabase(n);
+        // Нет таблицы / сети / доступа — дальше долбить бессмысленно.
+        if (err != null) break;
+      }
+    } catch (_) {}
   }
   Future<void> _add() async {
     final picked = await showDialog<

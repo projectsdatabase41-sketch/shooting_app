@@ -352,7 +352,10 @@ class SupabaseAuthService {
 
   /// Запрос к своей базе от имени владельца (разобранный JSON); ошибка —
   /// исключение с текстом сервера.
-  Future<dynamic> rest(String method, String path, {Object? body}) async {
+  ///
+  /// [prefer] — заголовок PostgREST `Prefer` (по умолчанию `return=minimal`);
+  /// например `resolution=merge-duplicates,return=minimal` для upsert.
+  Future<dynamic> rest(String method, String path, {Object? body, String? prefer}) async {
     final token = await ensureFreshToken();
     if (token == null)
       throw Exception(tr('Войдите в свою базу (Настройки → Данные и синхронизация → Учётная запись)'));
@@ -363,7 +366,7 @@ class SupabaseAuthService {
           'apikey': anonKey,
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
-          'Prefer': 'return=minimal',
+          'Prefer': prefer ?? 'return=minimal',
         });
       if (body != null) req.body = jsonEncode(body);
       final res = await http.Response.fromStream(
