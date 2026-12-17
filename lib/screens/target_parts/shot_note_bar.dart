@@ -19,6 +19,9 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
   /// Идёт запрос к ИИ за новыми шаблонами (отзыв 21).
   bool _generating = false;
 
+  /// Стартовый набор уже отправлен в личную базу (один раз на экран).
+  bool _templatesQueued = false;
+
   /// Пополнить шаблоны отзывов по истории заметок к выстрелам (отзыв 21).
   Future<void> _generateTemplates() async {
     if (_generating) return;
@@ -118,6 +121,14 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
     final direction =
         (_sessionMode || shot == null) ? '' : ShotNoteTemplatesService.directionForShot(shot.xMm, shot.yMm);
     final templates = templateService.suggestions(direction: direction, limit: 10);
+    // Отзыв 21: шаблоны синхронизируются с личной базой. Стартовый набор
+    // (засеян при первом показе) отправляем один раз в фоне.
+    if (!_templatesQueued) {
+      _templatesQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(templateService.syncTemplates());
+      });
+    }
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -180,6 +191,7 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
                             selection: TextSelection.collapsed(offset: t.text.length),
                           );
                           templateService.registerUse(t.id);
+                          unawaited(templateService.syncTemplates());
                           setState(() {});
                         },
                       ),

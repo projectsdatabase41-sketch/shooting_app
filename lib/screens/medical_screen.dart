@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -108,6 +109,9 @@ class _MedicalScreenState extends State<MedicalScreen> {
     );
     if (result == null) return;
     _repo.save(result);
+    // Отзыв 21: ручная запись медкарты сразу уходит в личную базу (только
+    // таблица health_records). Нет сети — встанет в очередь и дошлётся позже.
+    unawaited(HealthSyncService(context.read<AppDataStore>().db).pushNowOrQueue());
     _reload();
   }
 
@@ -129,6 +133,7 @@ class _MedicalScreenState extends State<MedicalScreen> {
     );
     if (ok != true) return;
     _repo.delete(record.id);
+    unawaited(HealthSyncService(context.read<AppDataStore>().db).pushNowOrQueue());
     _reload();
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
@@ -5,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'ai_service.dart';
 import 'ai_settings.dart';
 import 'local_db_service.dart';
+import 'personal_health_sync.dart';
 
 /// Отзыв 21: готовый шаблон отзыва к выстрелу — короткая фраза-причина
 /// ошибки. [direction] — куда уходит выстрел из-за этой ошибки: right/left/
@@ -106,6 +108,12 @@ class ShotNoteTemplatesService {
     );
   }
 
+  /// Отправить локальные шаблоны в личную базу (если она подключена и есть
+  /// вход). При отсутствии сети/таблицы таблица остаётся в очереди
+  /// `health_sync_pending` и уйдёт при следующем запуске/синхронизации.
+  Future<String?> syncTemplates() => PersonalHealthSync(db)
+      .pushNowOrQueue(tables: [PersonalHealthSync.noteTemplates]);
+
   static String _normDirection(String raw) {
     final d = raw.trim().toLowerCase();
     if (d.contains('right') || d == 'вправо' || d == 'право') return 'right';
@@ -201,6 +209,7 @@ class ShotNoteTemplatesService {
       if (text.isEmpty || text.length > 80) continue;
       if (add(text: text, direction: direction, source: 'ai')) added++;
     }
+    if (added > 0) unawaited(syncTemplates());
     return added;
   }
 

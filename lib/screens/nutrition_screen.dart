@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +35,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
     super.initState();
     _service = NutritionService(context.read<AppDataStore>().db);
     _reload();
+  }
+
+  /// Отзыв 21: ручная правка питания сразу уходит в личную базу (своя
+  /// таблица). Нет сети — таблица встаёт в очередь health_sync_pending.
+  void _pushToBase(List<SyncTable> tables) {
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db)
+        .pushNowOrQueue(tables: tables));
   }
 
   void _reload() {
@@ -103,6 +112,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     if (meal == null) return;
     _service.save(meal);
     _reload();
+    _pushToBase([PersonalHealthSync.meals]);
   }
 
   /// Ручной ввод без ИИ: работает офлайн и когда анализатор недоступен.
@@ -117,6 +127,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     if (meal == null) return;
     _service.save(meal);
     _reload();
+    _pushToBase([PersonalHealthSync.meals]);
   }
 
   /// Управление личными блюдами: создать, посмотреть, удалить.
@@ -147,6 +158,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     if (ok != true) return;
     _service.delete(meal.id);
     _reload();
+    _pushToBase([PersonalHealthSync.meals]);
   }
 
   @override
@@ -680,6 +692,8 @@ class _DishesDialogState extends State<_DishesDialog> {
                           onPressed: () {
                             widget.service.deleteDish(d.id);
                             _load();
+                            unawaited(PersonalHealthSync(widget.service.db)
+                                .pushNowOrQueue(tables: [PersonalHealthSync.dishes]));
                           },
                         ),
                       ),
@@ -762,6 +776,8 @@ class _DishesDialogState extends State<_DishesDialog> {
               defaultPortionG: _n(_portion) == 0 ? 100 : _n(_portion),
               createdAt: DateTime.now(),
             ));
+            unawaited(PersonalHealthSync(widget.service.db)
+                .pushNowOrQueue(tables: [PersonalHealthSync.dishes]));
             _name.clear();
             _kcal.clear();
             _protein.clear();

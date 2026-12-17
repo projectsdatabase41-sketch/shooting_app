@@ -118,7 +118,16 @@ class PersonalHealthSync {
     columns: ['id', 'kind', 'value', 'unit', 'occurred_at', 'note'],
   );
 
-  static const all = [meals, dishes, workouts, selfReports, plans, tests];
+  /// Отзыв 21: готовые шаблоны отзывов к выстрелам. Живут локально и
+  /// синхронизируются в личную базу — чтобы ИИ (в приложении и внешний,
+  /// подключённый к базе) мог их читать и дополнять.
+  static const noteTemplates = SyncTable(
+    remote: 'shot_note_templates',
+    local: 'shot_note_templates',
+    columns: ['id', 'text', 'direction', 'usage_count', 'source', 'created_at'],
+  );
+
+  static const all = [meals, dishes, workouts, selfReports, plans, tests, noteTemplates];
 
   // ---- Отзыв 21: очередь отправки после сортировки ИИ ----
   // «При сортировке ИИ внутри приложения данные сразу отправлять в базу

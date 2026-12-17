@@ -1,0 +1,236 @@
+Analyzing lib...                                                
+
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_actions.dart:28:5 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_ai.dart:100:26 - curly_braces_in_flow_control_structures
+   info - Use the null-aware operator '?.' rather than an explicit 'null' comparison - lib\features\ai\voice\voice_ai.dart:107:22 - prefer_null_aware_operators
+   info - 'listenFor' is deprecated and shouldn't be used. Use SpeechListenOptions.listenFor instead - lib\features\ai\voice\voice_control.dart:183:9 - deprecated_member_use
+   info - 'pauseFor' is deprecated and shouldn't be used. Use SpeechListenOptions.pauseFor instead - lib\features\ai\voice\voice_control.dart:184:9 - deprecated_member_use
+   info - 'localeId' is deprecated and shouldn't be used. Use SpeechListenOptions.localeId instead - lib\features\ai\voice\voice_control.dart:185:9 - deprecated_member_use
+   info - The parameter name 'o' doesn't match the name 'other' in the overridden method - lib\features\ai\voice\voice_grammar.dart:62:27 - avoid_renaming_method_parameters
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:381:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:386:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:388:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:391:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:394:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\ai\voice\voice_grammar.dart:397:7 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\features\ai\voice\voice_overlay.dart:110:37 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\ai\voice\voice_overlay.dart:114:46 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_appearance_screen.dart:482:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_blocklist_screen.dart:45:9 - curly_braces_in_flow_control_structures
+   info - The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:8:8 - unnecessary_import
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:69:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:118:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:121:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:158:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:188:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:354:42 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:497:34 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:609:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_contact_panel_screen.dart:630:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_group_screen.dart:275:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_group_screen.dart:326:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_group_screen.dart:389:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_group_screen.dart:427:19 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_home_screen.dart:272:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_home_screen.dart:286:7 - curly_braces_in_flow_control_structures
+   info - Unnecessary 'const' keyword - lib\features\communication\chat\screens\chat_home_screen.dart:433:37 - unnecessary_const
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_home_screen.dart:582:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_home_screen.dart:965:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_home_screen.dart:981:7 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\features\communication\chat\screens\chat_home_screen.dart:1259:38 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_people_screen.dart:109:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_people_screen.dart:176:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_people_screen.dart:488:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_people_screen.dart:526:9 - curly_braces_in_flow_control_structures
+   info - Unnecessary 'const' keyword - lib\features\communication\chat\screens\chat_people_screen.dart:600:36 - unnecessary_const
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_privacy_screen.dart:114:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_privacy_screen.dart:125:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\communication\chat\screens\chat_privacy_screen.dart:264:54 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_settings_screen.dart:252:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\communication\chat\screens\chat_settings_screen.dart:332:36 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_settings_screen.dart:377:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_parts\bubble.dart:305:17 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:418:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:496:13 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:1374:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:1823:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:1982:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:2031:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:2741:33 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\features\communication\chat\screens\chat_thread_screen.dart:2885:27 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\communication\chat\screens\chat_thread_screen.dart:2886:38 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:2929:59 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\features\communication\chat\screens\chat_thread_screen.dart:2953:48 - prefer_const_constructors
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\features\communication\chat\screens\chat_thread_screen.dart:2955:55 - prefer_const_literals_to_create_immutables
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\screens\chat_thread_screen.dart:3212:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\services\chat_auth_service.dart:650:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\services\chat_auth_service.dart:1130:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\services\chat_auth_service.dart:1148:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\communication\chat\services\chat_auth_service.dart:1185:7 - curly_braces_in_flow_control_structures
+   info - Dangling library doc comment - lib\features\communication\chat\services\chat_vault.dart:1:1 - dangling_library_doc_comments
+   info - The variable name '_2' isn't a lowerCamelCase identifier - lib\features\content\import\scatt_pdf.dart:115:17 - non_constant_identifier_names
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_engine.dart:238:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_engine.dart:243:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_engine.dart:245:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_engine.dart:248:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_run.dart:228:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_run.dart:333:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_run.dart:577:66 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\final_run.dart:728:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\logic\finals_net.dart:307:9 - curly_braces_in_flow_control_structures
+   info - The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart' - lib\features\finals\logic\voice_packs.dart:4:8 - unnecessary_import
+   info - The private field _hostSite could be 'final' - lib\features\finals\screens\final_room_screens.dart:745:7 - prefer_final_fields
+   info - Statements in an if should be enclosed in a block - lib\features\finals\screens\final_room_screens.dart:1419:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\screens\final_room_screens.dart:1426:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\finals\screens\final_room_screens.dart:1454:11 - curly_braces_in_flow_control_structures
+   info - Constructors for public widgets should have a named 'key' parameter - lib\features\finals\screens\final_run_screen.dart:707:9 - use_key_in_widget_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\finals\screens\final_run_screen.dart:898:20 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\finals\screens\final_run_screen.dart:940:56 - prefer_const_constructors
+   info - Unnecessary use of string interpolation - lib\features\finals\screens\final_run_screen.dart:1722:22 - unnecessary_string_interpolations
+   info - The member 'build' overrides an inherited member but isn't annotated with '@override' - lib\features\finals\screens\final_run_screen.dart:1733:10 - annotate_overrides
+   info - Unnecessary use of string interpolation - lib\features\knowledge\drive\chat_ai_export.dart:414:20 - unnecessary_string_interpolations
+   info - Statements in an if should be enclosed in a block - lib\features\knowledge\screens\ai_knowledge_screen.dart:69:20 - curly_braces_in_flow_control_structures
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\features\knowledge\screens\pdf_tools_screen.dart:348:20 - prefer_const_literals_to_create_immutables
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:349:15 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:349:56 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:350:15 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:350:56 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:351:15 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\knowledge\screens\pdf_tools_screen.dart:351:56 - prefer_const_constructors
+   info - The imported package 'xml' isn't a dependency of the importing package - lib\features\knowledge\services\knowledge_ingest.dart:7:8 - depend_on_referenced_packages
+   info - 'text' is deprecated and shouldn't be used. Use [value] to access the textual content of this node, or [innerText] to access the textual content of its descendants - lib\features\knowledge\services\knowledge_ingest.dart:65:52 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\features\knowledge\services\knowledge_service.dart:464:11 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\features\miniapps\mini_apps_screen.dart:251:16 - use_build_context_synchronously
+   info - Use 'const' for final variables initialized to a constant value - lib\features\miniapps\mini_apps_screen.dart:517:5 - prefer_const_declarations
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\athlete_tasks_screen.dart:86:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\coach_tasks_screen.dart:139:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\coach_tasks_screen.dart:1133:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\coach_tasks_screen.dart:1192:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\task_ai.dart:84:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\features\shooting\tasks\task_run_screen.dart:227:11 - curly_braces_in_flow_control_structures
+   info - Unnecessary braces in a string interpolation - lib\logic\ai_space_summary.dart:50:70 - unnecessary_brace_in_string_interps
+   info - Statements in an if should be enclosed in a block - lib\logic\friendly_error.dart:47:33 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\friendly_error.dart:67:5 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:58:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:85:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:138:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:231:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:291:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\logic\service_display_ai.dart:369:7 - curly_braces_in_flow_control_structures
+   info - The import of 'dart:async' is unnecessary because all of the used elements are also provided by the import of 'dart:async' - lib\main.dart:13:8 - unnecessary_import
+   info - Unnecessary use of string interpolation - lib\models\health_inbox.dart:136:24 - unnecessary_string_interpolations
+   info - Unnecessary use of string interpolation - lib\models\health_inbox.dart:141:24 - unnecessary_string_interpolations
+   info - Use 'const' with the constructor to improve performance - lib\models\target_face.dart:595:43 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\models\target_face.dart:608:46 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\models\target_face.dart:623:34 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\painters\score_graph_painter.dart:139:34 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\painters\stability_graph_painter.dart:111:21 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\add_service_screen.dart:240:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\add_service_screen.dart:252:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\ai_chat_screen.dart:646:38 - curly_braces_in_flow_control_structures
+   info - Use interpolation to compose strings and values - lib\screens\ai_chat_screen.dart:902:18 - prefer_interpolation_to_compose_strings
+   info - Statements in an if should be enclosed in a block - lib\screens\ai_settings_screen.dart:221:9 - curly_braces_in_flow_control_structures
+   info - 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead - lib\screens\avatar_crop_screen.dart:49:37 - deprecated_member_use
+   info - 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead - lib\screens\avatar_crop_screen.dart:60:9 - deprecated_member_use
+   info - 'scale' is deprecated and shouldn't be used. Use scaleByVector3, scaleByVector4, or scaleByDouble instead - lib\screens\avatar_crop_screen.dart:61:9 - deprecated_member_use
+   info - 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead - lib\screens\avatar_crop_screen.dart:62:9 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\screens\camera_scan_screen.dart:242:7 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\coach_athletes_screen.dart:383:45 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\coach_athletes_screen.dart:383:54 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\screens\coach_exercise_detail_screen.dart:110:7 - curly_braces_in_flow_control_structures
+   info - Unnecessary 'const' keyword - lib\screens\coach_exercise_detail_screen.dart:110:35 - unnecessary_const
+   info - Don't use 'BuildContext's across async gaps - lib\screens\color_personalization_screen.dart:436:28 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\color_personalization_screen.dart:437:36 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\color_personalization_screen.dart:1028:56 - use_build_context_synchronously
+   info - The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart' - lib\screens\diagnostic_screen.dart:3:8 - unnecessary_import
+   info - The import of 'package:cross_file/cross_file.dart' is unnecessary because all of the used elements are also provided by the import of 'package:share_plus/share_plus.dart' - lib\screens\diagnostic_screen.dart:5:8 - unnecessary_import
+   info - The imported package 'cross_file' isn't a dependency of the importing package - lib\screens\diagnostic_screen.dart:5:8 - depend_on_referenced_packages
+   info - Use 'const' with the constructor to improve performance - lib\screens\exercises_screen.dart:77:20 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\screens\exercises_screen.dart:78:21 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\exercises_screen.dart:301:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\screens\health_overview_screen.dart:326:34 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\history_report_screen.dart:96:38 - use_build_context_synchronously
+   info - Unnecessary braces in a string interpolation - lib\screens\history_report_screen.dart:176:48 - unnecessary_brace_in_string_interps
+   info - Unnecessary use of string interpolation - lib\screens\history_report_screen.dart:487:35 - unnecessary_string_interpolations
+   info - Unnecessary use of string interpolation - lib\screens\history_report_screen.dart:492:35 - unnecessary_string_interpolations
+   info - Use 'const' with the constructor to improve performance - lib\screens\history_report_screen.dart:671:15 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\home_shell.dart:366:9 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\screens\home_shell.dart:402:22 - prefer_const_constructors
+   info - Don't use 'BuildContext's across async gaps - lib\screens\import_screen.dart:83:19 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\medical_screen.dart:114:33 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\medical_screen.dart:136:33 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\screens\photo_scan_screen.dart:229:9 - curly_braces_in_flow_control_structures
+   info - Local variables should be final - lib\screens\readers_access_screen.dart:103:5 - prefer_final_locals
+   info - Statements in an if should be enclosed in a block - lib\screens\service_tile_screen.dart:158:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\service_tile_screen.dart:224:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\screens\service_tile_screen.dart:258:28 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\service_tile_screen.dart:260:38 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\service_tile_screen.dart:264:38 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\service_tile_screen.dart:400:38 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\screens\settings_data_screen.dart:396:25 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\settings_data_screen.dart:583:46 - use_build_context_synchronously
+   info - Constructors for public widgets should have a named 'key' parameter - lib\screens\settings_screen.dart:487:9 - use_key_in_widget_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\settings_screen.dart:727:7 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\screens\statistics_screen.dart:140:13 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\screens\statistics_screen.dart:140:42 - prefer_const_constructors
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\target_screen.dart:258:34 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\target_screen.dart:260:26 - use_build_context_synchronously
+   info - Use 'const' for final variables initialized to a constant value - lib\screens\target_screen.dart:1015:5 - prefer_const_declarations
+   info - Use 'const' with the constructor to improve performance - lib\screens\target_screen.dart:1034:11 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\target_screen.dart:1203:35 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\trainings_history_screen.dart:212:9 - curly_braces_in_flow_control_structures
+   info - The addition of a list item could be inlined - lib\services\ai_actions.dart:64:9 - prefer_inlined_adds
+   info - Statements in an if should be enclosed in a block - lib\services\app_update_service_io.dart:277:7 - curly_braces_in_flow_control_structures
+   info - Dangling library doc comment - lib\services\app_update_service_web.dart:1:1 - dangling_library_doc_comments
+   info - Dangling library doc comment - lib\services\crash_reporter.dart:1:1 - dangling_library_doc_comments
+   info - The import of 'dart:ui' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart' - lib\services\crash_reporter_io.dart:1:8 - unnecessary_import
+   info - The import of 'package:flutter/material.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart' - lib\services\crash_reporter_io.dart:6:8 - unnecessary_import
+   info - Use 'const' for final variables initialized to a constant value - lib\services\demo_mode.dart:300:5 - prefer_const_declarations
+   info - Use 'const' for final variables initialized to a constant value - lib\services\demo_mode.dart:302:5 - prefer_const_declarations
+   info - Statements in an if should be enclosed in a block - lib\services\demo_mode.dart:341:41 - curly_braces_in_flow_control_structures
+   info - Dangling library doc comment - lib\services\firebase_stub.dart:1:1 - dangling_library_doc_comments
+   info - Dangling library doc comment - lib\services\fullscreen_web.dart:1:1 - dangling_library_doc_comments
+   info - Uses 'await' on an instance of 'String', which is not a subtype of 'Future' - lib\services\net_diagnostics.dart:326:20 - await_only_futures
+   info - Use 'const' with the constructor to improve performance - lib\services\nutrition_service.dart:151:29 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\services\nutrition_service.dart:162:13 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:134:27 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:148:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:203:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:216:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:240:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:337:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:339:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:344:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:377:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\push_service.dart:620:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:361:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:375:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:551:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:589:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:591:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:593:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:595:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_auth_service.dart:597:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_service.dart:302:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_service.dart:532:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\supabase_service.dart:535:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\services\sync_status.dart:45:11 - curly_braces_in_flow_control_structures
+   info - Use 'const' for final variables initialized to a constant value - lib\services\whats_new.dart:50:5 - prefer_const_declarations
+   info - Statements in an if should be enclosed in a block - lib\state\app_data_store.dart:50:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\state\home_tabs_view_model.dart:223:7 - curly_braces_in_flow_control_structures
+   info - Use 'const' for final variables initialized to a constant value - lib\theme\backdrop_tint.dart:400:5 - prefer_const_declarations
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\theme\glass.dart:4:8 - unnecessary_import
+   info - Statements in an if should be enclosed in a block - lib\widgets\ai_chart_view.dart:207:7 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\widgets\ai_chart_view.dart:216:7 - curly_braces_in_flow_control_structures
+   info - The private field _speed could be 'final' - lib\widgets\audio_file_bubble.dart:71:10 - prefer_final_fields
+   info - Statements in an if should be enclosed in a block - lib\widgets\coach_chat_view.dart:89:9 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\widgets\coach_chat_view.dart:110:40 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\widgets\coach_chat_view.dart:145:23 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\widgets\history_target_block.dart:31:16 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\widgets\history_target_block.dart:32:18 - prefer_const_constructors
+   info - Use 'const' for final variables initialized to a constant value - lib\widgets\nutrition_trend_card.dart:161:5 - prefer_const_declarations
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\widgets\stats_blocks.dart:2:8 - unnecessary_import
+   info - Local variables should be final - lib\widgets\stats_blocks.dart:72:7 - prefer_final_locals
+   info - Statements in an if should be enclosed in a block - lib\widgets\voice_bubble.dart:300:9 - curly_braces_in_flow_control_structures
+
+232 issues found. (ran in 29.6s)

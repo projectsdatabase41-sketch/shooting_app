@@ -24,6 +24,53 @@ class HealthSyncService {
   /// Своя фабрика клиента — для тестов (проверка, куда именно уходит запрос).
   final http.Client Function() clientFactory;
 
+  // ---- Отзыв 21: очередь отправки медкарты ----
+  // Ручная правка медкарты уходит в личную базу сразу. Если сети/входа нет —
+  // флаг в color_prefs переживает перезапуск, а flushPending() дошлёт позже.
+  static const _pendingKey = 'health_records_pending';
+
+  bool get hasPending {
+    try {
+      final rows = db.db
+          .select('SELECT hex FROM color_prefs WHERE key = ?', [_pendingKey]);
+      return rows.isNotEmpty && '${rows.first['hex']}' == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _setPending(bool on) {
+    try {
+      if (on) {
+        db.db.execute(
+          'INSERT INTO color_prefs (key, hex) VALUES (?, ?) '
+          'ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
+          [_pendingKey, '1'],
+        );
+      } else {
+        db.db.execute('DELETE FROM color_prefs WHERE key = ?', [_pendingKey]);
+      }
+    } catch (_) {}
+  }
+
+  /// Отправить сейчас; при ошибке (нет сети, не вошли, нет таблицы) запись
+  /// остаётся помеченной для повторной отправки.
+  Future<String?> pushNowOrQueue() async {
+    _setPending(true);
+    final err = await push();
+    if (err == null) _setPending(false);
+    return err;
+  }
+
+  /// Дослать очередь при запуске приложения / возврате в него.
+  Future<void> flushPending() async {
+    if (!hasPending) return;
+    final auth = _auth;
+    if (!auth.hasBase || !auth.isSignedIn) return;
+    final err = await push();
+    if (err == null) _setPending(false);
+  }
+
   SupabaseAuthService get _auth =>
       SupabaseAuthService(db)..clientFactory = clientFactory;
 
@@ -87,7 +134,10 @@ class HealthSyncService {
       for (final r in repo.list())
         {..._seal(r.toMap()), 'owner_id': owner}
     ];
-    if (rows.isEmpty) return null;
+    if (rows.isEmpty) {
+      _setPending(false);
+      return null;
+    }
     final client = clientFactory();
     try {
       final res = await client
@@ -105,6 +155,7 @@ class HealthSyncService {
       if (res.statusCode >= 300) {
         return 'Не удалось отправить (${res.statusCode}).';
       }
+      _setPending(false);
       return null;
     } catch (e) {
       return 'Нет связи с вашей базой: $e';

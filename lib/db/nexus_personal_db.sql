@@ -32,7 +32,8 @@ begin
       'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports',
       'health_plans', 'test_results', 'health_inbox', 'health_records',
       'readers', 'contracts', 'reader_audit', 'rate_limits',
-      'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks'
+      'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks',
+      'shot_note_templates'
     ]);
   if v_extra is not null then
     raise exception
@@ -2091,13 +2092,52 @@ If the table is empty although the user added notes in the app: the app must be 
 )
 on conflict (entry_key) do update set kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = now();
 
+-- ########## 09 shot note templates: ready-made shot review phrases (synced with the app)  (sql/shot-note-templates.sql) ##########
+
+create table if not exists public.shot_note_templates (
+  id          text primary key,
+  owner_id    uuid not null default auth.uid(),
+  text        text not null,
+  direction   text not null default '',
+  usage_count integer not null default 0,
+  source      text not null default 'builtin',
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+
+alter table public.shot_note_templates enable row level security;
+drop policy if exists "shot_note_templates_owner" on public.shot_note_templates;
+create policy "shot_note_templates_owner" on public.shot_note_templates
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+create or replace function public.shot_note_templates_touch() returns trigger
+language plpgsql as $$
+begin new.updated_at = now(); return new; end $$;
+drop trigger if exists shot_note_templates_touch on public.shot_note_templates;
+create trigger shot_note_templates_touch before update on public.shot_note_templates
+  for each row execute function public.shot_note_templates_touch();
+
+revoke all on public.shot_note_templates from anon;
+grant select, insert, update, delete on public.shot_note_templates to authenticated;
+
+insert into public.table_docs (entry_key, kind, title, body) values (
+  'shot_note_templates', 'table', 'shot_note_templates - ready-made shot review phrases',
+  $doc$shot_note_templates stores short ready-made phrases for reviews of individual shots (the buttons shown in the note field of the Nexus app). Each row: text (a short first-person phrase, e.g. "I stand right of the target"), direction ('right'/'left'/'up'/'down' or empty - the direction the shot drifts because of this mistake), usage_count (how often the athlete picked it), source ('builtin', 'user' or 'ai'), created_at, updated_at.
+The AI may add new rows based on the athlete's shot note history (comments.level = 'shot', comments.text): keep phrases short and template-like, do not duplicate existing text, attach direction when the error pushes shots right/left/up/down (e.g. standing right of the target -> shots go right -> direction 'right').
+The app suggests at most 10 phrases per shot, putting direction-matched ones first. Rows are visible only to their owner (RLS owner_id = auth.uid()).$doc$
+)
+on conflict (entry_key) do update set kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = now();
+
+select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'shot_note_templates') as present;
+
 
 -- ============================== final check ==============================
 select 'table' as kind, n as name, exists (select 1 from information_schema.tables
        where table_schema = 'public' and table_name = n) as present
-from unnest(array['project_settings', 'target_faces', 'exercise_templates', 'training_packages', 'exercises', 'file_assets', 'photo_import_jobs', 'shots', 'remote_athlete_sources', 'archived_packages', 'share_grants', 'share_events', 'comments', 'training_notes', 'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs', 'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots', 'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat', 'devices', 'series', 'shot_samples', 'chat_backup', 'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results', 'health_inbox']) as n
+from unnest(array['project_settings', 'target_faces', 'exercise_templates', 'training_packages', 'exercises', 'file_assets', 'photo_import_jobs', 'shots', 'remote_athlete_sources', 'archived_packages', 'share_grants', 'share_events', 'comments', 'training_notes', 'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs', 'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots', 'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat', 'devices', 'series', 'shot_samples', 'chat_backup', 'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results', 'health_inbox', 'shot_note_templates']) as n
 union all
 select 'function', n, exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
        where s.nspname = 'public' and p.proname = n)
-from unnest(array['list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table', 'coach_create_task', 'coach_get_tasks', 'coach_delete_task', 'athlete_submit_run', 'get_coach_chat', 'add_coach_chat', 'health_sync_purge', 'health_inbox_touch']) as n
+from unnest(array['list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table', 'coach_create_task', 'coach_get_tasks', 'coach_delete_task', 'athlete_submit_run', 'get_coach_chat', 'add_coach_chat', 'health_sync_purge', 'health_inbox_touch', 'shot_note_templates_touch']) as n
 order by 1, 3, 2;

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
+import '../services/personal_health_sync.dart';
 import '../models/fitness_workout.dart';
 import '../models/nutrition_meal.dart';
 import '../models/self_report.dart';
@@ -318,6 +321,10 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
     );
     if (report == null) return;
     _self.save(report);
+    // Отзыв 21: ручная запись самочувствия сразу уходит в личную базу (своя
+    // таблица); нет сети — встанет в очередь health_sync_pending.
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db)
+        .pushNowOrQueue(tables: [PersonalHealthSync.selfReports]));
     if (mounted) _reload();
   }
 

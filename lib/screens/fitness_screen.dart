@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -31,6 +33,14 @@ class _FitnessScreenState extends State<FitnessScreen> {
     super.initState();
     _repo = FitnessRepository(context.read<AppDataStore>().db);
     _reload();
+  }
+
+  /// Отзыв 21: ручная правка тренировки сразу уходит в личную базу (только
+  /// таблица тренировок). Нет сети — таблица встаёт в очередь
+  /// health_sync_pending и уйдёт при следующем запуске/синхронизации.
+  void _pushWorkoutsToBase() {
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db)
+        .pushNowOrQueue(tables: [PersonalHealthSync.workouts]));
   }
 
   void _reload() {
@@ -101,6 +111,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     if (result == null) return;
     _repo.save(result);
     _reload();
+    _pushWorkoutsToBase();
   }
 
   /// Отзыв/дизайн v1: повторить последнюю запись — поля заполняются, дата
@@ -128,6 +139,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     if (result == null) return;
     _repo.save(result);
     _reload();
+    _pushWorkoutsToBase();
   }
 
   /// Шаблоны: выбрать готовый набор упражнений и создать по нему запись.
@@ -153,6 +165,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     if (result == null) return;
     _repo.save(result);
     _reload();
+    _pushWorkoutsToBase();
   }
 
   Future<void> _delete(FitnessWorkout workout) async {
@@ -174,6 +187,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     if (ok != true) return;
     _repo.delete(workout.id);
     _reload();
+    _pushWorkoutsToBase();
   }
 
   @override

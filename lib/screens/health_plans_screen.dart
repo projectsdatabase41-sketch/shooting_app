@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../i18n/i18n.dart';
 import '../models/health_plan.dart';
 import '../services/health_plan_repository.dart';
+import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -32,6 +33,13 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
     _reload();
   }
 
+  /// Отзыв 21: ручная правка планов/тестов сразу уходит в личную базу — в
+  /// свою таблицу; нет сети — встанет в очередь health_sync_pending.
+  void _push(SyncTable t) {
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db)
+        .pushNowOrQueue(tables: [t]));
+  }
+
   void _reload() => setState(() {
         _plans = _repo.plans();
         _tests = _repo.tests();
@@ -47,6 +55,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
     );
     if (plan == null) return;
     _repo.savePlan(plan);
+    _push(PersonalHealthSync.plans);
     _reload();
   }
 
@@ -57,6 +66,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
     );
     if (test == null) return;
     _repo.saveTest(test);
+    _push(PersonalHealthSync.tests);
     _reload();
   }
 
@@ -131,6 +141,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
                           done: !p.done,
                           createdAt: p.createdAt,
                         ));
+                        _push(PersonalHealthSync.plans);
                         _reload();
                       },
                     ),
@@ -139,6 +150,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () {
                         _repo.deletePlan(p.id);
+                        _push(PersonalHealthSync.plans);
                         _reload();
                       },
                     ),

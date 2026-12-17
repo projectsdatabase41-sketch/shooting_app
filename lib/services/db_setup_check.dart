@@ -44,6 +44,7 @@ class DbSetupCheck {
     // «нет таблицы nutrition_meals» (синхронизация питания и инбокса).
     'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results',
     'health_inbox',
+    'shot_note_templates',
   ];
 
   static const functions = <String>[

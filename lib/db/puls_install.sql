@@ -64,7 +64,8 @@ begin
       'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports',
       'health_plans', 'test_results', 'health_inbox', 'health_records',
       'readers', 'contracts', 'reader_audit', 'rate_limits',
-      'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks'
+      'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks',
+      'shot_note_templates'
     ]);
   if v_extra is not null then
     raise exception
