@@ -39,6 +39,19 @@
 
 Дополнение (17.12, вечер): предохранитель установщика (`lib/db/puls_install.sql`, начало файла) отказывался работать, если в схеме public есть таблицы не из его списка. После добавления частей 07/08 таблицы здоровья и `health_inbox` сами оказывались «посторонними» при повторном запуске. Список разрешённых расширен: таблицы здоровья/инбокса, а также `health_records`, `readers`, `contracts`, `reader_audit`, `rate_limits`, `coach_athlete_links`, `knowledge_documents`, `knowledge_chunks` (их создают отдельные скрипты из `docs/sql`). Установщик пересобран — повторный запуск на уже настроенной базе проходит.
 
+### Применено к личной базе владельца (17.12.2026, 15:45)
+
+Полный `nexus_personal_db.sql` в проекте владельца (`BS-SHOOTING_desktop`) запустить нельзя: в схеме `public` кроме таблиц Nexus есть таблицы других инструментов — `access_events`, `access_grants`, `ai_instructions`, `ai_shared_memory`, `brain_memories`, `brain_spaces`, `economy_audit`, `economy_memory`, `record_types`, `records`, `remotedesk_host`, `scope_sources`, `search_log`. Предохранитель установщика остановил выполнение (ничего не изменено) — это его штатное поведение, чтобы не закрывать права других инструментов.
+
+Поэтому в SQL Editor этого проекта выполнен только аддитивный скрипт **`docs/sql/2026-12-17-health-upgrade.sql`** (содержимое `sql/health-sync.sql` + `sql/health-inbox.sql` + проверочный select; чужие таблицы не затрагиваются).
+
+Результат проверки в SQL Editor:
+- `nutrition_meals`, `nutrition_dishes`, `fitness_workouts`, `self_reports`, `health_plans`, `test_results`, `health_inbox` — **7 из 7 созданы** (`present = true`);
+- `table_docs`: запись `health_inbox` (kind = table, длина тела 1175) — есть;
+- полная сверка ожидаемого списка приложения: **51 из 51** (41 таблица + 10 функций) — всё присутствует.
+
+После этого «Проверка базы» в приложении должна быть зелёной, а внешний ИИ, подключённый к этой базе, увидит `health_inbox` и инструкцию в `table_docs`.
+
 ## Решение по п. 13 (финалы через личную базу создателя)
 
 Реализуемо, но не как «ссылка с токеном на личную базу»:
