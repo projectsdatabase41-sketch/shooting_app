@@ -69,7 +69,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
     );
     if (choice == null || !mounted) return;
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
-    final error = choice == 'push' ? await sync.push() : await sync.pull();
+    final error = choice == 'push' ? await sync.pushNowOrQueue() : await sync.pull();
     if (!mounted) return;
     _reload();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -83,7 +83,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
   /// свою базу, затем забираем новые записи с других устройств.
   Future<void> _refreshSync() async {
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
-    final pushError = await sync.push();
+    final pushError = await sync.pushNowOrQueue();
     final pullError = await sync.pull();
     if (!mounted) return;
     _reload();

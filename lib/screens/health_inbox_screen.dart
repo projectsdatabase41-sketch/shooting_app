@@ -21,6 +21,7 @@ import '../services/inbox_parser.dart';
 import '../services/nutrition_service.dart';
 import '../services/self_report_repository.dart';
 import '../services/supabase_auth_service.dart';
+import '../services/personal_health_sync.dart';
 import '../logic/friendly_error.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -302,7 +303,27 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     );
     _repo.saveNote(appliedNote);
     unawaited(_pushInboxToSupabase(appliedNote, update: true));
+    unawaited(_pushHealthAfterAiSort());
     _reload();
+  }
+
+  /// Отзыв 21: после сортировки ИИ (применения предложения) созданная запись
+  /// сразу уходит в личную базу. Нет сети / не вошли — таблицы остаются в
+  /// очереди и отправятся при следующем запуске, возврате в приложение или
+  /// ручной синхронизации.
+  Future<void> _pushHealthAfterAiSort() async {
+    try {
+      final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+      if (!sync.auth.hasBase || !sync.auth.isSignedIn) return;
+      final err = await sync.pushNowOrQueue();
+      if (err != null && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+              content: Text(tr(
+                  'Запись применена. Отправка в базу отложена до появления связи'))));
+      }
+    } catch (_) {}
   }
 
   String _df(DateTime d) =>

@@ -120,6 +120,77 @@ class PersonalHealthSync {
 
   static const all = [meals, dishes, workouts, selfReports, plans, tests];
 
+  // ---- Отзыв 21: очередь отправки после сортировки ИИ ----
+  // «При сортировке ИИ внутри приложения данные сразу отправлять в базу
+  // (и ставить в очередь, если сети нет)». Очередь — список имён таблиц,
+  // которые надо отправить; лежит в color_prefs, переживает перезапуск.
+  static const _pendingKey = 'health_sync_pending';
+
+  List<SyncTable> pendingTables() {
+    try {
+      final rows = db.db
+          .select('SELECT hex FROM color_prefs WHERE key = ?', [_pendingKey]);
+      if (rows.isEmpty) return const [];
+      final names = (jsonDecode('${rows.first['hex']}') as List)
+          .map((e) => '$e')
+          .toSet();
+      return [for (final t in all) if (names.contains(t.remote)) t];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool get hasPending => pendingTables().isNotEmpty;
+
+  void _addPending(List<SyncTable> tables) {
+    final names = {
+      for (final t in pendingTables()) t.remote,
+      for (final t in tables) t.remote,
+    };
+    db.db.execute(
+      'INSERT INTO color_prefs (key, hex) VALUES (?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
+      [_pendingKey, jsonEncode(names.toList())],
+    );
+  }
+
+  void _removePending(List<SyncTable> tables) {
+    final drop = {for (final t in tables) t.remote};
+    final left = [
+      for (final t in pendingTables())
+        if (!drop.contains(t.remote)) t.remote
+    ];
+    if (left.isEmpty) {
+      db.db.execute('DELETE FROM color_prefs WHERE key = ?', [_pendingKey]);
+    } else {
+      db.db.execute(
+        'UPDATE color_prefs SET hex = ? WHERE key = ?',
+        [jsonEncode(left), _pendingKey],
+      );
+    }
+  }
+
+  /// Отправить сейчас; если не вышло (нет сети, не вошли, нет таблицы) —
+  /// таблицы остаются в очереди до следующего раза. Возвращает текст ошибки
+  /// или `null`.
+  Future<String?> pushNowOrQueue({List<SyncTable> tables = all}) async {
+    _addPending(tables);
+    final err = await push(tables: tables);
+    if (err == null) _removePending(tables);
+    return err;
+  }
+
+  /// Повторить очередь. Вызывается при запуске и возврате в приложение,
+  /// а также может зваться вручную. Ничего не делает, если очередь пуста
+  /// или личная база не подключена.
+  Future<String?> flushPending() async {
+    final pending = pendingTables();
+    if (pending.isEmpty || !auth.hasBase || !auth.isSignedIn) return null;
+    final err = await push(tables: pending);
+    if (err == null) _removePending(pending);
+    return err;
+  }
+
   Map<String, String>? _headers(String token) => {
         'apikey': auth.anonKey,
         'Authorization': 'Bearer $token',
@@ -181,6 +252,8 @@ class PersonalHealthSync {
           db.db.execute('UPDATE ${t.local} SET updated_at = ?', [now]);
         }
       }
+      // Отзыв 21: успешная отправка снимает эти таблицы с очереди.
+      _removePending(tables);
       return null;
     } catch (e) {
       return 'Нет связи с вашей базой: $e';

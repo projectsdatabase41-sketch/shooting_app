@@ -133,4 +133,37 @@ void main() {
     final pullError = await sync.pull(tables: [PersonalHealthSync.workouts]);
     expect(pullError, contains('2026-12-10-health-sync.sql'));
   });
+
+  test('отзыв 21: нет сети при сортировке ИИ — таблицы остаются в очереди и уходят позже', () async {
+    final db = await _db();
+    db.db.execute(
+      "INSERT INTO fitness_workouts (id, occurred_at, title, sets, reps, weight_kg, note, activity) "
+      "VALUES ('w-ai', '2026-12-17T09:00:00Z', 'Планка', 3, 40, 0, '', 'strength')",
+    );
+    final offline = PersonalHealthSync(db,
+        clientFactory: () => MockClient((_) async => throw http.ClientException('нет сети')));
+    final err = await offline.pushNowOrQueue(tables: [PersonalHealthSync.workouts]);
+    expect(err, isNotNull);
+    expect(offline.hasPending, isTrue);
+    expect(offline.pendingTables().map((t) => t.remote), contains('fitness_workouts'));
+
+    // Сеть вернулась — очередь уходит и очищается.
+    final online = PersonalHealthSync(db,
+        clientFactory: () => MockClient((_) async => http.Response('', 201)));
+    expect(await online.flushPending(), isNull);
+    expect(online.hasPending, isFalse);
+  });
+
+  test('отзыв 21: успешная немедленная отправка ничего не оставляет в очереди', () async {
+    final db = await _db();
+    db.db.execute(
+      "INSERT INTO nutrition_meals (id, occurred_at, description, grams, kcal, "
+      "protein_g, fat_g, carbs_g, confidence, source) "
+      "VALUES ('m-ai', '2026-12-17T09:00:00Z', 'Салат', 200, 150, 5, 10, 8, 0.9, 'inbox')",
+    );
+    final sync = PersonalHealthSync(db,
+        clientFactory: () => MockClient((_) async => http.Response('', 201)));
+    expect(await sync.pushNowOrQueue(tables: [PersonalHealthSync.meals]), isNull);
+    expect(sync.hasPending, isFalse);
+  });
 }

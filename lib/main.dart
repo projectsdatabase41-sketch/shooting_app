@@ -25,6 +25,7 @@ import 'logic/ai_context.dart';
 import 'services/ai_memory_service.dart';
 import 'services/ai_service.dart';
 import 'services/call_service.dart';
+import 'services/personal_health_sync.dart';
 import 'services/chat_presence.dart';
 import 'services/web_search_service.dart';
 import 'services/ai_settings.dart';
@@ -403,6 +404,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     if (ModulesSettings.isOn(widget.db, AppModule.news)) {
       NewsService.refresh(db: widget.db);
     }
+    // Отзыв 21: очередь неотправленных данных здоровья (после сортировки ИИ
+    // без сети) — тихо пробуем отправить при запуске приложения.
+    unawaited(PersonalHealthSync(widget.db).flushPending());
 
     final aiSettings = AiSettings(widget.db);
     _aiChat = AiChatViewModel(
@@ -563,6 +567,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listenForCalls();
+      // Отзыв 21: вернулись в приложение (например, появилась сеть) —
+      // пробуем разобрать очередь отправки.
+      unawaited(PersonalHealthSync(widget.db).flushPending());
       return;
     }
     if (state == AppLifecycleState.paused) {

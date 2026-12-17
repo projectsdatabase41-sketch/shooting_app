@@ -71,7 +71,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
     // Всё, что синхронизируется сейчас: питание, блюда, физупражнения и самочувствие.
     final error = choice == 'push'
-        ? await sync.push()
+        ? await sync.pushNowOrQueue()
         : await sync.pull();
     if (!mounted) return;
     _reload();
@@ -85,7 +85,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   /// отправляем локальное в свою базу и забираем новое с других устройств.
   Future<void> _refreshSync() async {
     final sync = PersonalHealthSync(context.read<AppDataStore>().db);
-    final pushError = await sync.push();
+    final pushError = await sync.pushNowOrQueue();
     final pullError = await sync.pull();
     if (!mounted) return;
     _reload();
