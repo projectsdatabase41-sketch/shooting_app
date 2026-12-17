@@ -56,7 +56,15 @@ begin
       'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs',
       'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps',
       'task_shots', 'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat',
-      'devices', 'series', 'shot_samples', 'chat_backup'
+      'devices', 'series', 'shot_samples', 'chat_backup',
+      -- Отзыв 21: эти таблицы создают части 07/08 самого установщика
+      -- (sql/health-sync.sql, sql/health-inbox.sql) и отдельные скрипты из
+      -- docs/sql. Раньше их не было в списке, и повторный запуск объединённого
+      -- SQL на уже настроенной базе падал с «посторонние таблицы».
+      'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports',
+      'health_plans', 'test_results', 'health_inbox', 'health_records',
+      'readers', 'contracts', 'reader_audit', 'rate_limits',
+      'coach_athlete_links', 'knowledge_documents', 'knowledge_chunks'
     ]);
   if v_extra is not null then
     raise exception
