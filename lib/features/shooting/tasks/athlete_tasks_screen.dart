@@ -150,25 +150,46 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
   /// Новый черновик задания: сохраняем локально и сразу отправляем в личную
   /// базу (task_drafts) — чтобы его увидел внешний ИИ (ChatGPT и т. п.).
   Future<void> _addDraft() async {
-    final d = await showDialog<TaskDraft>(
+    final db = context.read<AppDataStore>().db;
+    var d = await showDialog<TaskDraft>(
         context: context, builder: (_) => const TaskDraftDialog());
     if (d == null || !mounted) return;
+    // Отзыв 23 (уточнение 18.12): оригинал файла/фото — на Google Диск как
+    // достоверный носитель; в базе остаётся только текст 1:1 и ссылка.
+    final hadFile = d.filePath.isNotEmpty;
+    d = await archiveDraftAttachment(db, d);
+    if (!mounted) return;
     _draftsRepo.save(d);
     setState(() => _drafts = _draftsRepo.list());
     final err = await _draftsSync.push(d);
     if (!mounted) return;
+    final noDrive = hadFile && d.driveUrl.isEmpty;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-          content: Text(err == null
-              ? tr('Черновик сохранён')
-              : tr('Черновик сохранён на устройстве, но не отправлен в базу: {e}',
-                  {'e': err}))));
+          content: Text(err != null
+              ? tr('Черновик сохранён на устройстве, но не отправлен в базу: {e}',
+                  {'e': err})
+              : noDrive
+                  ? tr('Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.')
+                  : tr('Черновик сохранён'))));
   }
 
   /// Открыть черновик в редакторе задания (с его текстом). Если задание
   /// отправлено — черновик считается собранным (status = converted).
   Future<void> _openDraft(TaskDraft d) async {
+    // Если при создании Диск был не подключён — пробуем загрузить оригинал
+    // сейчас, перед сборкой задания.
+    if (d.filePath.isNotEmpty && d.driveUrl.isEmpty) {
+      final archived = await archiveDraftAttachment(
+          context.read<AppDataStore>().db, d);
+      if (archived.driveUrl.isNotEmpty) {
+        d = archived;
+        _draftsRepo.save(d);
+        await _draftsSync.push(d);
+      }
+    }
+    if (!mounted) return;
     final sent =
         await openSelfTaskEditor(context, initialText: d.combinedText);
     if (sent == true) {

@@ -2144,8 +2144,13 @@ create table if not exists public.task_drafts (
   status            text not null default 'new',
   converted_task_id uuid,
   error             text not null default '',
+  drive_file_id     text not null default '',
+  drive_url         text not null default '',
   updated_at        timestamptz not null default now()
 );
+
+alter table public.task_drafts add column if not exists drive_file_id text not null default '';
+alter table public.task_drafts add column if not exists drive_url text not null default '';
 
 alter table public.task_drafts enable row level security;
 drop policy if exists "task_drafts_owner" on public.task_drafts;
@@ -2166,7 +2171,8 @@ insert into public.table_docs (entry_key, kind, title, body) values
 (
   'task_drafts', 'table', 'task_drafts - raw task ideas (drafts) for the AI to assemble',
   $doc$task_drafts stores RAW, unstructured ideas for training tasks, as the user wrote or dictated them in the Nexus app. A row here is NOT a task yet: the athlete will see it only as a draft.
-Columns: id (text), created_at, text (what the user typed or dictated), transcript (speech-to-text of the voice note, if any), file_name (name of an attached photo/document, if any), audio_ms (voice clip length, ms), status ('new' = waiting, 'converted' = already turned into a task, 'rejected'), converted_task_id (uuid of the created task), error.
+Columns: id (text), created_at, text (what the user typed or dictated — verbatim, 1:1), transcript (speech-to-text of the voice note, if any), file_name (name of an attached photo/document, if any), audio_ms (voice clip length, ms), status ('new' = waiting, 'converted' = already turned into a task, 'rejected'), converted_task_id (uuid of the created task), error, drive_file_id, drive_url.
+Attached files and photos: the ORIGINAL binary is uploaded to the owner's Google Drive (folder "Nexus/Tasks originals"; see drive_file_id, drive_url) and is the authoritative source of the document. The database stores ONLY the text form, extracted 1:1 (text + transcript) — there is no binary file content in Supabase; read text/transcript for the content and use drive_url to point the user to the original if needed.
 How to assemble a draft into a ready task (when the user asks you to): read rows with status = 'new'; build the plan from text + transcript using the tasks structure described in the table_docs entries for 'tasks', 'task_stages' and 'task_steps'; insert the rows (use gen_random_uuid() for ids); then update the draft: status = 'converted', converted_task_id = the new task id. The task immediately appears in the app under Shooting -> Tasks for the owner of this database. Never invent shooting parameters that are not in the draft; ask the user if the structure cannot be built without an answer. Do not delete drafts unless the user asks.$doc$
 ),
 (

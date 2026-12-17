@@ -586,6 +586,8 @@ CREATE TABLE IF NOT EXISTS task_drafts (
   status            TEXT NOT NULL DEFAULT 'new',
   converted_task_id TEXT NOT NULL DEFAULT '',
   error             TEXT NOT NULL DEFAULT '',
+  drive_file_id     TEXT NOT NULL DEFAULT '',
+  drive_url         TEXT NOT NULL DEFAULT '',
   updated_at        TEXT,
   deleted_at        TEXT
 );

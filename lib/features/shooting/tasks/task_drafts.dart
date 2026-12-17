@@ -1,3 +1,6 @@
+import 'dart:io' show File;
+
+import '../../../features/knowledge/drive/gdrive_service.dart';
 import '../../../logic/friendly_error.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/supabase_auth_service.dart';
@@ -18,6 +21,12 @@ class TaskDraft {
   final String convertedTaskId;
   final String error;
 
+  /// Отзыв 23 (уточнение 18.12): оригинал файла/фото лежит на Google Диске
+  /// (достоверный носитель). В базе — только текст 1:1 (text/transcript) и
+  /// ссылка на оригинал; сам файл в Supabase не передаётся.
+  final String driveFileId;
+  final String driveUrl;
+
   const TaskDraft({
     required this.id,
     required this.createdAt,
@@ -30,9 +39,39 @@ class TaskDraft {
     this.status = 'new',
     this.convertedTaskId = '',
     this.error = '',
+    this.driveFileId = '',
+    this.driveUrl = '',
   });
 
   bool get converted => status == 'converted';
+
+  TaskDraft copyWith(
+          {String? text,
+          String? transcript,
+          String? filePath,
+          String? fileName,
+          int? audioMs,
+          String? wave,
+          String? status,
+          String? convertedTaskId,
+          String? error,
+          String? driveFileId,
+          String? driveUrl}) =>
+      TaskDraft(
+        id: id,
+        createdAt: createdAt,
+        text: text ?? this.text,
+        transcript: transcript ?? this.transcript,
+        filePath: filePath ?? this.filePath,
+        fileName: fileName ?? this.fileName,
+        audioMs: audioMs ?? this.audioMs,
+        wave: wave ?? this.wave,
+        status: status ?? this.status,
+        convertedTaskId: convertedTaskId ?? this.convertedTaskId,
+        error: error ?? this.error,
+        driveFileId: driveFileId ?? this.driveFileId,
+        driveUrl: driveUrl ?? this.driveUrl,
+      );
 
   /// Что показать в списке черновиков.
   String get displayText {
@@ -54,6 +93,7 @@ class TaskDraft {
     final tr = transcript.trim();
     if (tr.isNotEmpty && tr != t) parts.add('Расшифровка голоса: $tr');
     if (fileName.isNotEmpty) parts.add('К заданию приложен файл: $fileName');
+    if (driveUrl.isNotEmpty) parts.add('Оригинал файла на Google Диске: $driveUrl');
     return parts.join('\n');
   }
 
@@ -71,7 +111,61 @@ class TaskDraft {
         status: '${m['status'] ?? 'new'}',
         convertedTaskId: '${m['converted_task_id'] ?? ''}',
         error: '${m['error'] ?? ''}',
+        driveFileId: '${m['drive_file_id'] ?? ''}',
+        driveUrl: '${m['drive_url'] ?? ''}',
       );
+}
+
+String _mimeOfName(String name) {
+  final n = name.toLowerCase();
+  String ext = '';
+  final dot = n.lastIndexOf('.');
+  if (dot >= 0 && dot < n.length - 1) ext = n.substring(dot + 1);
+  return switch (ext) {
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'webp' => 'image/webp',
+    'gif' => 'image/gif',
+    'heic' || 'heif' => 'image/heic',
+    'pdf' => 'application/pdf',
+    'txt' || 'md' || 'log' => 'text/plain',
+    'csv' => 'text/csv',
+    'json' => 'application/json',
+    'doc' => 'application/msword',
+    'docx' =>
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xls' => 'application/vnd.ms-excel',
+    'xlsx' =>
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'mp3' => 'audio/mpeg',
+    'm4a' => 'audio/mp4',
+    'ogg' => 'audio/ogg',
+    'wav' => 'audio/wav',
+    _ => 'application/octet-stream',
+  };
+}
+
+/// Отзыв 23 (уточнение 18.12): загрузить оригинал файла/фото черновика на
+/// Google Диск (`Nexus/Задания/Оригиналы`) как достоверный носитель. В базу
+/// (локальную и Supabase) пишутся только текст 1:1 + ссылка на оригинал
+/// (`drive_file_id`, `drive_url`), сам файл в базу не попадает. Если Диск не
+/// подключён или загрузка не удалась — черновик возвращается как есть.
+Future<TaskDraft> archiveDraftAttachment(LocalDbService db, TaskDraft d) async {
+  if (d.filePath.isEmpty || d.driveUrl.isNotEmpty) return d;
+  try {
+    if (!GDriveService.configured(db)) return d;
+    final f = File(d.filePath);
+    if (!await f.exists()) return d;
+    final bytes = await f.readAsBytes();
+    final svc = GDriveService(db);
+    final folder = await svc.ensurePath('Nexus/Задания/Оригиналы');
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final name = d.fileName.isNotEmpty ? '${stamp}_${d.fileName}' : '${stamp}_файл';
+    final item = await svc.put(folder, name, _mimeOfName(name), bytes);
+    return d.copyWith(driveFileId: '${item.id}', driveUrl: item.url);
+  } catch (_) {
+    return d;
+  }
 }
 
 /// Локальное хранилище черновиков заданий (SQLite, таблица task_drafts).
@@ -91,13 +185,15 @@ class TaskDraftsRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     db.db.execute(
       'INSERT INTO task_drafts (id, created_at, text, transcript, file_path, '
-      'file_name, audio_ms, wave, status, converted_task_id, error, updated_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'file_name, audio_ms, wave, status, converted_task_id, error, '
+      'drive_file_id, drive_url, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(id) DO UPDATE SET text = excluded.text, '
       'transcript = excluded.transcript, file_path = excluded.file_path, '
       'file_name = excluded.file_name, audio_ms = excluded.audio_ms, '
       'wave = excluded.wave, status = excluded.status, '
       'converted_task_id = excluded.converted_task_id, error = excluded.error, '
+      'drive_file_id = excluded.drive_file_id, drive_url = excluded.drive_url, '
       'updated_at = excluded.updated_at, deleted_at = NULL',
       [
         d.id,
@@ -111,6 +207,8 @@ class TaskDraftsRepository {
         d.status,
         d.convertedTaskId,
         d.error,
+        d.driveFileId,
+        d.driveUrl,
         now,
       ],
     );
@@ -153,6 +251,8 @@ class TaskDraftsSync {
         'status': d.status,
         if (d.convertedTaskId.isNotEmpty) 'converted_task_id': d.convertedTaskId,
         'error': d.error,
+        'drive_file_id': d.driveFileId,
+        'drive_url': d.driveUrl,
       };
 
   Future<String?> push(TaskDraft d) async {
@@ -206,6 +306,8 @@ class TaskDraftsSync {
             status: status,
             convertedTaskId: conv,
             error: err,
+            driveFileId: '${m['drive_file_id'] ?? ''}',
+            driveUrl: '${m['drive_url'] ?? ''}',
           ));
           n++;
         } else if (l.status != status ||

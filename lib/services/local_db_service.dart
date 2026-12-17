@@ -92,6 +92,12 @@ class LocalDbService {
       'test_results': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'nutrition_meals': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'nutrition_dishes': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
+      // Отзыв 23 (уточнение 18.12): ссылка на оригинал файла черновика на
+      // Google Диске (для уже созданных баз).
+      'task_drafts': {
+        'drive_file_id': "TEXT NOT NULL DEFAULT ''",
+        'drive_url': "TEXT NOT NULL DEFAULT ''",
+      },
       'health_inbox': {
         'file_path': "TEXT NOT NULL DEFAULT ''",
         'kind': "TEXT NOT NULL DEFAULT 'note'",
@@ -759,6 +765,8 @@ CREATE TABLE IF NOT EXISTS task_drafts (
   status            TEXT NOT NULL DEFAULT 'new',
   converted_task_id TEXT NOT NULL DEFAULT '',
   error             TEXT NOT NULL DEFAULT '',
+  drive_file_id     TEXT NOT NULL DEFAULT '',
+  drive_url         TEXT NOT NULL DEFAULT '',
   updated_at        TEXT,
   deleted_at        TEXT
 );
