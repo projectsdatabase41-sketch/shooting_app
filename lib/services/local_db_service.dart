@@ -734,6 +734,18 @@ CREATE TABLE IF NOT EXISTS color_prefs (
   hex  TEXT NOT NULL -- формат #RRGGBB или #AARRGGBB
 );
 
+-- Отзыв 21: шаблоны отзывов к выстрелам (то же, что в local_schema.sql).
+CREATE TABLE IF NOT EXISTS shot_note_templates (
+  id          TEXT PRIMARY KEY,
+  text        TEXT NOT NULL,
+  direction   TEXT NOT NULL DEFAULT '',
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  source      TEXT NOT NULL DEFAULT 'builtin',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT,
+  deleted_at  TEXT
+);
+
 -- Справочник мишеней — сидируется один раз при первом запуске
 -- (см. LocalDbService.seedTargetFaces), приложение стартует иначе
 -- полностью пустым (раздел 10 ТЗ: без демо-тренировок и упражнений).

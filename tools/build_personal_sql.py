@@ -34,6 +34,12 @@ PARTS = [
     ('04 task deletion', 'sql/task-delete.sql'),
     ('05 coach <-> athlete chat', 'sql/coach-chat.sql'),
     ('06 coach token <-> messenger link', 'sql/coach-chat-link.sql'),
+    # Отзыв 21: без этих частей «Скопировать SQL» на экране проверки базы
+    # создавал проект БЕЗ питания/тренировок/самочувствия и без health_inbox —
+    # приложение потом писало «нет таблицы nutrition_meals», а внешний ИИ не
+    # видел неотсортированных заметок.
+    ('07 health sync: nutrition, fitness, self-reports, plans', 'sql/health-sync.sql'),
+    ('08 health inbox: raw unsorted notes + AI table_docs entry', 'sql/health-inbox.sql'),
 ]
 
 # Russian literals in code -> English; each must occur exactly once in puls_install.sql.
@@ -64,11 +70,14 @@ TABLES = [
     'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots',
     'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat',
     'devices', 'series', 'shot_samples', 'chat_backup',
+    'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results',
+    'health_inbox',
 ]
 FUNCTIONS = [
     'list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table',
     'coach_create_task', 'coach_get_tasks', 'coach_delete_task', 'athlete_submit_run',
     'get_coach_chat', 'add_coach_chat',
+    'health_sync_purge', 'health_inbox_touch',
 ]
 
 HEADER = """-- ============================================================================

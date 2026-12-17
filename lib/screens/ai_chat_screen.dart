@@ -295,6 +295,10 @@ class _AiChatBodyState extends State<_AiChatBody> {
   /// шапке) реально умеет смотреть, см. `_visionAvailable`.
   Uint8List? _pendingImage;
 
+  /// В поле ввода лежит распознанная голосом речь (отзыв 21): при отправке
+  /// вопрос уйдёт модели с пояснением, что это расшифровка голоса.
+  bool _voiceTranscript = false;
+
   // --- Голосовой ввод в композере (просьба владельца 23.11, п. 2). ---
 
   /// Идёт распознавание: композер заменён на панель записи.
@@ -381,6 +385,8 @@ class _AiChatBodyState extends State<_AiChatBody> {
       text: merged,
       selection: TextSelection.collapsed(offset: merged.length),
     );
+    // отзыв 21: помечаем, что в поле — расшифровка голоса
+    setState(() => _voiceTranscript = true);
   }
 
   /// Тап по индикатору записи: остановить, но то, что уже услышано,
@@ -406,9 +412,14 @@ class _AiChatBodyState extends State<_AiChatBody> {
     if (text.isEmpty) return;
     _input.clear();
     final image = _pendingImage;
-    setState(() => _pendingImage = null);
+    final fromVoice = _voiceTranscript;
+    setState(() {
+      _pendingImage = null;
+      _voiceTranscript = false;
+    });
     vm
-        .send(forceFormat == null ? text : '$text ($forceFormat)', image: image)
+        .send(forceFormat == null ? text : '$text ($forceFormat)',
+            image: image, voice: fromVoice)
         .then((_) => _scrollToEnd());
     _scrollToEnd();
   }
@@ -508,6 +519,7 @@ class _AiChatBodyState extends State<_AiChatBody> {
       return;
     }
     _input.clear();
+    _voiceTranscript = false;
     vm.searchWeb(text).then((_) => _scrollToEnd());
     _scrollToEnd();
   }
@@ -568,6 +580,9 @@ class _AiChatBodyState extends State<_AiChatBody> {
         actions: [
           // Отзыв 20: кнопка «Записать как есть» (переход к бардаку) из
           // шапки ассистента убрана — записи и так идут через чат.
+          // Отзыв 21: выбор моделей вернули в шапку — кнопка была объявлена,
+          // но нигде не показывалась («где теперь выбор моделей?»).
+          _ModelPickerButton(settings: vm.service.settings),
           GlassCircleButton(
             icon: const Icon(Icons.delete_sweep_outlined),
             tooltip: tr('Очистить разговор'),
@@ -628,7 +643,10 @@ class _AiChatBodyState extends State<_AiChatBody> {
           12),
       itemCount: vm.messages.length + (vm.busy ? 1 : 0),
       itemBuilder: (context, i) {
-        if (i >= vm.messages.length) return _ThinkingOrb(phase: vm.phase, progress: vm.phaseProgress);
+        if (i >= vm.messages.length) return _ThinkingOrb(
+            phase: vm.phase,
+            progress: vm.phaseProgress,
+            thinking: vm.service.settings.chatMode == 'think');
         final message = vm.messages[i];
         final charts = vm.chartMessages;
         return _Bubble(
@@ -867,52 +885,35 @@ class _AiChatBodyState extends State<_AiChatBody> {
     }
   }
 
-  /// Отзыв 20: три режима скорости (Fast/Normal/Think) убраны — осталась
-  /// одна кнопка размышления, курсивом цветом кнопок.
-  Widget _modeSelector(AiChatViewModel vm) {
+  /// Отзыв 21: кнопка размышления — только иконка, без текста «Размышляю»:
+  /// «Размышляю» — это статус, который показывается, пока модель думает над
+  /// ответом. Стоит на месте бывшего микрофона, справа от поля ввода.
+  Widget _thinkingButton(AiChatViewModel vm) {
     final cs = Theme.of(context).colorScheme;
     final settings = vm.service.settings;
     final on = settings.chatMode == 'think';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 2),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Tooltip(
-          message: on
-              ? tr('Размышление включено: модель проверяет и объясняет ответ')
-              : tr('Включить размышление: дольше, но точнее'),
-          child: SizedBox(
-            height: 36,
-            child: GlassPill(
-              onTap: vm.busy
-                  ? null
-                  : () => setState(
-                      () => settings.chatMode = on ? 'normal' : 'think'),
-              color: on ? cs.primary.withValues(alpha: 0.85) : null,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.psychology_outlined,
-                      size: 18, color: on ? cs.onPrimary : cs.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    tr('Размышляю'),
-                    style: TextStyle(
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: on ? cs.onPrimary : cs.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+    // Долгое нажатие — прежний выбор формата ответа (график/круговая/таблица):
+    // раньше он висел на долгом нажатии кнопки отправки, но теперь там запись
+    // голоса удержанием (отзыв 21).
+    return GestureDetector(
+      onLongPress: vm.busy ? null : () => _pickFormat(vm),
+      child: GlassCircleButton(
+        size: 50,
+        tooltip: (on
+                ? tr('Размышление включено: модель проверяет и объясняет ответ')
+                : tr('Включить размышление: дольше, но точнее')) +
+            '\n' +
+            tr('Долгое нажатие — выбрать формат ответа'),
+        color: on ? cs.primary.withValues(alpha: 0.85) : null,
+        onTap: vm.busy
+            ? null
+            : () => setState(() => settings.chatMode = on ? 'normal' : 'think'),
+        icon: Icon(Icons.psychology_outlined,
+            color: on ? cs.onPrimary : cs.primary),
       ),
     );
   }
+
   Widget _buildInput(AiChatViewModel vm) {
     // embedded: true — экран живёт внутри PageView мишени, а не под
     // своим Scaffold, и не подвигается под клавиатуру сам (жалоба
@@ -923,6 +924,8 @@ class _AiChatBodyState extends State<_AiChatBody> {
     final keyboardInset = widget.embedded && !kIsWeb
         ? MediaQuery.of(context).viewInsets.bottom
         : 0.0;
+    final cs = Theme.of(context).colorScheme;
+    final settings = vm.service.settings;
     return SafeArea(
       top: false,
       child: Padding(
@@ -958,31 +961,22 @@ class _AiChatBodyState extends State<_AiChatBody> {
                   ],
                 ),
               ),
-            _modeSelector(vm),
-            // Пока идёт распознавание — вместо поля ввода панель записи
-            // (просьба владельца 23.11, п. 2). Вложение и режимы выше
-            // остаются на месте и не подменяются (требование E).
-            if (_listening)
-              _buildVoicePanel(vm)
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 // Бесплатная авто-модель не читает фото, а без ключа Gemini
                 // поиск в чате не работает — такие кнопки только путают
                 // (решение пользователя, пункт 8 второго списка правок).
-                if (vm.service.settings.chatModelChoice != 'auto') ...[
+                if (!_listening && settings.chatModelChoice != 'auto') ...[
                   GlassCircleButton(
                     size: 50,
                     icon: const Icon(Icons.add_photo_alternate_outlined),
                     tooltip: tr('Приложить фото (нужна модель со зрением)'),
-                    onTap: vm.busy
-                        ? null
-                        : () => _attachImage(vm.service.settings),
+                    onTap: vm.busy ? null : () => _attachImage(settings),
                   ),
                   const SizedBox(width: 8),
                 ],
-                if (vm.service.settings.geminiKey.isNotEmpty) ...[
+                if (!_listening && settings.geminiKey.isNotEmpty) ...[
                   GlassCircleButton(
                     size: 50,
                     icon: const Icon(Icons.travel_explore_outlined),
@@ -992,52 +986,66 @@ class _AiChatBodyState extends State<_AiChatBody> {
                   const SizedBox(width: 8),
                 ],
                 Expanded(
-                  child: GlassPill(
-                    radius: 25,
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: TextField(
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 4,
-                      // Enter — перевод строки, а не отправка (решение
-                      // пользователя): сообщение уходит только по кнопке.
-                      textInputAction: TextInputAction.newline,
-                      decoration: InputDecoration(
-                        hintText: tr('Что вас интересует?'),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                    ),
-                  ),
+                  child: _listening
+                      ? _buildVoiceField(vm)
+                      : GlassPill(
+                          radius: 25,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          child: TextField(
+                            controller: _input,
+                            minLines: 1,
+                            maxLines: 4,
+                            // Enter — перевод строки, а не отправка (решение
+                            // пользователя): сообщение уходит только по кнопке.
+                            textInputAction: TextInputAction.newline,
+                            decoration: InputDecoration(
+                              hintText: tr('Что вас интересует?'),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 8),
-                // Микрофон для голосового ввода (просьба владельца 23.11,
-                // п. 2): распознанная речь попадает в поле ввода, а не
-                // отправляется сама. Доступен и пока идёт ответ — текст
-                // просто наберётся в поле.
-                GlassCircleButton(
-                  size: 50,
-                  tooltip: tr('Голосовой ввод'),
-                  onTap: _listening ? null : _startVoiceInput,
-                  icon: Icon(Icons.mic_none,
-                      color: Theme.of(context).colorScheme.onSurface),
-                ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onLongPress: vm.busy ? null : () => _pickFormat(vm),
-                  child: GlassCircleButton(
+                // Отзыв 21: размышление — на месте бывшего микрофона.
+                if (_listening) ...[
+                  GlassCircleButton(
                     size: 50,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.85),
+                    tooltip: tr('Отмена'),
+                    onTap: _cancelVoiceInput,
+                    icon: Icon(Icons.close, color: cs.onSurface),
+                  ),
+                ] else ...[
+                  _thinkingButton(vm),
+                ],
+                const SizedBox(width: 8),
+                // Отзыв 21: голос — удержанием кнопки отправки, как в
+                // мессенджере. Тап отправляет набранное; долгое нажатие
+                // запускает запись, отпускание вставляет распознанное в поле.
+                // Кнопка остаётся на месте и во время записи (ключ), чтобы её
+                // жест не терял состояние, когда поле сменяется индикатором.
+                KeyedSubtree(
+                  key: const ValueKey('ai-send-button'),
+                  child: GestureDetector(
                     onTap: vm.busy ? null : () => _send(vm),
-                    icon: Icon(Icons.send,
-                        color: Theme.of(context).colorScheme.onPrimary),
+                    onLongPressStart:
+                        vm.busy ? null : (_) => _startVoiceInput(),
+                    onLongPressEnd: (_) {
+                      if (_listening) _stopVoiceTap();
+                    },
+                    onLongPressCancel: () {
+                      if (_listening && !_voiceStopRequested) _stopVoiceTap();
+                    },
+                    child: GlassCircleButton(
+                      size: 50,
+                      color: cs.primary.withValues(alpha: 0.85),
+                      icon: Icon(_listening ? Icons.mic : Icons.send,
+                          color: cs.onPrimary),
+                    ),
                   ),
                 ),
               ],
@@ -1048,50 +1056,36 @@ class _AiChatBodyState extends State<_AiChatBody> {
     );
   }
 
-  /// Панель записи вместо строки ввода: индикатор (вращающийся квадрат,
-  /// столбики, таймер) + кнопка отмены. Тап по индикатору — остановить
-  /// и вставить услышанное, крестик — отменить совсем (требование A).
-  Widget _buildVoicePanel(AiChatViewModel vm) {
+  /// Поле ввода в режиме записи: вместо текста — индикатор и «Слушаю…».
+  /// Кнопка отправки рядом удерживается пальцем: отпустил — распознанное
+  /// вставилось в поле (отзыв 21).
+  Widget _buildVoiceField(AiChatViewModel vm) {
     final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: GlassPill(
-            radius: 25,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SizedBox(
-              height: 50,
-              child: Row(
-                children: [
-                  VoiceRecordingIndicator(
-                    recording: true,
-                    elapsed: _voiceElapsed,
-                    color: cs.primary,
-                    onTap: _stopVoiceTap,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('Слушаю…'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                ],
+    return GlassPill(
+      radius: 25,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        height: 50,
+        child: Row(
+          children: [
+            VoiceRecordingIndicator(
+              recording: true,
+              elapsed: _voiceElapsed,
+              color: cs.primary,
+              onTap: _stopVoiceTap,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                tr('Слушаю…'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
               ),
             ),
-          ),
+          ],
         ),
-        const SizedBox(width: 8),
-        GlassCircleButton(
-          size: 50,
-          tooltip: tr('Отмена'),
-          onTap: _cancelVoiceInput,
-          icon: Icon(Icons.close, color: cs.onSurface),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1597,7 +1591,13 @@ class _ThinkingOrb extends StatefulWidget {
 
   /// «2/3» в режиме Think — номер подхода.
   final String progress;
-  const _ThinkingOrb({required this.phase, this.progress = ''});
+
+  /// Включён ли режим размышления: тогда статус — «Размышляю…» (отзыв 21:
+  /// «Размышляю» — это текст, который появляется, пока ИИ думает над
+  /// ответом, а не подпись кнопки).
+  final bool thinking;
+  const _ThinkingOrb(
+      {required this.phase, this.progress = '', this.thinking = false});
 
   @override
   State<_ThinkingOrb> createState() => _ThinkingOrbState();
@@ -1629,9 +1629,8 @@ class _ThinkingOrbState extends State<_ThinkingOrb>
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final text = widget.progress.isEmpty
-        ? tr('Думаю…')
-        : '${tr('Думаю…')} ${widget.progress}';
+    final label = tr(widget.thinking ? 'Размышляю…' : 'Думаю…');
+    final text = widget.progress.isEmpty ? label : '$label ${widget.progress}';
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(

@@ -171,15 +171,78 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   Future<void> _toggle(bool on) async {
     if (on) {
       // Как защищать вход: PIN или графический ключ.
+      // Отзыв 21: «Чем защитить вход» — не строки текста, а крупные кнопки-
+      // карточки с иконкой и пояснением, что это за способ и как он работает.
       final m = await showGlassDialog<String>(
         context: context,
-        builder: (ctx) => SimpleDialog(
-          title: Text(tr('Чем защитить вход')),
-          children: [
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'pin'), child: Text(tr('PIN-код (цифры)'))),
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'pattern'), child: Text(tr('Графический ключ'))),
-          ],
-        ),
+        builder: (ctx) {
+          final cs = Theme.of(ctx).colorScheme;
+          Widget option(String value, IconData icon, String title, String how) =>
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => Navigator.pop(ctx, value),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(icon, color: cs.primary, size: 26),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700, fontSize: 15)),
+                              const SizedBox(height: 2),
+                              Text(how,
+                                  style: Theme.of(ctx).textTheme.bodySmall
+                                      ?.copyWith(color: cs.onSurfaceVariant)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+                      ]),
+                    ),
+                  ),
+                ),
+              );
+          return AlertDialog(
+            title: Text(tr('Чем защитить вход')),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(tr('Выберите способ. Сменить его можно позже, подтвердив текущий.'),
+                  style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              option(
+                  'pin',
+                  Icons.dialpad,
+                  tr('PIN-код'),
+                  tr('4–8 цифр. При запуске появится цифровая клавиатура; забытый PIN не восстановить.')),
+              option(
+                  'pattern',
+                  Icons.gesture,
+                  tr('Графический ключ'),
+                  tr('Соедините 4–9 точек на сетке 3×3 одним движением; забытый ключ не восстановить.')),
+            ]),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(tr('Отмена'))),
+            ],
+          );
+        },
       );
       if (m == null || !mounted) return;
       if (m == 'pattern') {

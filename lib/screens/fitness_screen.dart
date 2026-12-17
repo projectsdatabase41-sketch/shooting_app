@@ -78,6 +78,21 @@ class _FitnessScreenState extends State<FitnessScreen> {
     ));
   }
 
+  /// Отзыв 21: синхронизация свайпом сверху вниз — как обновление страницы.
+  /// Данные идут в обе стороны: сначала отправляем локальные изменения в
+  /// свою базу, затем забираем новые записи с других устройств.
+  Future<void> _refreshSync() async {
+    final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+    final pushError = await sync.push();
+    final pullError = await sync.pull();
+    if (!mounted) return;
+    _reload();
+    final error = pullError ?? pushError;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ?? tr('Синхронизировано: отправлено и загружено')),
+    ));
+  }
+
   Future<void> _edit([FitnessWorkout? workout]) async {
     final result = await showDialog<FitnessWorkout>(
       context: context,
@@ -170,52 +185,76 @@ class _FitnessScreenState extends State<FitnessScreen> {
       appBar: GlassHeader(
         title: Text(tr('Здоровье · нагрузка')),
         actions: [
-          // Синхронизация с личной базой (BYOS): физупражнения по схеме из
-          // ревью Синего, только по действию человека.
-          IconButton(
-            tooltip: tr('Своя база: отправить и загрузить'),
-            onPressed: _sync,
-            icon: const Icon(Icons.cloud_sync_outlined),
+          // Отзыв 21: в шапке было четыре кнопки — оставляем одну основную
+          // («Добавить запись») и меню «⋮» с остальными действиями.
+          PopupMenuButton<String>(
+            tooltip: tr('Ещё'),
+            position: PopupMenuPosition.under,
+            onSelected: (v) {
+              switch (v) {
+                case 'sync':
+                  _sync();
+                case 'refresh':
+                  _refreshSync();
+                case 'templates':
+                  _templates();
+                case 'repeat':
+                  _repeatLast();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                  value: 'sync',
+                  child: Text(tr('Своя база: отправить и загрузить'))),
+              PopupMenuItem(
+                  value: 'refresh',
+                  child: Text(tr('Синхронизировать сейчас (в обе стороны)'))),
+              PopupMenuItem(
+                  value: 'templates', child: Text(tr('Шаблоны тренировок'))),
+              if (_items.isNotEmpty)
+                PopupMenuItem(
+                    value: 'repeat', child: Text(tr('Повторить последнюю'))),
+            ],
+            child: const GlassCircleButton(icon: BoldIcon(Icons.more_vert)),
           ),
-          IconButton(
-            tooltip: tr('Шаблоны тренировок'),
-            onPressed: _templates,
-            icon: const Icon(Icons.list_alt),
-          ),
-          if (_items.isNotEmpty)
-            IconButton(
-              tooltip: tr('Повторить последнюю'),
-              onPressed: _repeatLast,
-              icon: const Icon(Icons.repeat),
-            ),
-          IconButton(
+          const SizedBox(width: 8),
+          GlassCircleButton(
             tooltip: tr('Добавить запись'),
-            onPressed: () => _edit(),
+            onTap: () => _edit(),
             icon: const Icon(Icons.add),
           ),
         ],
       ),
       body: AppBackdrop(
         kind: 'settings',
-        child: _items.isEmpty
-            ? _empty(theme)
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                    16,
-                    MediaQuery.paddingOf(context).top +
-                        GlassHeader.height +
-                        12,
-                    16,
-                    32),
-                children: [
-                  _summaryCard(theme, cs),
-                  const SizedBox(height: 12),
-                  for (final w in _items) ...[
-                    _workoutCard(theme, cs, w),
-                    const SizedBox(height: 10),
+        child: RefreshIndicator(
+          onRefresh: _refreshSync,
+          child: _items.isEmpty
+              ? LayoutBuilder(
+                  builder: (ctx, box) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(height: box.maxHeight, child: _empty(theme)),
+                  ),
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                      16,
+                      MediaQuery.paddingOf(context).top +
+                          GlassHeader.height +
+                          12,
+                      16,
+                      32),
+                  children: [
+                    _summaryCard(theme, cs),
+                    const SizedBox(height: 12),
+                    for (final w in _items) ...[
+                      _workoutCard(theme, cs, w),
+                      const SizedBox(height: 10),
+                    ],
                   ],
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }

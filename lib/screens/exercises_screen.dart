@@ -71,16 +71,12 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
           // что раньше висело в шапке, плюс остальные разделы стрельбы.
           PopupMenuButton<String>(
             tooltip: tr('Ещё'),
-            // Отзыв 20: отдельная круглая кнопка, как «назад», точки вертикально.
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: theme.colorScheme.surfaceContainerHigh,
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-              ),
-              child: Icon(Icons.more_vert, color: theme.colorScheme.onSurface),
+            // Отзыв 21: «три точки» — та же стеклянная круглая кнопка, что и
+            // «назад» рядом (раньше был отдельный серый кружок с рамкой и
+            // другим размером). Иконка с той же обводкой, что у стрелки.
+            child: GlassCircleButton(
+              icon: BoldIcon(Icons.more_vert),
+              size: 48,
             ),
             onSelected: (v) {
               switch (v) {

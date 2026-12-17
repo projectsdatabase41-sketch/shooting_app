@@ -554,3 +554,18 @@ CREATE TABLE IF NOT EXISTS health_inbox_suggestions (
   confidence  REAL NOT NULL DEFAULT 0.5,
   decision    TEXT NOT NULL DEFAULT 'pending'
 );
+
+-- Отзыв 21: готовые шаблоны отзывов к выстрелам (короткие фразы-причины
+-- ошибок). direction — куда уходит выстрел из-за этой ошибки (right/left/
+-- up/down), чтобы для выстрела справа первой предлагалась «Стою правее
+-- мишени». Шаблоны пополняет ИИ по истории заметок или сам пользователь.
+CREATE TABLE IF NOT EXISTS shot_note_templates (
+  id          TEXT PRIMARY KEY,
+  text        TEXT NOT NULL,
+  direction   TEXT NOT NULL DEFAULT '',
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  source      TEXT NOT NULL DEFAULT 'builtin',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT,
+  deleted_at  TEXT
+);

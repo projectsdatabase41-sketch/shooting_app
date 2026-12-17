@@ -684,6 +684,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
                             : SystemUiOverlayStyle.dark)
                         .copyWith(
                             statusBarColor: Colors.transparent,
+                            // Отзыв 21: без системной полупрозрачной подложки
+                            // под статус-баром и навигацией (на светлой теме
+                            // Android дорисовывал сверху белую полосу).
+                            systemStatusBarContrastEnforced: false,
                             systemNavigationBarColor: Colors.transparent,
                             systemNavigationBarContrastEnforced: false),
                     child: AppLockGate(

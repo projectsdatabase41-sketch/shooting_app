@@ -21,6 +21,7 @@ import '../services/inbox_parser.dart';
 import '../services/nutrition_service.dart';
 import '../services/self_report_repository.dart';
 import '../services/supabase_auth_service.dart';
+import '../logic/friendly_error.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -81,12 +82,14 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   }
 
   /// Отзыв 19: отправка неразобранной записи в Supabase (таблица health_inbox).
-  /// Ошибка сети или отсутствие таблицы не мешают локальному сохранению.
-  Future<void> _pushInboxToSupabase(InboxNote note) async {
+  /// Отзыв 21: ошибка больше не глотается молча — возвращаем текст ошибки,
+  /// чтобы показать «заметка сохранена на устройстве, но в базу не ушла».
+  /// [update] — PATCH уже существующей строки (смена статуса после разбора).
+  Future<String?> _pushInboxToSupabase(InboxNote note, {bool update = false}) async {
     try {
       final auth = SupabaseAuthService(context.read<AppDataStore>().db);
-      if (!auth.hasBase) return;
-      await auth.rest('POST', 'health_inbox?on_conflict=id', body: {
+      if (!auth.hasBase) return null;
+      final body = <String, dynamic>{
         'id': note.id,
         'owner_id': auth.userId,
         'created_at': note.createdAt.toUtc().toIso8601String(),
@@ -101,9 +104,20 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         'pinned': note.pinned ? 1 : 0,
         'audio_ms': note.audioMs,
         'wave': note.wave,
-      });
-    } catch (_) {
-      // Тихо: локальная запись уже сохранена.
+      };
+      if (update) {
+        body.remove('id');
+        body.remove('owner_id');
+        body.remove('created_at');
+        await auth.rest('PATCH', 'health_inbox?id=eq.${note.id}', body: body);
+      } else {
+        // Без on_conflict=id: обычный insert (upsert требует Prefer:
+        // resolution=merge-duplicates, которого rest() не выставляет).
+        await auth.rest('POST', 'health_inbox', body: body);
+      }
+      return null;
+    } catch (e) {
+      return friendlyError(e);
     }
   }
   Future<void> _add() async {
@@ -133,7 +147,15 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _repo.saveNote(savedNote);
     // Отзыв 19: запись уходит и в личную базу Supabase — потом её можно
     // сортировать с другого устройства.
-    _pushInboxToSupabase(savedNote);
+    final pushError = await _pushInboxToSupabase(savedNote);
+    if (pushError != null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(tr(
+                'Заметка сохранена на устройстве, но не отправлена в базу: {e}',
+                {'e': pushError}))));
+    }
     _reload();
     // Запись остаётся в бардаке (health_inbox) неструктурированной. ИИ её
     // не разбирает сама: структурирование запускается позже — с телефона,
@@ -163,20 +185,24 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       // файл остаётся в filePath. Ничего не удаляем: текст и имя файла вместе.
       final readable = _readableText(note);
 
-    _repo.saveNote(InboxNote(
-        id: note.id,
-        createdAt: note.createdAt,
-        source: note.source,
-        rawText: readable,
-        filePath: note.filePath,
-        kind: note.kind,
-        space: note.space,
-        transcript: note.transcript,
-        pinned: note.pinned,
-        audioMs: note.audioMs,
-        wave: note.wave,
-        status: 'parsed',
-      ));
+    final parsedNote = InboxNote(
+      id: note.id,
+      createdAt: note.createdAt,
+      source: note.source,
+      rawText: readable,
+      filePath: note.filePath,
+      kind: note.kind,
+      space: note.space,
+      transcript: note.transcript,
+      pinned: note.pinned,
+      audioMs: note.audioMs,
+      wave: note.wave,
+      status: 'parsed',
+    );
+    _repo.saveNote(parsedNote);
+    // Отзыв 21: статус в базе тоже обновляем — внешний ИИ видит, что запись
+    // уже разобрана.
+    unawaited(_pushInboxToSupabase(parsedNote, update: true));
     } catch (e) {
 
     _repo.saveNote(InboxNote(
@@ -267,13 +293,15 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         ));
     }
     _repo.decide(s.id, 'accepted');
-    _repo.saveNote(InboxNote(
+    final appliedNote = InboxNote(
       id: note.id,
       createdAt: note.createdAt,
       source: note.source,
       rawText: note.rawText,
       status: 'applied',
-    ));
+    );
+    _repo.saveNote(appliedNote);
+    unawaited(_pushInboxToSupabase(appliedNote, update: true));
     _reload();
   }
 

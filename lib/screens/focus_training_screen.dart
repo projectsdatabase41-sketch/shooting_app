@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
@@ -33,6 +34,22 @@ class FocusTrainingScreen extends StatefulWidget {
 
 class _FocusTrainingScreenState extends State<FocusTrainingScreen> {
   bool _holding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Отзыв 21: упрощённый (концентрационный) вид — только вертикальный.
+    // Круг мишени и кнопки рассчитаны на портрет; в альбомной ориентации
+    // поле и подписи сжимались. Как в диктофоне: фиксируем портрет на время
+    // режима и отпускаем ориентацию при выходе.
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations(const []);
+    super.dispose();
+  }
 
   Future<void> _note(TargetViewModel vm) async {
     final shot = vm.selectedShot ?? (vm.session.shots.isEmpty ? null : vm.session.shots.last);

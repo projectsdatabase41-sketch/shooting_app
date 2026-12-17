@@ -12,6 +12,37 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
   final _ctl = TextEditingController();
   bool _scanning = false;
 
+  /// Отзыв 21: поле заметки пишет то к тренировке (вся сессия), то к
+  /// выстрелу. Переключатель — кнопка внутри поля; по умолчанию — к выстрелу.
+  bool _sessionMode = false;
+
+  /// Идёт запрос к ИИ за новыми шаблонами (отзыв 21).
+  bool _generating = false;
+
+  /// Пополнить шаблоны отзывов по истории заметок к выстрелам (отзыв 21).
+  Future<void> _generateTemplates() async {
+    if (_generating) return;
+    setState(() => _generating = true);
+    try {
+      final svc = ShotNoteTemplatesService(context.read<AppDataStore>().db);
+      final n = await svc.generateFromHistory();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(n == 0
+                ? tr('Новых шаблонов не появилось')
+                : tr('Добавлено шаблонов: {n}', {'n': n}))));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _generating = false);
+    }
+  }
+
   /// Скругление рамки поля «отметка к выстрелу».
   ///
   /// Владелец просил скруглить сильнее («поле ввода с текстом. сначала сделай
@@ -31,15 +62,16 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
   void _save(TargetViewModel vm) {
     final text = _ctl.text.trim();
     final shot = vm.selectedShot;
-    if (text.isEmpty || shot == null) {
+    if (text.isEmpty) return;
+    if (!_sessionMode && shot == null) {
       return;
     }
     final store = context.read<AppDataStore>();
     CommentsRepository(store.db).add(Comment(
       id: const Uuid().v4(),
       sessionId: vm.session.id,
-      level: CommentLevel.shot,
-      shotId: shot.id,
+      level: _sessionMode ? CommentLevel.session : CommentLevel.shot,
+      shotId: _sessionMode ? null : shot?.id,
       authorRole: store.workMode == WorkMode.coach
           ? AuthorRole.coach
           : AuthorRole.athlete,
@@ -77,9 +109,15 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
     final vm = context.watch<TargetViewModel>();
     final shot = vm.selectedShot;
     final store = context.watch<AppDataStore>();
-    final notes = shot == null
-        ? const <Comment>[]
-        : CommentsRepository(store.db).forShot(vm.session.id, shot.id);
+    final notes = _sessionMode
+        ? CommentsRepository(store.db).forSession(vm.session.id)
+        : (shot == null
+            ? const <Comment>[]
+            : CommentsRepository(store.db).forShot(vm.session.id, shot.id));
+    final templateService = ShotNoteTemplatesService(store.db);
+    final direction =
+        (_sessionMode || shot == null) ? '' : ShotNoteTemplatesService.directionForShot(shot.xMm, shot.yMm);
+    final templates = templateService.suggestions(direction: direction, limit: 10);
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -121,20 +159,57 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall),
             ),
+          // Отзыв 21: готовые шаблоны-кнопки (не больше 10). Для выстрела
+          // вправо/влево первой идёт фраза про стойку правее/левее мишени.
+          // «Шаблоны ИИ» — попросить ИИ дополнить набор по истории заметок.
+          if (vm.canEditShots || _sessionMode)
+            SizedBox(
+              height: 38,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final t in templates)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(t.text, style: const TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          _ctl.value = TextEditingValue(
+                            text: t.text,
+                            selection: TextSelection.collapsed(offset: t.text.length),
+                          );
+                          templateService.registerUse(t.id);
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.auto_awesome, size: 14),
+                    label: Text(_generating ? tr('Подбираю…') : tr('Шаблоны ИИ')),
+                    onPressed: _generating ? null : _generateTemplates,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
           Row(children: [
             Expanded(
               child: TextField(
                 controller: _ctl,
-                enabled: shot != null,
+                enabled: _sessionMode || shot != null,
                 minLines: 1,
                 maxLines: 3,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _save(vm),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: shot == null
-                      ? tr('Сначала сделайте выстрел')
-                      : tr('Отметка к выстрелу'),
+                  hintText: _sessionMode
+                      ? tr('Отзыв к тренировке')
+                      : (shot == null
+                          ? tr('Сначала сделайте выстрел')
+                          : tr('Отметка к выстрелу')),
                   // Крупное скругление у рамки и подсказки «Сначала сделайте
                   // выстрел» (отзывы 22.11, №4) — см. _noteBorder.
                   border: _noteBorder,
@@ -146,9 +221,27 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
                   // (отзывы 22.11, №16).
                   filled: true,
                   fillColor: cs.surfaceContainer,
-                  suffixIcon: IconButton(
-                    icon: Icon(Icons.send, color: cs.primary),
-                    onPressed: shot == null ? null : () => _save(vm),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: _sessionMode
+                            ? tr('Отзыв к тренировке — переключить на отзыв к выстрелу')
+                            : tr('Отзыв к выстрелу — переключить на отзыв к тренировке'),
+                        icon: Icon(
+                            _sessionMode
+                                ? Icons.flag_outlined
+                                : Icons.my_location_outlined,
+                            color: cs.primary),
+                        onPressed: () =>
+                            setState(() => _sessionMode = !_sessionMode),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.send, color: cs.primary),
+                        onPressed:
+                            (_sessionMode || shot != null) ? () => _save(vm) : null,
+                      ),
+                    ],
                   ),
                 ),
               ),

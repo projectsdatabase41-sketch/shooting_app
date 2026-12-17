@@ -98,15 +98,91 @@ class NewsService {
   static List<NewsItem> _parseList(Object? raw) => (raw as List? ?? const [])
       .whereType<Map>()
       .map((m) => NewsItem(
-            title: '${m['title'] ?? ''}',
+            // Отзыв 21: в RSS заголовок и описание приходят с HTML-разметкой
+            // и сущностями (&nbsp;, &laquo;). Раньше теги показывались в
+            // карточках как текст — «вижу в виде кода html».
+            title: plainText('${m['title'] ?? ''}'),
             link: '${m['link'] ?? ''}',
             source: '${m['source'] ?? ''}',
             image: '${m['image'] ?? ''}',
             date: '${m['date'] ?? ''}',
-            summary: '${m['summary'] ?? ''}',
+            summary: plainText('${m['summary'] ?? ''}'),
           ))
       .where((i) => i.title.isNotEmpty)
       .toList();
+
+  /// HTML из RSS → обычный текст для показа в карточке новости.
+  ///
+  /// Убирает теги (включая блоки script/style целиком и оборванный тег на
+  /// конце обрезанного summary), CDATA-обёртку, раскрывает именованные и
+  /// числовые HTML-сущности, схлопывает пробелы. Разметку не рендерим:
+  /// безопаснее и не зависим от сторонних виджетов.
+  @visibleForTesting
+  static String plainText(String raw) {
+    if (raw.isEmpty) return raw;
+    var s = raw.replaceAll('<![CDATA[', '').replaceAll(']]>', '');
+    s = s.replaceAll(
+        RegExp(r'<(script|style)\b[^>]*>.*?</\1\s*>',
+            caseSensitive: false, dotAll: true),
+        ' ');
+    // Обычные теги и комментарии.
+    s = s.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ' ');
+    s = s.replaceAll(RegExp(r'<[^>]*>'), ' ');
+    // Оборванный тег без закрывающей скобки (summary режут по лимиту).
+    s = s.replaceAll(RegExp(r'<[^>]*$'), ' ');
+    s = _decodeEntities(s);
+    // Тег заменяем пробелом, поэтому перед знаком препинания он мог остаться:
+    // «выиграла этап .» → «выиграла этап.».
+    return s
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAllMapped(RegExp(r'\s+([.,;:!?…)»])'), (m) => m.group(1)!)
+        .trim();
+  }
+
+  static const _entities = <String, String>{
+    'nbsp': ' ',
+    'amp': '&',
+    'lt': '<',
+    'gt': '>',
+    'quot': '"',
+    'apos': "'",
+    'laquo': '«',
+    'raquo': '»',
+    'lsquo': '‘',
+    'rsquo': '’',
+    'ldquo': '“',
+    'rdquo': '”',
+    'ndash': '–',
+    'mdash': '—',
+    'hellip': '…',
+    'copy': '©',
+    'reg': '®',
+    'deg': '°',
+    'bull': '•',
+    'middot': '·',
+    'times': '×',
+    'minus': '−',
+  };
+
+  static String _decodeEntities(String s) {
+    String code(int? cp) {
+      if (cp == null || cp <= 0 || cp > 0x10FFFF) return '';
+      try {
+        return String.fromCharCode(cp);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    return s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]+);'), (m) {
+      final e = m.group(1)!;
+      if (e.startsWith('#x') || e.startsWith('#X')) {
+        return code(int.tryParse(e.substring(2), radix: 16));
+      }
+      if (e.startsWith('#')) return code(int.tryParse(e.substring(1)));
+      return _entities[e.toLowerCase()] ?? m.group(0)!;
+    });
+  }
 
   // Отзыв 25.11 (eabeec17): дубли из двух источников.
   /// Лента собирается из двух источников: воркер отдаёт сетевой ответ, а

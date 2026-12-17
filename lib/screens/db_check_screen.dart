@@ -85,16 +85,6 @@ class _DbCheckScreenState extends State<DbCheckScreen> {
       ...?_tables?.entries.where((e) => !e.value).map((e) => e.key),
       ...?_functions?.entries.where((e) => !e.value).map((e) => '${e.key}()'),
     ];
-    Widget group(String title, Map<String, bool> items) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text(title, style: theme.textTheme.titleSmall)),
-          for (final e in items.entries)
-            ListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              leading: Icon(e.value ? Icons.check_circle : Icons.cancel_outlined, color: e.value ? Colors.green : theme.colorScheme.error, size: 20),
-              title: Text(e.key),
-            ),
-        ]);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(title: Text(tr('Проверка базы'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
@@ -120,19 +110,10 @@ class _DbCheckScreenState extends State<DbCheckScreen> {
                       ),
                     ),
                   ),
-                  if (missing.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                      child: Text(
-                        tr('Чего не хватает: {list}', {
-                          'list': missing.take(10).join(', ') +
-                              (missing.length > 10 ? ' …' : ''),
-                        }),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  group(tr('Таблицы'), _tables!),
-                  group(tr('Функции'), _functions!),
+                  // Отзыв 21: технический список таблиц и функций больше не
+                  // показываем — только короткий понятный статус выше.
+                  // Подробности (что именно не найдено) нужны лишь для
+                  // отладки и в обычном интерфейсе только пугали.
                 ],
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),

@@ -97,6 +97,9 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
     var friendId = friends.first.id;
     var space = 'shooting';
     var days = 90;
+    // Отзыв 21: бессрочный доступ — отдельная галочка, а не только ползунок
+    // «Срок, дней» с нулём в крайнем положении.
+    var indefinite = false;
     var label = TextEditingController(text: friends.first.nickname);
     var kind = 'coach';
     final ok = await showDialog<bool>(
@@ -131,19 +134,34 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
               onChanged: (v) => setS(() => space = v ?? 'shooting'),
             ),
             const SizedBox(height: 8),
-            Row(children: [
-              Text(days == 0 ? tr('Бессрочно') : tr('Срок, дней')),
-              Expanded(
-                child: Slider(
-                  min: 0,
-                  max: 365,
-                  divisions: 13,
-                  value: days.toDouble(),
-                  label: days == 0 ? tr('бессрочно') : '$days',
-                  onChanged: (v) => setS(() => days = v.round()),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: indefinite,
+              title: Text(tr('Бессрочный доступ')),
+              subtitle: Text(tr('Без срока — отозвать можно в любой момент'),
+                  style: Theme.of(ctx).textTheme.labelSmall),
+              onChanged: (v) => setS(() {
+                indefinite = v ?? false;
+                if (indefinite) days = 0;
+                if (!indefinite && days == 0) days = 90;
+              }),
+            ),
+            if (!indefinite)
+              Row(children: [
+                Text(tr('Срок, дней')),
+                Expanded(
+                  child: Slider(
+                    min: 0,
+                    max: 365,
+                    divisions: 13,
+                    value: days.toDouble(),
+                    label: '$days',
+                    onChanged: (v) => setS(() => days = v.round()),
+                  ),
                 ),
-              ),
-            ]),
+              ]),
           ]),
           actions: [
             TextButton(
@@ -286,7 +304,7 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
                             color: cs.primary),
                         title: Text('${r['label']}'),
                         subtitle: Text(
-                            '${_kindTitle('${r['kind']}')} · ${r['revoked_at'] != null ? tr('отозван') : tr('до {d}', {'d': '${r['expires_at']}'.split('T').first})}'),
+                            '${_kindTitle('${r['kind']}')} · ${r['revoked_at'] != null ? tr('отозван') : (r['expires_at'] == null ? tr('бессрочно') : tr('до {d}', {'d': '${r['expires_at']}'.split('T').first}))}'),
                         trailing: r['revoked_at'] != null
                             ? null
                             : IconButton(

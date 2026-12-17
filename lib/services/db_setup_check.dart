@@ -39,6 +39,11 @@ class DbSetupCheck {
     'comments', 'training_notes', 'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs',
     'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots',
     'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat', 'devices', 'series', 'shot_samples', 'chat_backup',
+    // Отзыв 21: проверка должна замечать и таблицы здоровья/питания/инбокса —
+    // раньше без них она писала «Всё на месте», а приложение потом сообщало
+    // «нет таблицы nutrition_meals» (синхронизация питания и инбокса).
+    'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results',
+    'health_inbox',
   ];
 
   static const functions = <String>[

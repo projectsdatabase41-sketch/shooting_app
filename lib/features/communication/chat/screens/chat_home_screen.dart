@@ -622,22 +622,13 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
         ));
     return Scaffold(
       extendBodyBehindAppBar: true,
-      // Ревью Синего: шапки мессенджера к одной капсуле — «назад» внутри
-      // заголовка, как у чата, а не отдельной кнопкой сбоку.
+      // Отзыв 21: в шапке остаётся одна кнопка «назад» — отдельная левая
+      // стеклянная (её рисует GlassHeader). Стрелку внутри капсулы заголовка
+      // убрали: выходило две кнопки «назад» рядом.
       appBar: GlassHeader(
-        title: Row(mainAxisSize: MainAxisSize.min, children: [
-          InkWell(
-            onTap: () => ChatHomeScreen.close(context),
-            borderRadius: BorderRadius.circular(20),
-            child: const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: BoldIcon(Icons.arrow_back),
-            ),
-          ),
-          Text(tr('Мессенджер'),
+        title: Text(tr('Мессенджер'),
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
-        ]),
         // Меню (шторка с профилем, контактами, настройками) — справа, после широкой шапки.
         actions: [
           Builder(

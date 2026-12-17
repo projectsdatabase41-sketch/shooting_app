@@ -81,6 +81,20 @@ class _NutritionScreenState extends State<NutritionScreen> {
     ));
   }
 
+  /// Отзыв 21: синхронизация питания свайпом сверху вниз — в обе стороны:
+  /// отправляем локальное в свою базу и забираем новое с других устройств.
+  Future<void> _refreshSync() async {
+    final sync = PersonalHealthSync(context.read<AppDataStore>().db);
+    final pushError = await sync.push();
+    final pullError = await sync.pull();
+    if (!mounted) return;
+    _reload();
+    final error = pullError ?? pushError;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ?? tr('Синхронизировано: отправлено и загружено')),
+    ));
+  }
+
   Future<void> _analyze() async {
     final meal = await showDialog<NutritionMeal>(
       context: context,
@@ -144,55 +158,77 @@ class _NutritionScreenState extends State<NutritionScreen> {
       appBar: GlassHeader(
         title: Text(tr('Питание · калории')),
         actions: [
-          // Синхронизация с личной базой (BYOS): питание, блюда и физупражнения
-          // по схеме из ревью Синего. Только по действию человека.
-          IconButton(
-            tooltip: tr('Своя база: отправить и загрузить'),
-            onPressed: _sync,
-            icon: const Icon(Icons.cloud_sync_outlined),
+          // Отзыв 21: вместо четырёх кнопок в шапке — одна основная
+          // («Анализатор калорий») и меню «⋮» с остальными действиями.
+          PopupMenuButton<String>(
+            tooltip: tr('Ещё'),
+            position: PopupMenuPosition.under,
+            onSelected: (v) {
+              switch (v) {
+                case 'sync':
+                  _sync();
+                case 'refresh':
+                  _refreshSync();
+                case 'repeat':
+                  _repeatLast();
+                case 'dishes':
+                  _dishes();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                  value: 'sync',
+                  child: Text(tr('Своя база: отправить и загрузить'))),
+              PopupMenuItem(
+                  value: 'refresh',
+                  child: Text(tr('Синхронизировать сейчас (в обе стороны)'))),
+              if (_items.isNotEmpty)
+                PopupMenuItem(
+                    value: 'repeat', child: Text(tr('Повторить последний приём'))),
+              PopupMenuItem(value: 'dishes', child: Text(tr('Мои блюда'))),
+            ],
+            child: const GlassCircleButton(icon: BoldIcon(Icons.more_vert)),
           ),
-          if (_items.isNotEmpty)
-            IconButton(
-              tooltip: tr('Повторить последний приём'),
-              onPressed: _repeatLast,
-              icon: const Icon(Icons.repeat),
-            ),
-          IconButton(
-            tooltip: tr('Мои блюда'),
-            onPressed: _dishes,
-            icon: const Icon(Icons.restaurant_menu),
-          ),
+          const SizedBox(width: 8),
           // Отзыв 19: «Добавить вручную» и «Анализатор калорий» открывали один
           // и тот же диалог с записью в базу — оставлена одна кнопка.
-
-          IconButton(
+          GlassCircleButton(
             tooltip: tr('Анализатор калорий'),
-            onPressed: _analyze,
+            onTap: _analyze,
             icon: const Icon(Icons.calculate_outlined),
           ),
         ],
       ),
       body: AppBackdrop(
         kind: 'settings',
-        child: _items.isEmpty
-            ? _empty(theme)
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                    16,
-                    MediaQuery.paddingOf(context).top +
-                        GlassHeader.height +
-                        12,
-                    16,
-                    32),
-                children: [
-                  _summaryCard(theme, cs),
-                  const SizedBox(height: 12),
-                  for (final m in _items) ...[
-                    _mealCard(theme, cs, m),
-                    const SizedBox(height: 10),
+        child: RefreshIndicator(
+          onRefresh: _refreshSync,
+          child: _items.isEmpty
+              ? LayoutBuilder(
+                  builder: (ctx, box) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(height: box.maxHeight, child: _empty(theme)),
+                  ),
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                      16,
+                      MediaQuery.paddingOf(context).top +
+                          GlassHeader.height +
+                          12,
+                      16,
+                      32),
+                  children: [
+                    _summaryCard(theme, cs),
+                    const SizedBox(height: 12),
+                    for (final m in _items) ...[
+                      _mealCard(theme, cs, m),
+                      const SizedBox(height: 10),
+                    ],
                   ],
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }

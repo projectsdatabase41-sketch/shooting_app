@@ -61,6 +61,12 @@ class AiMessage {
   /// эфемерный, см. докстринг класса), уходит модели один раз, при отправке.
   final Uint8List? imageBytes;
 
+  /// Вопрос надиктован голосом (распознанная речь, а не набранный текст).
+  /// Видимый пузырь не меняется; модели этот вопрос уходит с пояснением,
+  /// что это расшифровка голоса и в ней возможны ошибки распознавания
+  /// (отзыв 21), чтобы ИИ мог логически их заметить и переспросить.
+  final bool fromVoice;
+
   const AiMessage({
     required this.fromUser,
     required this.text,
@@ -80,6 +86,7 @@ class AiMessage {
     this.model3d,
     this.pdfAction,
     this.imageBytes,
+    this.fromVoice = false,
   });
 
   AiMessage copyWith(
@@ -102,7 +109,16 @@ class AiMessage {
         appearanceApplied: appearanceApplied ?? this.appearanceApplied,
         model3d: model3d,
         pdfAction: pdfAction,
+        imageBytes: imageBytes,
+        fromVoice: fromVoice,
       );
+
+  /// Текст вопроса для модели. Голосовой вопрос получает пояснение о
+  /// расшифровке (отзыв 21), набранный — уходит как есть.
+  String get textForModel => fromUser && fromVoice
+      ? '[Голосовой ввод: ниже — расшифровка речи, возможны ошибки распознавания. '
+          'Учитывай это, при необходимости переспроси или уточни.]\n$text'
+      : text;
 }
 
 /// Состояние разговора с ассистентом.
@@ -196,9 +212,9 @@ class AiChatViewModel extends ChangeNotifier {
     if (index < 0 || index >= messages.length) return;
     final message = messages[index];
     if (!message.fromUser) return;
-    final text = message.text;
+    final fromVoice = message.fromVoice;
     removeFrom(index);
-    await send(text);
+    await send(message.text, voice: fromVoice);
   }
 
   /// Как [retryFrom], но с ИЗМЕНЁННЫМ текстом вопроса (пункт 6 списка
@@ -212,7 +228,7 @@ class AiChatViewModel extends ChangeNotifier {
 
   /// [image] — фото к вопросу (кнопка-скрепка в чате, только когда активна
   /// модель со зрением, см. `_ModelPickerButton`/`AiSettings.chatModelChoice`).
-  Future<void> send(String text, {Uint8List? image}) async {
+  Future<void> send(String text, {Uint8List? image, bool voice = false}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _busy) return;
 
@@ -228,7 +244,7 @@ class AiChatViewModel extends ChangeNotifier {
       return;
     }
 
-    messages.add(AiMessage(fromUser: true, text: trimmed, imageBytes: image));
+    messages.add(AiMessage(fromUser: true, text: trimmed, imageBytes: image, fromVoice: voice));
     _busy = true;
     // Режим чата выбирается кнопками Fast / Normal / Think. Think начинается
     // с анализа вопроса, остальные — сразу с поиска.
@@ -284,7 +300,7 @@ class AiChatViewModel extends ChangeNotifier {
           catalog: mode == 'fast' ? const [] : await knowledge.catalogTitles());
       final history = <({String role, String text})>[
         for (final m in _recent())
-          (role: m.fromUser ? 'user' : 'assistant', text: m.text),
+          (role: m.fromUser ? 'user' : 'assistant', text: m.textForModel),
       ];
       final askedAt = DateTime.now();
       var contextBlock = ctx.buildContextBlock(askedAt);
