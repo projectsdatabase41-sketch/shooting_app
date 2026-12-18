@@ -121,3 +121,9 @@
 - В SQL Editor (под `request.jwt.claims` тестового владельца) вызван `public.finals_save_result('smoke-finals-test', record, shots)` с record (format rifle_10m, standings с user=true, place=1, total=9.5) и двумя выстрелами в `p_shots`.
 - Проверка: `finals_my_results` — `my_place=1`, `my_total=9.5`, `format_id=rifle_10m`; `finals_shots` — `shot_count=2`, `athlete_name='Smoke'` (имя взято из standings по `who`). RPC идемпотентно пересобирает выстрелы финала.
 - Временные строки удалены (`res_left=0`, `shots_left=0`), `request.jwt.claims` сброшен.
+
+### 8.5. Раунд 21 — smoke-тест `finals_publish_result` в публичной базе (пройден)
+
+- В SQL Editor публичной базы (под `request.jwt.claims` тестового инициатора `…cc01`) дважды вызван `public.finals_publish_result('smoke-public-final', record, shots, officials, 'Хозяин Финала')`. Результат в `finals_publications`: `host_name='Хозяин Финала'`, `format_id='rifle_10m'`, `finals_public_shots` — 2, `finals_public_officials` — 3 (`judge: Пётр Судья`, `helper: Анна Помощник`, третий помощник «Иван 123 petr@x.ru» очищен от цифр/@ до букв с точкой — правило «буквы, пробел, дефис, точка» работает; кириллица сохраняется). Повторный вызов обновил ту же строку (PK session_id), дублей нет.
+- Попытка опубликовать тот же `session_id` от другого пользователя (`…dd01`) отклонена: `ERROR 42501: already published by another host` — защита от повторной публикации работает.
+- Временные строки удалены; после `delete from finals_publications where session_id=…` каскад убрал выстрелы и официальных лиц: `pub_left=0`, `shots_left=0`, `off_left=0`; `request.jwt.claims` сброшен.
