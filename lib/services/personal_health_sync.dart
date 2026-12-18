@@ -286,10 +286,16 @@ class PersonalHealthSync {
         final hasDeleted = _hasColumn(t.local, 'deleted_at');
         final cursor = _cursor(t.remote);
         final cols = '${t.columns.join(', ')},updated_at,deleted_at';
+        // Отзывы 24 (записи 10, 14): «+» в cursor (2026-12-18T10:00:00+00:00)
+        // в query отправлялся как «+» — сервер трактует его как пробел и
+        // отвечает 400 «invalid input syntax for type timestamp». Кодируем.
+        final cursorParam = cursor == null
+            ? ''
+            : '&updated_at=gte.${Uri.encodeQueryComponent(cursor)}';
         final res = await client.get(
           Uri.parse('${auth.url}/rest/v1/${t.remote}'
               '?owner_id=eq.$owner&select=$cols'
-              '${cursor == null ? '' : '&updated_at=gte.$cursor'}'
+              '$cursorParam'
               '&order=updated_at.asc&limit=1000'),
           headers: headers,
         ).timeout(const Duration(seconds: 20));
