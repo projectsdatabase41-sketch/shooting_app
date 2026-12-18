@@ -1178,17 +1178,28 @@ function showToast(message) {
 // приложив настоящую линейку к экрану, человек подгоняет зум до совпадения.
 // ---------------------------------------------------------------------------
 let rulerOn = false;
-function updateRuler() {
-  if (!rulerOn || !dom.rulerLabel) return;
+// Отзыв 24 (запись 13): у модели бывает неверный масштаб (шляпка М4 — 17 мм
+// вместо 7). Даём откалибровать: пользователь вводит, сколько миллиметров
+// полоса реально занимает по настоящей линейке, множитель хранится локально.
+const RULER_CAL_KEY = 'nexus_ruler_calibration';
+function rulerCalibration() {
+  const v = Number(localStorage.getItem(RULER_CAL_KEY) || 1);
+  return Number.isFinite(v) && v > 0.01 && v < 100 ? v : 1;
+}
+function rulerRawMm() {
   const h = renderer.domElement.clientHeight || 1;
   // Перспектива: размер видимой области в плоскости цели.
   const dist = camera.position.distanceTo(controls.target);
   const worldPerPx = (2 * dist * Math.tan((camera.fov * Math.PI / 180) / 2)) / h;
-  const mm = 200 * worldPerPx; // на высоту полосы 200 px
+  return 200 * worldPerPx; // на высоту полосы 200 px
+}
+function updateRuler() {
+  if (!rulerOn || !dom.rulerLabel) return;
+  const mm = rulerRawMm() * rulerCalibration();
   dom.rulerLabel.textContent = `${formatNumber(mm)} мм`;
 }
 
-function setRuler(on) {
+function setRulerBase(on) {
   rulerOn = on;
   if (dom.ruler) dom.ruler.hidden = !on;
   dom.rulerBtn?.classList.toggle('is-on', on);
@@ -1198,6 +1209,25 @@ function setRuler(on) {
 dom.rulerBtn?.addEventListener('click', () => setRuler(!rulerOn));
 controls.addEventListener('change', () => { if (rulerOn) updateRuler(); });
 window.addEventListener('resize', () => { if (rulerOn) updateRuler(); });
+const rulerCalInput = document.getElementById('ruler-cal-input');
+rulerCalInput?.addEventListener('change', () => {
+  const original = Number(String(rulerCalInput.value).replace(',', '.'));
+  if (!Number.isFinite(original) || original <= 0) return; // пусто — не трогаем
+  const raw = rulerRawMm();
+  if (!Number.isFinite(raw) || raw <= 0) return;
+  const factor = original / raw;
+  if (factor > 0.01 && factor < 100) {
+    localStorage.setItem(RULER_CAL_KEY, String(factor));
+    updateRuler();
+  }
+});
+// Показываем текущее фактическое значение при включении линейки.
+function setRuler(on) {
+  setRulerBase(on);
+  if (on && rulerCalInput) {
+    rulerCalInput.value = String(Number((rulerRawMm() * rulerCalibration()).toFixed(2)));
+  }
+}
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
   // Google Диске), ни время генерации. Только состав модели.
@@ -1855,4 +1885,3 @@ const modelUrl = params.get('model') || params.get('url');
 if (modelUrl) {
   loadUrl(modelUrl, params.get('name') || undefined);
 }
-
