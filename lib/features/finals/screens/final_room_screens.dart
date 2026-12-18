@@ -14,6 +14,7 @@ import '../../../finals/final_run.dart';
 import '../../../finals/finals_net.dart';
 import '../../../finals/finals_repository.dart';
 import '../logic/finals_persistence.dart';
+import '../logic/finals_public_publisher.dart';
 import '../../../finals/finals_session_service.dart';
 import '../../../i18n/i18n.dart';
 import '../../../models/chat_contact.dart';
@@ -1439,7 +1440,30 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
         ..['public'] = isPublic;
       FinalComparison.ofRecord(widget.store.sessions, rec, exercises: widget.store.exercises).writeTo(rec);
       FinalsRepository(widget.store.db).save(rec);
+      // Решения 18.12.2026: протокол и каждый выстрел — в личную базу
+      // инициатора (finals_my_results, finals_shots).
+      final hshots = (rec['shots'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      unawaited(FinalsPersistence(widget.store.db).saveResult(
+        sessionId: widget.sessionId,
+        record: rec,
+        shots: hshots,
+      ));
       if (isPublic) {
+        // Публичный финал — копия в общую базу: протокол, каждый выстрел,
+        // имена судей (роль coach) и помощников (роль helper) — только имя и
+        // фамилия, сервер очистит лишние символы. Идемпотентно (session_id PK).
+        final officials = [
+          for (final mm in widget.members)
+            if (mm.role == FinalsRole.coach || mm.role == FinalsRole.helper)
+              {
+                'role': mm.role == FinalsRole.coach ? 'judge' : 'helper',
+                'name': mm.name,
+              },
+        ];
+        unawaited(_publishPublicFinal(rec, hshots, officials));
         if (widget.boardId != null) {
           _board.update(widget.boardId!, status: 'finished', top: [
             for (final st in (rec['standings'] as List).cast<Map<String, dynamic>>().take(8))
@@ -1457,6 +1481,22 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
       });
     }
     setState(() {});
+  }
+
+  Future<void> _publishPublicFinal(
+      Map<String, dynamic> rec,
+      List<Map<String, dynamic>> shots,
+      List<Map<String, dynamic>> officials) async {
+    try {
+      final r = await FinalsPublicPublisher(widget.store.db).publish(
+          sessionId: widget.sessionId,
+          record: rec,
+          shots: shots,
+          officials: officials);
+      if (!r.ok) debugPrint('finals publish: ${r.error}');
+    } catch (e) {
+      debugPrint('finals publish: $e');
+    }
   }
 
   /// Тир каждого участника и связь тиров: «на связи / всего» (устройство на связи, если подавало признак жизни
