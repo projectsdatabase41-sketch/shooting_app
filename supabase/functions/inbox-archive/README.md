@@ -38,6 +38,8 @@ $$);
 
 **Фактически сделано (18.12.2026):** функция `inbox-archive` задеплоена через Supabase Dashboard (Edge Functions → Editor) в личный проект `fiwpmxfonmyadatggtuj`; секрет `CRON_SECRET` добавлен в Edge Function Secrets; ручной вызов `POST .../functions/v1/inbox-archive` с заголовками `apikey`, `Authorization: Bearer <publishable key>`, `x-cron-secret` вернул `200 {"ok":true,"processed":0,"checked":0}`; в личной базе создана задача `pg_cron` `nexus-inbox-archive` с расписанием `*/3 * * * *`, `timeout_milliseconds := 30000`, первый запуск — `succeeded`.
 
+**Проверено в 12:36–12:38 (18.12.2026):** планировщик вызвал функцию сам — `net._http_response`: последний `status_code = 200`, `timed_out = false`, `error_msg = NULL`, успешных ответов уже 2; в команде `cron.job` есть `timeout_milliseconds := 30000`. До добавления таймаута (5 с по умолчанию) запросы падали в `Timeout of 5000 ms reached` — холодный старт функции дольше 5 с.
+
 Вариант 2 — внешний планировщик (cron-job.org, GitHub Actions и т. п.): POST на `https://<project-ref>.supabase.co/functions/v1/inbox-archive` с заголовком `x-cron-secret: <CRON_SECRET>` каждые 3 минуты.
 
 ## Ручной вызов
