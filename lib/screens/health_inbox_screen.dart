@@ -410,6 +410,15 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
         note: 'разметка встроенным ИИ',
         model: 'app-ai',
       );
+      // Триггер мог не принять строку (например, NOT NULL в целевой таблице
+      // или ошибка прав) — тогда status будет needs_review. В этом случае
+      // возвращаемся к локальному пути, чтобы запись не потерялась.
+      final rows = await auth.rest(
+          'GET', 'inbox_items?id=eq.$inboxId&select=status');
+      final state = rows is List && rows.isNotEmpty && rows.first is Map
+          ? '${(rows.first as Map)['status']}'
+          : '';
+      if (state != 'applied') return false;
       await PersonalHealthSync(db).pull();
       return true;
     } catch (_) {
