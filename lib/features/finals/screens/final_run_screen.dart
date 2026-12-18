@@ -891,8 +891,10 @@ class _ShotPadState extends State<ShotPad> {
         // Лупа ВСЕГДА над пальцем и поверх всех окон (в верхнем слое экрана), не прыгает вниз:
         // у самого верха экрана просто упирается в его край.
         final g = origin + f;
-        final cx = g.dx.clamp(_loupe / 2, screen.width - _loupe / 2);
-        final cy = math.max(g.dy - _gap, safeTop + _loupe / 2);
+    // Отзыв 22 (п.2): лупа следует за пальцем без прижатия к краям экрана —
+    // может спокойно уходить за экран.
+    final cx = g.dx;
+    final cy = g.dy - _gap;
         final kz = _loupe / 2 * _zoom / widget.face.faceRadiusMm;
         final pan = Offset(-mm.dx * kz, mm.dy * kz); // точка выстрела — в центре лупы
         final lc = Offset(_loupe / 2, _loupe / 2) + pan;
@@ -1835,4 +1837,3 @@ class _ResultVoiceState extends State<_ResultVoice> {
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
-

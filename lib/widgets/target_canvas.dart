@@ -254,8 +254,10 @@ class _TargetCanvasState extends State<TargetCanvas> {
     // верх холста: он и так ниже статус-бара и верхней панели тренировки
     // (аналог safeTop финала), и лупа не должна прятаться под панелью.
     final g = origin + f;
-    final cx = g.dx.clamp(_loupeSize / 2, screen.width - _loupeSize / 2);
-    final cy = math.max(g.dy - _loupeGap, math.max(safeTop, origin.dy) + _loupeSize / 2);
+    // Отзыв 22 (п.2): лупа не ограничена ни рамками мишени, ни краями
+    // экрана — она просто следует за пальцем и спокойно уходит за экран.
+    final cx = g.dx;
+    final cy = g.dy - _loupeGap;
     final kz = _loupeSize / 2 * _loupeZoom(vm) / vm.face.faceRadiusMm;
     // Точка выстрела — в центре лупы. Знак по Y: в мм ось вверх, на экране
     // вниз, поэтому pan.dy = +mm.dy.
