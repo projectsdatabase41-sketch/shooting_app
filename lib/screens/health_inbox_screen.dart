@@ -283,6 +283,12 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     );
     if (ok != true) return;
 
+    // Решения 18.12.2026: встроенный ИИ размечает так же, как внешний, — пишет
+    // ai-поля строки inbox_items в Supabase; строку в целевую таблицу переносит
+    // SQL-триггер inbox_apply(), приложение забирает её через pull(). Без
+    // подключённой базы/строки inbox — старый локальный путь ниже.
+    final viaInbox = await _classifyViaInbox(note, s);
+    if (!viaInbox) {
     switch (s.targetType) {
       case 'fitness_workout':
         _fitness.save(FitnessWorkout(
@@ -323,6 +329,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
           updatedAt: DateTime.now(),
         ));
     }
+    }
     _repo.decide(s.id, 'accepted');
     final appliedNote = InboxNote(
       id: note.id,
@@ -333,8 +340,81 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     );
     _repo.saveNote(appliedNote);
     unawaited(_pushInboxToSupabase(appliedNote, update: true));
-    unawaited(_pushHealthAfterAiSort());
+    if (!viaInbox) unawaited(_pushHealthAfterAiSort());
     _reload();
+  }
+
+  /// Разметка встроенного ИИ в общий inbox (Supabase): target_table +
+  /// ai_payload → статус classified → SQL-триггер переносит строку в целевую
+  /// таблицу; затем pull() забирает результат в локальные таблицы.
+  /// Возвращает false, если пути нет/ошибка — тогда работает локальный путь.
+  Future<bool> _classifyViaInbox(InboxNote note, InboxSuggestion s) async {
+    try {
+      final db = context.read<AppDataStore>().db;
+      final auth = SupabaseAuthService(db);
+      if (!auth.hasBase || !auth.isSignedIn) return false;
+      final inboxId = InboxLocalMap.inboxIdFor(db, note.id);
+      if (inboxId == null) return false;
+      final p = s.payload;
+      final now = DateTime.now().toUtc().toIso8601String();
+      String target;
+      final Map<String, dynamic> payload;
+      switch (s.targetType) {
+        case 'fitness_workout':
+          target = 'fitness_workouts';
+          payload = {
+            'occurred_at': now,
+            'title': '${p['title'] ?? 'Тренировка'}',
+            'sets': (p['sets'] as num?)?.toInt() ?? 1,
+            'reps': (p['reps'] as num?)?.toInt() ?? 1,
+            'weight_kg': (p['weight_kg'] as num?)?.toDouble() ?? 0,
+          };
+        case 'nutrition_meal':
+          target = 'nutrition_meals';
+          payload = {
+            'occurred_at': now,
+            'description': '${p['description'] ?? 'Приём пищи'}',
+            'grams': (p['grams'] as num?)?.toDouble() ?? 0,
+            'kcal': (p['kcal'] as num?)?.toDouble() ?? 0,
+            'protein_g': (p['protein_g'] as num?)?.toDouble() ?? 0,
+            'fat_g': (p['fat_g'] as num?)?.toDouble() ?? 0,
+            'carbs_g': (p['carbs_g'] as num?)?.toDouble() ?? 0,
+            'confidence': s.confidence,
+            'source': 'inbox',
+          };
+        case 'self_report':
+          int scale(String k) =>
+              ((p[k] as num?)?.toInt() ?? 3).clamp(1, 5);
+          final d = DateTime.now();
+          target = 'self_reports';
+          payload = {
+            'day':
+                '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+            'mood': scale('mood'),
+            'energy': scale('energy'),
+            'sleep': scale('sleep'),
+            'stress': scale('stress'),
+            'pain': scale('pain'),
+            'appetite': scale('appetite'),
+            'focus': scale('focus'),
+            'note': note.rawText,
+          };
+        default:
+          return false;
+      }
+      await InboxService(db).classify(
+        inboxId,
+        targetTable: target,
+        payload: payload,
+        confidence: s.confidence,
+        note: 'разметка встроенным ИИ',
+        model: 'app-ai',
+      );
+      await PersonalHealthSync(db).pull();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Отзыв 21: после сортировки ИИ (применения предложения) созданная запись
