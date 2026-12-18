@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../i18n/i18n.dart';
 import '../../../services/push_service.dart';
 import '../../../services/supabase_auth_service.dart';
+import '../../../services/inbox_service.dart';
 import '../../../state/app_data_store.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../widgets/press_3d.dart';
@@ -147,49 +148,89 @@ class _AthleteTasksScreenState extends State<AthleteTasksScreen> {
     if (choice == 'task') await _create();
   }
 
-  /// Новый черновик задания: сохраняем локально и сразу отправляем в личную
-  /// базу (task_drafts) — чтобы его увидел внешний ИИ (ChatGPT и т. п.).
-  Future<void> _addDraft() async {
-    final db = context.read<AppDataStore>().db;
-    var d = await showDialog<TaskDraft>(
-        context: context, builder: (_) => const TaskDraftDialog());
-    if (d == null || !mounted) return;
-    // Отзыв 23 (уточнение 18.12): оригинал файла/фото — на Google Диск как
-    // достоверный носитель; в базе остаётся только текст 1:1 и ссылка.
-    final hadFile = d.filePath.isNotEmpty;
-    d = await archiveDraftAttachment(db, d);
+  void _snack(String text) {
     if (!mounted) return;
-    _draftsRepo.save(d);
-    setState(() => _drafts = _draftsRepo.list());
-    final err = await _draftsSync.push(d);
-    if (!mounted) return;
-    final noDrive = hadFile && d.driveUrl.isEmpty;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-          content: Text(err != null
-              ? tr('Черновик сохранён на устройстве, но не отправлен в базу: {e}',
-                  {'e': err})
-              : noDrive
-                  ? tr('Черновик сохранён. Файл не загружен на Google Диск (Диск не подключён или ошибка) — оригинал остался только на устройстве.')
-                  : tr('Черновик сохранён'))));
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Новый черновик задания (решения 18.12.2026): сырьё идёт в общий inbox
+  /// (`inbox_items`) личной базы, файл/фото — в Supabase Storage
+  /// (`inbox_files`), чтобы его увидел и мог разметить ИИ. Приложение сразу
+  /// размечает строку на `task_drafts` (target_table) — SQL-триггер
+  /// `inbox_apply()` переносит её в таблицу черновиков; файл затем
+  /// перемещает воркер (`drive_archive_queue`) на Google Диск или обратно на
+  /// устройство. Без подключённой базы черновик остаётся локально.
+  Future<void> _addDraft() async {
+    final db = context.read<AppDataStore>().db;
+    final auth = SupabaseAuthService(db);
+    final d = await showDialog<TaskDraft>(
+        context: context, builder: (_) => const TaskDraftDialog());
+    if (d == null || !mounted) return;
+    if (!auth.hasBase || !auth.isSignedIn) {
+      _draftsRepo.save(d);
+      if (mounted) setState(() => _drafts = _draftsRepo.list());
+      _snack(tr('Черновик сохранён на устройстве (личная база не подключена)'));
+      return;
+    }
+    final svc = InboxService(db);
+    String? fileId;
+    String? fileError;
+    if (d.filePath.isNotEmpty) {
+      try {
+        fileId =
+            await svc.uploadFileToStorage(d.filePath, originalName: d.fileName);
+      } catch (e) {
+        fileError = friendlyError(e);
+      }
+    }
+    try {
+      final itemId = await svc.addItem(
+        rawText: d.text,
+        transcript: d.transcript,
+        source: d.filePath.isNotEmpty
+            ? 'file'
+            : (d.transcript.isNotEmpty ? 'voice' : 'text'),
+        fileId: fileId,
+      );
+      await svc.classify(
+        itemId,
+        targetTable: 'task_drafts',
+        payload: {
+          'text': d.text,
+          'transcript': d.transcript,
+          'file_name': d.fileName,
+          'audio_ms': d.audioMs,
+          'status': 'new',
+        },
+        title: d.fileName.isNotEmpty ? d.fileName : null,
+        folder: 'shooting.tasks',
+        confidence: 1.0,
+        note: 'черновик задания из приложения',
+        model: 'app',
+      );
+      // Строку task_drafts создал SQL-триггер — забираем её в локальный кэш.
+      await _draftsSync.pull(_draftsRepo);
+      if (!mounted) return;
+      setState(() => _drafts = _draftsRepo.list());
+      InboxArchiveWorker.kick(db);
+      _snack(fileError != null
+          ? tr('Черновик сохранён, но файл не загружен в базу: {e}',
+              {'e': fileError})
+          : tr('Черновик сохранён'));
+    } catch (e) {
+      // База не приняла — не теряем: сохраняем локально.
+      _draftsRepo.save(d);
+      if (mounted) setState(() => _drafts = _draftsRepo.list());
+      _snack(tr('Черновик сохранён на устройстве, но не отправлен в базу: {e}',
+          {'e': friendlyError(e)}));
+    }
   }
 
   /// Открыть черновик в редакторе задания (с его текстом). Если задание
   /// отправлено — черновик считается собранным (status = converted).
   Future<void> _openDraft(TaskDraft d) async {
-    // Если при создании Диск был не подключён — пробуем загрузить оригинал
-    // сейчас, перед сборкой задания.
-    if (d.filePath.isNotEmpty && d.driveUrl.isEmpty) {
-      final archived = await archiveDraftAttachment(
-          context.read<AppDataStore>().db, d);
-      if (archived.driveUrl.isNotEmpty) {
-        d = archived;
-        _draftsRepo.save(d);
-        await _draftsSync.push(d);
-      }
-    }
-    if (!mounted) return;
     final sent =
         await openSelfTaskEditor(context, initialText: d.combinedText);
     if (sent == true) {

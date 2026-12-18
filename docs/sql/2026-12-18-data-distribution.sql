@@ -32,7 +32,11 @@ insert into public.inbox_targets (table_name, title, folder) values
   ('self_reports',     'Самочувствие за день',           'health.wellbeing'),
   ('health_records',   'Медкарта: запись',               'health.medical'),
   ('health_plans',     'План здоровья',                  'health.plans'),
-  ('test_results',     'Результат теста',                'health.plans')
+  ('test_results',     'Результат теста',                'health.plans'),
+  -- Черновик задания (идея задания текстом/голосом/файлом) тоже может
+  -- прийти через общий inbox: ИИ ставит target_table='task_drafts' и payload
+  -- с полями text/transcript/file_name; триггер вставит строку в task_drafts.
+  ('task_drafts',      'Черновик задания (идея для ИИ)', 'shooting.tasks')
 on conflict (table_name) do update
   set title = excluded.title, folder = excluded.folder, active = true;
 
@@ -369,6 +373,14 @@ insert into public.table_docs (entry_key, kind, title, body) values
 )
 on conflict (entry_key) do update
   set kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = now();
+
+-- Дополнение к инструкции task_drafts (созданной sql/task-drafts.sql):
+-- как создать черновик задания через общий inbox_items.
+update public.table_docs
+   set body = body || $more$
+
+Создание черновика задания через общий inbox (решения 18.12.2026): черновик можно положить как строку inbox_items (source='text'|'voice'|'file', raw_text — текст идеи, transcript — расшифровка голоса, file_id — файл из inbox_files) и разметить: target_table='task_drafts', ai_payload={"text":"...","transcript":"...","file_name":"...","audio_ms":0}, ai_folder='shooting.tasks', status='classified'. Триггер inbox_apply() сам вставит строку в task_drafts (id подставит алгоритм) и поставит файл в очередь drive_archive_queue (папка Nexus/Стрельба/Задания).$more$
+ where entry_key = 'task_drafts';
 
 -- Проверка: какие объекты созданы (все present = true)
 select name, exists (
