@@ -115,3 +115,9 @@
 - Приглашения и их токены живут только в памяти `FinalsInviteBook`; `_endSession()` (в т.ч. при досрочном «Завершить») вызывает `_host?.end()` (гостям уходит «ended») и `widget.book.erase()` — все токены/участники стираются, старые приглашения ничего не откроют. Секретный ключ канала нигде не сохраняется в базах и в таблицы результатов не пишется.
 - Старая схема `finals_sessions`/`finals_session_members`/`finals_events` (uuid) текущим потоком комнат не создаётся — очищать там нечего. `finals_board`/`finals_champions` (публичное табло и чемпионы) остаются как есть по решению владельца.
 - Результаты (`finals_my_results`, `finals_shots`, публичные `finals_publications`/`finals_public_shots`/`finals_public_officials`) при очистке подключения не затрагиваются — остаются навсегда.
+
+### 8.4. Раунд 20 — smoke-тест `finals_save_result` в личной базе (пройден)
+
+- В SQL Editor (под `request.jwt.claims` тестового владельца) вызван `public.finals_save_result('smoke-finals-test', record, shots)` с record (format rifle_10m, standings с user=true, place=1, total=9.5) и двумя выстрелами в `p_shots`.
+- Проверка: `finals_my_results` — `my_place=1`, `my_total=9.5`, `format_id=rifle_10m`; `finals_shots` — `shot_count=2`, `athlete_name='Smoke'` (имя взято из standings по `who`). RPC идемпотентно пересобирает выстрелы финала.
+- Временные строки удалены (`res_left=0`, `shots_left=0`), `request.jwt.claims` сброшен.
