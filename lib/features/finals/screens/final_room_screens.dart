@@ -13,6 +13,7 @@ import '../../../finals/final_engine.dart';
 import '../../../finals/final_run.dart';
 import '../../../finals/finals_net.dart';
 import '../../../finals/finals_repository.dart';
+import '../logic/finals_persistence.dart';
 import '../../../finals/finals_session_service.dart';
 import '../../../i18n/i18n.dart';
 import '../../../models/chat_contact.dart';
@@ -1652,6 +1653,18 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
     final store = context.read<AppDataStore>();
     FinalComparison.ofRecord(store.sessions, rec, exercises: store.exercises).writeTo(rec);
     FinalsRepository(store.db).save(rec);
+    // Решения 18.12.2026: протокол и КАЖДЫЙ выстрел отдельной строкой — в
+    // личную базу участника (finals_my_results, finals_shots). Результат
+    // остаётся у участника навсегда; данные подключения сюда не пишутся.
+    final fshots = (rec['shots'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    unawaited(FinalsPersistence(store.db).saveResult(
+      sessionId: widget.member.sessionId,
+      record: rec,
+      shots: fshots,
+    ));
     // Публичный финал: результат участника сам уходит в таблицу чемпионов.
     if (isPublic && widget.member.role == FinalsRole.athlete) {
       autoPublishFinal(store, rec).then((_) {}, onError: (_) {});
