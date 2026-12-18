@@ -1,0 +1,86 @@
+# Распределение сырых данных и файлов: Supabase → ИИ-разметка → SQL → Google Диск (черновик 18.12.2026)
+
+Идея владельца: пользователь пишет/диктует/прикрепляет как есть — всё падает «мусором» в одну строку в Supabase. ИИ (ChatGPT/Kimi через плагин Supabase или встроенный) читает сырые данные и **заполняет ячейки**: куда это относится (`table_name`) и структурированные поля. Как только ячейки заполнены, **алгоритм SQL** переносит данные в нужную таблицу. Файлы и фото тоже сначала попадают в Supabase (чтобы ИИ мог их скачать), ИИ даёт им человеческое имя и папку, а на Google Диск их отправляет **детерминированный алгоритм**, а не ИИ (ИИ может забыть/сгаллюцинировать). Ниже — предлагаемая схема, что и как лучше сделать.
+
+## 1. Слои
+
+```
+Телефон (APK/веб)                    Личная база Supabase (проект пользователя)                  Google Диск
+─────────────────                    ───────────────────────────────────────────────              ────────────
+текст/голос ──► inbox_items ───────►  status='new', raw_text (1:1), transcript
+фото/файл   ──► Storage bucket ────►  inbox_files (storage_path, original_name, mime, size, sha256)
+                                         │
+ИИ (Supabase-плагин) читает сырое ──────►│ UPDATE только ai-полей: target_table, ai_payload jsonb,
+                                         │ ai_title (человеческое имя файла), target_folder,
+                                         │ ai_confidence, ai_note; status='classified'
+                                         ▼
+                       ТРИГГЕР inbox_apply() (SQL, security definer):
+                         • target_table из белого списка → вызов обработчика (apply_*)
+                         • вставка строки в целевую таблицу (owner_id/created_at подставляет триггер)
+                         • статус 'applied', applied_row_id; при ошибке 'needs_review' + error
+                         • если есть файл → drive_archive_queue: status='pending', folder, name
+                                         │
+Телефонный воркер архивации ◄───────────┘  (раз в N минут/при запуске/возврате в приложение):
+   берёт из drive_archive_queue pending → читает файл (локально или из Storage) →
+   GDriveService: ensurePath('Nexus/<папка>') + put(имя) → PATCH: drive_file_id, drive_url,
+   status='archived'; удаляет объект из Storage (оригинал теперь на Диске).
+   Ошибка/нет Диска → строка остаётся pending/failed, файл хранится на телефоне, повтор позже.
+```
+
+## 2. Таблицы (эскиз)
+
+**`inbox_items`** — сырые записи (бардак). Пользовательские поля только пишутся; ИИ правит только `ai_*`.
+- `id uuid pk`, `owner_id uuid default auth.uid()`, `created_at timestamptz`, `source text` (`text|voice|photo|file`), `raw_text text`, `transcript text`, `file_id uuid null references inbox_files(id)`, `status text default 'new'` (`new|classified|applied|needs_review|rejected`).
+- AI-поля: `target_table text` (whitelist: `nutrition_meals`, `fitness_workouts`, `self_reports`, `health_records`, `notes`, `reminders`, `health_plans`, `test_results`, `nothing`), `ai_payload jsonb` (поля будущей строки), `ai_title text` (для файла: «Оливье с майонезом», «Договор с ООО “Контора”»), `ai_folder text` (папка на Диске из фиксированного списка: `Питание`, `Медкарта/Анализы`, `Тренировки`, `Договоры`, `Документы`, `Разное`), `ai_confidence numeric`, `ai_note text`, `ai_model text`.
+- Результат: `applied_at timestamptz`, `applied_row_id uuid`, `error text`.
+
+**`inbox_files`** — файлы (временное хранилище для ИИ + учёт архива).
+- `id uuid pk`, `owner_id`, `created_at`, `storage_path text` (bucket `inbox-files`, путь `<owner_id>/<id>.<ext>`), `original_name text`, `mime text`, `size int`, `sha256 text`.
+- `ai_title text` (переименовал ИИ), `ai_folder text`, `status text`: `uploaded` → `classified` → `archive_pending` → `archived` (или `archive_failed`, `local_only`).
+- `drive_file_id text`, `drive_url text`, `archived_at timestamptz`, `linked_table text`, `linked_row_id uuid`.
+
+**`drive_archive_queue`** (что и куда уходит на Диск) — отдельная таблица, как предложил владелец.
+- `id bigserial pk`, `owner_id`, `file_id uuid references inbox_files(id)`, `folder_path text` (например `Nexus/Медкарта/Анализы`), `file_name text`, `status text default 'pending'` (`pending|uploading|archived|failed`), `attempts int default 0`, `next_retry_at timestamptz`, `last_error text`, `drive_file_id text`, `drive_url text`, `created_at`, `archived_at`.
+- Заполняется триггером `inbox_apply()` (папка/имя = `ai_folder`/`ai_title`, иначе `original_name`/папка по `target_table`). Телефонный воркер (или Edge Function, см. §5) только исполняет очередь.
+
+**Реестр получателей `inbox_targets`** (таблица-белый список): `table_name pk`, `handler text` (имя функции/или `columns jsonb`), `folder text` (папка Диска по умолчанию). Добавить новую целевую таблицу = добавить строку + обработчик. Это защищает от того, что ИИ напишет в `target_table` что-то несуществующее.
+
+## 3. SQL-распределение (триггер)
+
+`AFTER UPDATE OF status, target_table, ai_payload ON inbox_items WHEN (new.status = 'classified')` → `inbox_apply()`:
+1. `target_table` берём из `inbox_targets`; если нет — `needs_review`, `error='unknown target'`.
+2. `ai_payload` проверяем: только ключи-колонки целевой таблицы (сверка с `information_schema.columns`), обязательные поля есть, числа/даты приводимы. `owner_id` = `owner_id` строки inbox, `id` = `gen_random_uuid()` (или из payload), `created_at`/`updated_at` = now()/не передаются.
+3. Вставка: проще и безопаснее — **отдельные обработчики на цель** (`apply_inbox_nutrition_meals(p_payload jsonb, p_owner uuid) returns uuid`, …), выбор по `handler` из реестра; динамический SQL с `format('%I')` по белому списку колонок — запасной вариант. Обработчик возвращает id вставленной строки.
+4. `applied_row_id`, `status='applied'`; если есть `file_id` → строка в `drive_archive_queue` (`pending`), затем `inbox_files.status='archive_pending'` (после архивации воркер ставит `archived` и удаляет объект из Storage).
+5. Любая ошибка → `status='needs_review'`, `error` (сырые данные и ответ ИИ не теряются, можно поправить и перезапустить: `status='classified'` снова).
+
+**Права ИИ.** Плагин Supabase ходит от имени пользователя (authenticated). Чтобы ИИ не мог писать в целевые таблицы и не мог испортить сырой текст: `REVOKE UPDATE` на `inbox_items` и выдать `GRANT UPDATE (target_table, ai_payload, ai_title, ai_folder, ai_confidence, ai_note, ai_model, status)` — column-level privileges Postgres; для `inbox_files` ИИ получает `UPDATE (ai_title, ai_folder, status)`; INSERT/DELETE в целевые таблицы у ИИ нет (вставку делает триггер `security definer`). Тогда «галлюцинация» ИИ ограничена: максимум неверная классификация, которую видно в `ai_*` и можно поправить; данные не теряются. Отдельный вариант — отдельная роль/ключ для ИИ (service-роль не давать).
+
+## 4. Файлы: где живут и как выбирают имя
+
+- При добавлении записи с фото/файлом приложение загружает файл в **Supabase Storage** (приватный bucket `inbox-files`) и создаёт `inbox_files` + `inbox_items.file_id`. Только после этого ИИ может скачать файл (Storage API / signed URL) и посмотреть его.
+- ИИ возвращает `ai_title` — человеческое имя («Оливье с майонезом», «Договор с ООО “Контора”.pdf») и `ai_folder`. Файл при этом остаётся в Storage до архивации.
+- «Ничего не показывать»: при подключённом Google Диске архивация идёт молча, пользователю не показываем очередь.
+- **Диск не подключён:** файл остаётся на телефоне (локальная копия — достоверный носитель), `inbox_files.status='local_only'` (или `archive_pending` без попыток); в Supabase — только текст 1:1 и метаданные. Когда Диск подключат — воркер дошлёт накопленное и обновит ссылки.
+- **Ошибка Диска:** файл остаётся на телефоне и в Storage (буфер), строка очереди — `failed`/`pending`, `attempts++`, `last_error`; ретраи с backoff при запуске/возврате в приложение; после успеха — `drive_file_id`, `drive_url`, `archived`, объект Storage удаляется (или помечается удалённым), в базе остаётся только текст 1:1 + ссылка на оригинал.
+- Альтернативный путь «ещё раз загрузить в Supabase и оттуда распределить файл»: если локальная копия потеряна, воркер берёт объект из Storage и отправляет его на Диск.
+
+## 5. Кто исполняет отправку на Диск
+
+- **Вариант A (рекомендую начать с него): воркер на телефоне.** В приложении уже есть `GDriveService` (Apps Script-мост, токен хранится зашифрованным локально). Воркер раз в несколько минут (и при запуске/возврате в приложение) забирает `drive_archive_queue` где `status in (pending, failed) and next_retry_at<=now`, загружает файл и патчит строки Supabase. Плюсы: не храним Google-токен в базе/облаке, работает офлайн-очередь. Минус: архив идёт, когда телефон с приложением в сети.
+- **Вариант B (позже, «чтобы работало без телефона»): Supabase Edge Function + Database Webhook.** Токен Google (refresh token) кладётся в Supabase Vault, Edge Function по webhook `drive_archive_queue INSERT` сама заливает на Диск и патчит строки. Полностью серверный алгоритм, но добавляет секрет Google в облако и требует развёртывания функции.
+- В обоих вариантах ИИ не участвует в загрузке на Диск.
+
+## 6. Что это меняет в уже сделанном
+
+- Сейчас (коммит `2827840`) черновики заданий: файл загружается на Диск с телефона, в базе только текст + `drive_file_id`/`drive_url`. По новой схеме: файл сначала в Supabase Storage (чтобы ИИ видел содержимое), ИИ даёт имя/папку, затем воркер (или Edge Function) архивирует на Диск и убирает бинарник из Storage; в базе — текст 1:1 + ссылка. `task_drafts` и `health_inbox` могут быть объединены в общий `inbox_items` (или остаться раздельными, но с общим механизмом `inbox_files` + `drive_archive_queue` + триггер).
+- Для `health_inbox` файлы уже сейчас уходят на Диск (`_uploadToDrive` в `lib/screens/health_inbox_screen.dart`) — но ссылка на Диск в базе не сохраняется; новая схема это исправляет.
+
+## 7. Вопросы, которые стоит решить перед реализацией
+
+1. Делаем **одну общую** таблицу `inbox_items` для всех заметок/черновиков (заметки, задания, медданные) или оставляем отдельные (`health_inbox`, `task_drafts`) с общими `inbox_files`/`drive_archive_queue`?
+2. Воркер архивации — **вариант A (телефон)** сразу, или сразу **B (Edge Function)**?
+3. Файл при подключённом Диске: удалять объект из Supabase Storage после архивации (в базе только текст + ссылка) — согласны? (Иначе Storage будет дублировать Диск.)
+4. Если Диск не подключён: файл остаётся только на телефоне (в Supabase Storage не грузим?), или всё же грузим в Storage, чтобы ИИ мог его прочитать, пока Диск не подключён?
+5. Кто такой «ИИ» для этих таблиц: только внешний (ChatGPT/Kimi через Supabase-плагин), или встроенный ассистент тоже размечает? (Схема одна и та же — column-level права.)
+6. Список папок на Диске и таблиц-получателей — предложенный выше или свой?
