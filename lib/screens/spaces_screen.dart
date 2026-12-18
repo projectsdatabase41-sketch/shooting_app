@@ -98,7 +98,19 @@ class SpacesScreen extends StatelessWidget {
                             ),
                             Switch(
                               value: SpaceSettings.isOn(db, s),
-                              onChanged: (v) => SpaceSettings.set(db, s, v),
+                              // Отзыв 22 (п.14): один выключатель на пространство.
+                              // Включаем пространство — включаются и все его
+                              // модули (ниже их можно снять галочками).
+                              onChanged: (v) {
+                                SpaceSettings.set(db, s, v);
+                                if (v) {
+                                  for (final m in s.modules) {
+                                    if (m != AppModule.voice) {
+                                      ModulesSettings.set(db, m, true);
+                                    }
+                                  }
+                                }
+                              },
                             ),
                           ]),
                           const SizedBox(height: 2),
@@ -120,16 +132,21 @@ class SpacesScreen extends StatelessWidget {
                             const Divider(height: 18),
                             // Озвучка финалов живёт в настройках финала,
                             // отдельной кнопкой (отзыв 02.12).
+                            // Отзыв 22 (п.14): внутри пространства — галочки
+                            // (не отдельные выключатели); включаются вместе с
+                            // пространством, любую можно снять.
                             for (final m in s.modules)
                               if (m != AppModule.voice)
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                dense: true,
-                                title: Text(moduleTitle(m)),
-                                value: ModulesSettings.isOn(db, m),
-                                onChanged: (v) =>
-                                    ModulesSettings.set(db, m, v),
-                              ),
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: Text(moduleTitle(m)),
+                                  value: ModulesSettings.isOn(db, m),
+                                  onChanged: (v) =>
+                                      ModulesSettings.set(db, m, v ?? false),
+                                ),
                           ],
                         ]),
                   ),

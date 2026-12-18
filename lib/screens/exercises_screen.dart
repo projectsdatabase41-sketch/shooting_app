@@ -542,24 +542,37 @@ class _ExerciseCard extends StatelessWidget {
               PopupMenuButton<String>(
                 tooltip: tr('Действия'),
                 icon: Icon(Icons.more_vert, color: cs.onSurfaceVariant),
-                onSelected: (v) => v == 'rename' ? onRename() : onMerge(),
+                onSelected: (v) {
+                  switch (v) {
+                    case 'rename':
+                      onRename();
+                    case 'merge':
+                      onMerge();
+                    case 'bots':
+                      onCalcToggle();
+                  }
+                },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'rename', child: Text(tr('Переименовать'))),
                   PopupMenuItem(value: 'merge', child: Text(tr('Объединить с другим…'))),
+                  // Отзыв 22 (п.3): кнопка «учитывать для ботов» спрятана в
+                  // меню «⋮» — название упражнения стало шире. Подпись прямо
+                  // говорит, видят ли боты результаты этого упражнения.
+                  PopupMenuItem(
+                    value: 'bots',
+                    child: Row(children: [
+                      Icon(
+                        calcForBots
+                            ? Icons.military_tech
+                            : Icons.military_tech_outlined,
+                        size: 20,
+                        color: calcForBots ? AppTheme.accentFor(cs) : cs.outline,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(calcForBots ? tr('Боты видят') : tr('Боты не видят')),
+                    ]),
+                  ),
                 ],
-              ),
-              // Эмблема финала: этим упражнением настраивают сложность ботов.
-              // Не вопрос «по правилам или нет» — просто знак, что результаты
-              // этого упражнения можно брать в расчёт.
-              IconButton(
-                tooltip: calcForBots
-                    ? tr('Учитывается в расчёте сложности ботов — нажмите, чтобы снять')
-                    : tr('Учитывать в расчёте сложности ботов'),
-                onPressed: onCalcToggle,
-                icon: Icon(
-                  calcForBots ? Icons.military_tech : Icons.military_tech_outlined,
-                  color: calcForBots ? AppTheme.accentFor(cs) : cs.outline,
-                ),
               ),
               // Стрелка справа убрана: тап по всей плитке и так открывает
               // упражнение (отзыв 16.11 «убрать её, и так понятно»).
