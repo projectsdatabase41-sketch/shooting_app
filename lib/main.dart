@@ -413,7 +413,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(HealthSyncService(widget.db).flushPending());
     // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
     // или обратно на устройство). Работает по очереди drive_archive_queue.
-    InboxArchiveWorker.kick(widget.db);
+    InboxArchiveWorker.start(widget.db);
 
     final aiSettings = AiSettings(widget.db);
     _aiChat = AiChatViewModel(
@@ -581,7 +581,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(HealthSyncService(widget.db).flushPending());
     // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
     // или обратно на устройство). Работает по очереди drive_archive_queue.
-    InboxArchiveWorker.kick(widget.db);
+    InboxArchiveWorker.start(widget.db);
       return;
     }
     if (state == AppLifecycleState.paused) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Directory, File;
 import 'dart:math';
 import 'dart:typed_data';
@@ -192,6 +193,7 @@ class InboxArchiveWorker {
   InboxArchiveWorker(this.db);
 
   static bool _running = false;
+  static Timer? _timer;
 
   /// Запустить в фоне (из main.dart / после сохранения файла), без ожидания.
   static void kick(LocalDbService db) {
@@ -200,6 +202,13 @@ class InboxArchiveWorker {
     InboxArchiveWorker(db).run().catchError((_) => 0).whenComplete(() {
       _running = false;
     });
+  }
+
+  /// Запуск + периодический проход по очереди, пока приложение открыто
+  /// (файл, разменянный ИИ, уедет на Диск/устройство без перезапуска).
+  static void start(LocalDbService db) {
+    kick(db);
+    _timer ??= Timer.periodic(const Duration(minutes: 3), (_) => kick(db));
   }
 
   SupabaseAuthService get auth => SupabaseAuthService(db);

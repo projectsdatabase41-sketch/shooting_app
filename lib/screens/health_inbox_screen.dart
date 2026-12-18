@@ -22,13 +22,12 @@ import '../services/nutrition_service.dart';
 import '../services/self_report_repository.dart';
 import '../services/supabase_auth_service.dart';
 import '../services/personal_health_sync.dart';
+import '../services/inbox_service.dart';
 import '../logic/friendly_error.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
-import '../gdrive/gdrive_service.dart';
 import 'dart:io' show File;
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// «Бардак заметок»: сюда кидают текст как есть, разбор запускается вручную,
 /// и любое предложение ИИ применяется только после подтверждения.
@@ -66,22 +65,38 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   void _reload() => setState(() => _notes = _repo.notes());
 
 
-  /// Загрузка файла записи на Google Диск (Nexus/Записи/<тема>). Молча
-  /// пропускаем, если Диск не настроен или платформа без файлов.
-  Future<void> _uploadToDrive(String path) async {
-    if (kIsWeb) return;
+  /// Решения 18.12.2026: новая архитектура распределения. Сырьё уходит в
+  /// единый `inbox_items` личной базы; файл/фото — в Supabase Storage
+  /// (bucket `inbox-files`, строка `inbox_files`), чтобы его увидел и мог
+  /// скачать ИИ (внешний ChatGPT/Kimi или встроенный ассистент). Дальше ИИ
+  /// заполняет ai-поля, SQL-триггер переносит строку в целевую таблицу, а
+  /// файл детерминированно перемещает воркер `drive_archive_queue`:
+  /// на Google Диск (если подключён) или обратно на устройство (если нет).
+  /// Голосовые записи (source='voice') в архив не отдаём — их текст уже в
+  /// transcript.
+  Future<String?> _pushToInboxItems(InboxNote note) async {
     try {
       final db = context.read<AppDataStore>().db;
-      if (!GDriveService.configured(db)) return;
-      final f = File(path);
-      if (!await f.exists()) return;
-      final bytes = await f.readAsBytes();
-      final name = path.split(RegExp(r'[\\/]')).last;
-      final svc = GDriveService(db);
-      final dir = await svc.ensurePath('Nexus/Записи/Фото и файлы');
-      await svc.put(dir, name, 'application/octet-stream', bytes);
-    } catch (_) {
-      // Диск не должен ломать заметку — тихо пропускаем.
+      final auth = SupabaseAuthService(db);
+      if (!auth.hasBase || !auth.isSignedIn) return null;
+      final svc = InboxService(db);
+      String? fileId;
+      if (note.source != 'voice' && note.filePath.isNotEmpty) {
+        try {
+          fileId = await svc.uploadFileToStorage(note.filePath);
+        } catch (_) {
+          // Не удалось положить файл в Storage — текст всё равно уйдёт в inbox.
+        }
+      }
+      await svc.addItem(
+        rawText: note.rawText.trim(),
+        transcript: note.transcript,
+        source: note.source,
+        fileId: fileId,
+      );
+      return null;
+    } catch (e) {
+      return friendlyError(e);
     }
   }
 
@@ -143,8 +158,6 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     );
     if (picked == null) return;
     if (picked.text.trim().isEmpty && picked.filePath.isEmpty) return;
-    // Отзыв 17 (5): файл записи уходит на Google Диск в папку Nexus.
-    if (picked.filePath.isNotEmpty) _uploadToDrive(picked.filePath);
     final savedNote = InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
@@ -162,7 +175,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _repo.saveNote(savedNote);
     // Отзыв 19: запись уходит и в личную базу Supabase — потом её можно
     // сортировать с другого устройства.
-    final pushError = await _pushInboxToSupabase(savedNote);
+    final pushError = await _pushToInboxItems(savedNote);
     if (pushError != null && mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
