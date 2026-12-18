@@ -137,6 +137,23 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
 
   void _reload() => setState(() => _notes = _repo.notes());
 
+  /// Отзывы 24 (запись 12): дата записи не должна становиться «сегодняшней».
+  /// Берём её из ответа ИИ (occurred_at / date / day), иначе — из времени
+  /// создания самой заметки; только если ничего нет — «сейчас».
+  DateTime _entryDate(InboxNote note, Map p) {
+    final raw = (p['occurred_at'] ?? p['date'] ?? p['day'] ?? '')
+        .toString()
+        .trim();
+    if (raw.isNotEmpty) {
+      final parsed = DateTime.tryParse(raw);
+      if (parsed != null) return parsed.toLocal();
+    }
+    return note.createdAt;
+  }
+
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 
   /// Решения 18.12.2026: новая архитектура распределения. Сырьё уходит в
   /// единый `inbox_items` личной базы; файл/фото — в Supabase Storage
@@ -180,10 +197,16 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
   /// Отзыв 21: ошибка больше не глотается молча — возвращаем текст ошибки,
   /// чтобы показать «заметка сохранена на устройстве, но в базу не ушла».
   /// [update] — PATCH уже существующей строки (смена статуса после разбора).
-  Future<String?> _pushInboxToSupabase(InboxNote note, {bool update = false}) async {
+  Future<String?> _pushInboxToSupabase(InboxNote note,
+      {bool update = false, AppDataStore? store}) async {
     try {
-      final auth = SupabaseAuthService(context.read<AppDataStore>().db);
-      if (!auth.hasBase) return null;
+      // Отзывы 24 (записи 1–8): раньше здесь был context.read<AppDataStore>(),
+      // а _pushAllInboxToSupabase вызывал этот метод в цикле после await —
+      // если экран успевали закрыть, provider бросал _TypeError (null check).
+      // Теперь store передаётся снаружи (захвачен до цикла), а без входа
+      // запрос не отправляется вовсе.
+      final auth = SupabaseAuthService((store ?? context.read<AppDataStore>()).db);
+      if (!auth.hasBase || !auth.isSignedIn) return null;
       final body = <String, dynamic>{
         'id': note.id,
         'owner_id': auth.userId,
@@ -217,10 +240,12 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
   /// догружаем их в личную базу — внешний ИИ (Kimi и т. п.) их увидит.
   Future<void> _pushAllInboxToSupabase() async {
     try {
-      final auth = SupabaseAuthService(context.read<AppDataStore>().db);
+      final store = context.read<AppDataStore>();
+      final auth = SupabaseAuthService(store.db);
       if (!auth.hasBase || !auth.isSignedIn) return;
       for (final n in _notes) {
-        final err = await _pushInboxToSupabase(n);
+        if (!mounted) break; // экран закрыли во время отправки
+        final err = await _pushInboxToSupabase(n, store: store);
         // Нет таблицы / сети / доступа — дальше долбить бессмысленно.
         if (err != null) break;
       }
@@ -366,7 +391,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
       case 'fitness_workout':
         _fitness.save(FitnessWorkout(
           id: FitnessRepository.newId(),
-          occurredAt: DateTime.now(),
+          occurredAt: _entryDate(note, s.payload),
           title: '${s.payload['title'] ?? 'Тренировка'}',
           sets: (s.payload['sets'] as num?)?.toInt() ?? 1,
           reps: (s.payload['reps'] as num?)?.toInt() ?? 1,
@@ -375,7 +400,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
       case 'nutrition_meal':
         _nutrition.save(NutritionMeal(
           id: NutritionService.newId(),
-          occurredAt: DateTime.now(),
+          occurredAt: _entryDate(note, s.payload),
           description: '${s.payload['description'] ?? 'Приём пищи'}',
           grams: (s.payload['grams'] as num?)?.toDouble() ?? 0,
           kcal: (s.payload['kcal'] as num?)?.toDouble() ?? 0,
@@ -390,7 +415,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
             ((s.payload[k] as num?)?.toInt() ?? 3).clamp(1, 5);
         _self.save(SelfReport(
           id: 'sr_${DateTime.now().millisecondsSinceEpoch}',
-          date: DateTime.now(),
+          date: _entryDate(note, s.payload),
           mood: scale('mood'),
           energy: scale('energy'),
           sleep: scale('sleep'),
@@ -429,14 +454,15 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
       final inboxId = InboxLocalMap.inboxIdFor(db, note.id);
       if (inboxId == null) return false;
       final p = s.payload;
-      final now = DateTime.now().toUtc().toIso8601String();
+      final when = _entryDate(note, p);
+      final whenIso = when.toUtc().toIso8601String();
       String target;
       final Map<String, dynamic> payload;
       switch (s.targetType) {
         case 'fitness_workout':
           target = 'fitness_workouts';
           payload = {
-            'occurred_at': now,
+            'occurred_at': whenIso,
             'title': '${p['title'] ?? 'Тренировка'}',
             'sets': (p['sets'] as num?)?.toInt() ?? 1,
             'reps': (p['reps'] as num?)?.toInt() ?? 1,
@@ -445,7 +471,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
         case 'nutrition_meal':
           target = 'nutrition_meals';
           payload = {
-            'occurred_at': now,
+            'occurred_at': whenIso,
             'description': '${p['description'] ?? 'Приём пищи'}',
             'grams': (p['grams'] as num?)?.toDouble() ?? 0,
             'kcal': (p['kcal'] as num?)?.toDouble() ?? 0,
@@ -458,11 +484,9 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
         case 'self_report':
           int scale(String k) =>
               ((p[k] as num?)?.toInt() ?? 3).clamp(1, 5);
-          final d = DateTime.now();
           target = 'self_reports';
           payload = {
-            'day':
-                '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+            'day': _ymd(when),
             'mood': scale('mood'),
             'energy': scale('energy'),
             'sleep': scale('sleep'),

@@ -68,7 +68,14 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
     _avg30 = _self.averages(30);
   }
 
-  String _scaleLabel(String key) => SelfReport.scaleTitles[key] ?? key;
+  // Отзыв 24 (запись 15): в статистике все шкалы «больше звёзд = лучше».
+  // Стресс и боль поэтому показываем как «Спокойствие» и «Без боли»
+  // (значения инвертированы: 6 − стресс, 6 − боль).
+  String _scaleLabel(String key) => switch (key) {
+        'stress' => tr('Спокойствие'),
+        'pain' => tr('Без боли'),
+        _ => SelfReport.scaleTitles[key] ?? key,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -267,39 +274,43 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
         ),
       ),
       Text(
-        tr('Норма — пунктирный круг 3.5 из 5 (стресс и боль считаются наоборот)'),
+        tr('Норма — пунктирный круг 3.5 из 5. «Спокойствие» и «Без боли»: больше — лучше (инвертированы относительно стресса и боли)'),
         style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
       ),
       const SizedBox(height: 6),      // Полоски вместо строк: видно сразу, где проседает; у стресса и боли
       // полоска краснеет при высоком значении (ревью Синего).
       for (final e in avg.byScale.entries)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            SizedBox(
-              width: 110,
-              child: Text(_scaleLabel(e.key),
-                  style: Theme.of(context).textTheme.labelMedium),
-            ),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (e.value / 5).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  color: SelfReport.invertedScales.contains(e.key) && e.value >= 3.5
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.primary,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
+        Builder(builder: (ctx) {
+          final inverted = SelfReport.invertedScales.contains(e.key);
+          final v = inverted ? 6 - e.value : e.value; // больше = лучше
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(children: [
+              SizedBox(
+                width: 110,
+                child: Text(_scaleLabel(e.key),
+                    style: Theme.of(ctx).textTheme.labelMedium),
+              ),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: (v / 5).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    color: inverted && e.value >= 3.5
+                        ? Theme.of(ctx).colorScheme.error
+                        : Theme.of(ctx).colorScheme.primary,
+                    backgroundColor:
+                        Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(e.value.toStringAsFixed(1),
-                style: Theme.of(context).textTheme.labelMedium),
-          ]),
-        ),
+              const SizedBox(width: 8),
+              Text(v.toStringAsFixed(1),
+                  style: Theme.of(ctx).textTheme.labelMedium),
+            ]),
+          );
+        }),
     ]);
   }
 }

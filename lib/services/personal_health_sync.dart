@@ -251,7 +251,7 @@ class PersonalHealthSync {
             .timeout(const Duration(seconds: 20));
         if (res.statusCode == 404) return _missingTable(t.remote);
         if (res.statusCode >= 300) {
-          return 'Не удалось отправить ${t.remote}: ${res.statusCode}';
+          return 'Не удалось отправить ${t.remote}: ${res.statusCode}. ${_serverDetail(res.body)}';
         }
         // Облако уже знает про удаление — локальную строку можно убрать.
         for (final id in tombstones) {
@@ -295,7 +295,7 @@ class PersonalHealthSync {
         ).timeout(const Duration(seconds: 20));
         if (res.statusCode == 404) return _missingTable(t.remote);
         if (res.statusCode != 200) {
-          return 'Не удалось загрузить ${t.remote}: ${res.statusCode}';
+          return 'Не удалось загрузить ${t.remote}: ${res.statusCode}. ${_serverDetail(res.body)}';
         }
         final rows = jsonDecode(utf8.decode(res.bodyBytes));
         if (rows is! List) continue;
@@ -373,6 +373,24 @@ class PersonalHealthSync {
 
   String _missingTable(String remote) =>
       'В вашей базе нет таблицы $remote — выполните docs/sql/2026-12-10-health-sync.sql в SQL Editor.';
+
+  /// Отзывы 24 (10, 14): «ошибка 400» без подробностей не давала понять, что
+  /// именно не так. Возвращаем короткий текст ответа PostgREST (code/message/
+  /// details/hint) — он попадёт в сообщение синхронизации.
+  static String _serverDetail(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is Map) {
+        final parts = [
+          for (final k in ['code', 'message', 'details', 'hint'])
+            if (j[k] != null && '${j[k]}'.isNotEmpty) '${j[k]}',
+        ];
+        if (parts.isNotEmpty) return parts.join(' · ');
+      }
+    } catch (_) {}
+    final s = body.trim();
+    return s.length > 300 ? s.substring(0, 300) : s;
+  }
 
   /// Слияние самочувствия по полям (ревью Синего): по каждому полю побеждает
   /// более поздняя правка из `field_versions`, а не вся строка целиком —
