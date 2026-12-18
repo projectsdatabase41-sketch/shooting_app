@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, Platform;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -208,6 +208,10 @@ class InboxArchiveWorker {
   /// (файл, разменянный ИИ, уедет на Диск/устройство без перезапуска).
   static void start(LocalDbService db) {
     kick(db);
+    // В widget-тестах (FLUTTER_TEST) периодический таймер оставляет
+    // незавершённые таймеры → ошибка "!timersPending"; там только разовый
+    // проход. В обычном приложении — каждые 3 минуты.
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) return;
     _timer ??= Timer.periodic(const Duration(minutes: 3), (_) => kick(db));
   }
 
