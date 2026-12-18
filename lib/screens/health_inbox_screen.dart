@@ -6,6 +6,7 @@ import 'audio_player_screen.dart';
 import '../widgets/voice_bubble.dart';
 import '../widgets/voice_recording_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:provider/provider.dart';
 
 import '../features/ai/voice/voice_control.dart';
@@ -27,7 +28,7 @@ import '../logic/friendly_error.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 
 /// «Бардак заметок»: сюда кидают текст как есть, разбор запускается вручную,
 /// и любое предложение ИИ применяется только после подтверждения.
@@ -38,7 +39,8 @@ class HealthInboxScreen extends StatefulWidget {
   State<HealthInboxScreen> createState() => _HealthInboxScreenState();
 }
 
-class _HealthInboxScreenState extends State<HealthInboxScreen> {
+class _HealthInboxScreenState extends State<HealthInboxScreen>
+    with WidgetsBindingObserver {
   late HealthInboxRepository _repo;
   late InboxParser _parser;
   late FitnessRepository _fitness;
@@ -46,6 +48,9 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
   late SelfReportRepository _self;
   List<InboxNote> _notes = const [];
   final Set<String> _busy = {};
+  Timer? _pollTimer;
+  bool _polling = false;
+  String _lastPollState = '';
 
   @override
   void initState() {
@@ -57,9 +62,77 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
     _nutrition = NutritionService(db);
     _self = SelfReportRepository(db);
     _reload();
+    // Частичный «реалтайм» без WebSocket: пока экран открыт, раз в 20 с
+    // спрашиваем у личной базы только статусы строк inbox_items для наших
+    // заметок. Изменилось на applied/needs_review — запускаем полную
+    // синхронизацию. В фоне (свёрнутое приложение) опрос не идёт — экономия
+    // батареи; при возврате в приложение проверяем сразу.
+    WidgetsBinding.instance.addObserver(this);
+    // В widget-тестах таймер оставлял бы !timersPending — там не запускаем.
+    if (kIsWeb || !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _pollTimer = Timer.periodic(
+          const Duration(seconds: 20), (_) => _pollInbox());
+    }
     // Отзыв 21: догружаем в личную базу старые/неотправленные заметки —
     // иначе внешний ИИ видит только то, что успело уйти при добавлении.
     unawaited(_pushAllInboxToSupabase());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_pollInbox());
+  }
+
+  /// Лёгкий автоопрос статусов inbox_items (без Realtime/WebSocket).
+  Future<void> _pollInbox() async {
+    if (!mounted || _polling) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return; // приложение свёрнуто — не опрашиваем
+    }
+    final db = context.read<AppDataStore>().db;
+    final auth = SupabaseAuthService(db);
+    if (!auth.hasBase || !auth.isSignedIn) return;
+    final ids = <String>[];
+    for (final n in _repo.notes(limit: 500)) {
+      final id = InboxLocalMap.inboxIdFor(db, n.id);
+      if (id != null) ids.add(id);
+    }
+    if (ids.isEmpty) return;
+    _polling = true;
+    try {
+      final filter = ids
+          .take(60)
+          .map(Uri.encodeComponent)
+          .join(',');
+      final rows = await auth.rest('GET',
+              'inbox_items?id=in.($filter)&select=id,status,applied_table')
+          as List;
+      final maps = rows.whereType<Map>().toList();
+      final snap = maps
+          .map((r) => '${r['id']}:${r['status']}:${r['applied_table']}')
+          .join('|');
+      if (snap != _lastPollState) {
+        _lastPollState = snap;
+        final anyApplied =
+            maps.any((r) => '${r['status']}' == 'applied');
+        if (anyApplied) {
+          await _refresh();
+        } else if (mounted) {
+          _reload();
+        }
+      }
+    } catch (_) {
+      // Нет сети — молча ждём следующего опроса/свайпа.
+    } finally {
+      _polling = false;
+    }
   }
 
   void _reload() => setState(() => _notes = _repo.notes());
@@ -526,6 +599,13 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                   'подтверждения.'),
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tr('Пока экран открыт, статусы разметки обновляются сами (опрос раз в 20 с); свайп вниз — полная синхронизация.'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                  fontStyle: FontStyle.italic),
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
