@@ -383,6 +383,11 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
                 ? _fallback
                 : (auto ? _normStats(store.db, face) : _fallback));
 
+    // Отзыв 22 (п.8): уровень бота — от среднего результата моих тренировок,
+    // внутренним алгоритмом (без ИИ): лёгкий = мой средний − 0.2 очка,
+    // средний = мой средний, сложный = мой средний + 0.2 очка.
+    final myAvg = primary.length >= 20 ? _avgOf(primary, face) : 0.0;
+
     const mixed = [
       BotDifficulty.easy,
       BotDifficulty.easy,
@@ -428,12 +433,15 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       userId: 'me',
       bots: {
         for (var i = 0; i < 7; i++)
-          'b$i': _createBotShooter(
-            _opps[i].stats ?? primaryStats,
-            _opps[i].stats != null ? BotDifficulty.medium : levels[i],
+          'b$i': _makeBot(
+            i,
+            primaryStats,
+            levels[i],
             face,
             math.Random(rng.nextInt(1 << 30)),
-            auto && _opps[i].stats == null ? BotDifficulty.auto : null,
+            auto,
+            myAvg,
+            byNorms,
             _sessionStatsOf(hist, stance: scopeStance),
             byStance,
           ),
@@ -444,6 +452,45 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     Navigator.of(context).pushReplacement(MaterialPageRoute(
       builder: (_) => FinalRunScreen(controller: controller, store: store, custom: _custom),
     ));
+  }
+
+  /// Создаёт бота с учётом отзыва 22 (п.8). Уровни «лёгкий / средний /
+  /// сложный» считаются от среднего результата тренировок спортсмена:
+  /// лёгкий = мой средний − 0.2 очка, средний = как я, сложный = +0.2.
+  /// Статистика калибруется под нужный средний выстрел (`BotShooter.calibrated`,
+  /// десятые доли — по СТП/разбросу), поэтому множители сложности не
+  /// применяются (эффективный уровень — medium/auto).
+  BotShooter _makeBot(
+    int i,
+    ShotStats primaryStats,
+    BotDifficulty want,
+    TargetFace face,
+    math.Random rng,
+    bool auto,
+    double myAvg,
+    bool byNorms,
+    List<ShotStats> sessions,
+    Map<String, ShotStats> byStance,
+  ) {
+    final champ = _opps[i].stats;
+    if (champ != null) {
+      return _createBotShooter(champ, BotDifficulty.medium, face, rng, null, sessions, byStance);
+    }
+    final autoOverride = auto ? BotDifficulty.auto : null;
+    var stats = primaryStats;
+    var diff = want;
+    final delta = switch (want) {
+      BotDifficulty.easy => -0.2,
+      BotDifficulty.hard => 0.2,
+      BotDifficulty.medium => 0.0,
+      _ => null,
+    };
+    if (delta != null && myAvg > 0 && !byNorms) {
+      final target = (myAvg + delta).clamp(0.1, face.maxScore - 0.05).toDouble();
+      stats = BotShooter.calibrated(stats, target, face);
+      diff = autoOverride ?? BotDifficulty.medium;
+    }
+    return _createBotShooter(stats, diff, face, rng, autoOverride, sessions, byStance);
   }
 
   BotShooter _createBotShooter(

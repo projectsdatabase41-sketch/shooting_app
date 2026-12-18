@@ -106,6 +106,21 @@ void main() {
       }
     });
 
+    test('уровни от среднего тренировок: лёгкий −0.2, средний =, сложный +0.2 (отзыв 22, п.8)', () {
+      final cases = [
+        (BotDifficulty.easy, -0.2),
+        (BotDifficulty.medium, 0.0),
+        (BotDifficulty.hard, 0.2),
+      ];
+      for (final (d, delta) in cases) {
+        final target =
+            (athleteAvg + delta).clamp(0.1, face.maxScore - 0.05).toDouble();
+        final st = BotShooter.calibrated(stats, target, face);
+        expect(BotShooter.meanScoreFor(st, face), closeTo(target, 0.02),
+            reason: '$d');
+      }
+    });
+
     test('диапазон по сложностям сохраняется и на калиброванной статистике', () {
       double mean(BotDifficulty d) {
         final bot = BotShooter(BotShooter.calibrated(stats, athleteAvg, face), d, face, math.Random(17));
