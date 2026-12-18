@@ -137,3 +137,8 @@
 
 **Сделано (18.12.2026, раунд 17): встроенный ИИ размечает через общий inbox.**
 - `health_inbox_screen._apply`: после подтверждения предложения встроенного ИИ (fitness_workout / nutrition_meal / self_report) приложение вызывает `_classifyViaInbox` → `InboxService.classify(inboxId, targetTable, ai_payload, model:'app-ai', confidence)` — пишет те же ai-поля строки `inbox_items` в Supabase, что и внешний ИИ; строку в целевую таблицу переносит SQL-триггер, затем `PersonalHealthSync.pull()` забирает её в локальные таблицы. Путь единый с внешним ИИ (один алгоритм). Если строки inbox нет/база не подключена/ошибка — fallback на прежний локальный путь (локальная запись + очередь PersonalHealthSync).
+
+**Проверено (18.12.2026, раунд 18): SQL-триггер и файловая очередь на тестовой строке (потом удалена).**
+- Создана временная `inbox_files` (original_name `IMG_0001.jpg`, ai_title «Овсянка с ягодами», ai_folder `health.nutrition`) и строка `inbox_items` с `file_id`, размечена в `nutrition_meals` → `status=applied`, `applied_table=nutrition_meals`; в `drive_archive_queue` появилась строка: `destination='device'` (Диск не подключён), `folder_path='Nexus/Здоровье/Питание'`, `file_name='Овсянка с ягодами'`, `status='pending'`; `inbox_files.status='archive_pending'`.
+- Включили `integration_status.drive_connected=true` и повторно поставили `status='classified'` → та же строка очереди (on conflict) переключилась на `destination='drive'` с тем же folder_path и file_name — маршрут «Диск/устройство» управляется флагом подключённого Диска.
+- Временные строки удалены; контрольный запрос: items_left=0, files_left=0, queue_left=0, meals_left=0.
