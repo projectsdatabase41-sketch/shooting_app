@@ -19,6 +19,7 @@ import '../../../logic/copy_text.dart';
 import '../../../logic/friendly_error.dart';
 import '../../../logic/save_to_app_folder.dart';
 import '../../../state/app_data_store.dart';
+import '../../../services/integration_secret_service.dart';
 import '../../../widgets/app_loader.dart';
 import '../../../widgets/empty_state.dart';
 import '../../../widgets/glass_pill.dart';
@@ -415,6 +416,7 @@ class _GDriveScreenState extends State<GDriveScreen> {
                   if (v == 'index') _syncBackground(forceFull: true);
                   if (v == 'off') {
                     GDriveService.disconnect(_db);
+                    unawaited(IntegrationSecretService(_db).forgetDrive());
                     setState(() {
                       _listing = null;
                       _path
@@ -548,6 +550,9 @@ class _GDriveSetupState extends State<GDriveSetup> {
     GDriveService.save(_db, url: _url.text, secret: _secret.text);
     try {
       await GDriveService(_db).ping();
+      // Решения 18.12.2026: зашифрованный резерв ключей Диска в личной базе
+      // (телефон и серверный воркер взаимозаменяемы).
+      unawaited(IntegrationSecretService(_db).backupDrive());
       if (mounted) widget.onConnected();
     } catch (e) {
       GDriveService.disconnect(_db);

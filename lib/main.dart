@@ -28,6 +28,7 @@ import 'services/call_service.dart';
 import 'services/personal_health_sync.dart';
 import 'services/health_sync_service.dart';
 import 'services/inbox_service.dart';
+import 'services/integration_secret_service.dart';
 import 'services/chat_presence.dart';
 import 'services/web_search_service.dart';
 import 'services/ai_settings.dart';
@@ -413,6 +414,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(HealthSyncService(widget.db).flushPending());
     // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
     // или обратно на устройство). Работает по очереди drive_archive_queue.
+    // Решения 18.12: если локальных ключей Диска нет — восстановить из
+    // зашифрованного резерва в личной базе (новое устройство/сброс).
+    unawaited(IntegrationSecretService(widget.db).restoreDriveIfMissing());
     InboxArchiveWorker.start(widget.db);
 
     final aiSettings = AiSettings(widget.db);
@@ -581,6 +585,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(HealthSyncService(widget.db).flushPending());
     // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
     // или обратно на устройство). Работает по очереди drive_archive_queue.
+    // Решения 18.12: если локальных ключей Диска нет — восстановить из
+    // зашифрованного резерва в личной базе (новое устройство/сброс).
+    unawaited(IntegrationSecretService(widget.db).restoreDriveIfMissing());
     InboxArchiveWorker.start(widget.db);
       return;
     }
