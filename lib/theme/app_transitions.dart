@@ -105,9 +105,14 @@ class AppTransitions extends PageTransitionsBuilder {
                 opacity: (i * (1 - math.max(0.0, o - 0.6) / 0.4)).clamp(0.0, 1.0),
                 child: Transform.scale(scale: 0.94 + 0.06 * i, child: w));
           case AnimType.horizontal:
-            w = Transform.translate(offset: Offset(size.width * (1 - i) - size.width * 0.28 * o, 0), child: w);
+            // Отзыв 22 (п.4, 11, 12): старая страница больше не уезжает влево
+            // (её фон/цвет темы на мгновение просвечивал «маской» на месте,
+            // пока новая ещё не доехала). Теперь новая страница просто
+            // наезжает справа поверх неподвижной старой.
+            w = Transform.translate(offset: Offset(size.width * (1 - i), 0), child: w);
           case AnimType.vertical:
-            w = Transform.translate(offset: Offset(0, size.height * (1 - i) - size.height * 0.2 * o), child: w);
+            // То же и по вертикали: старая страница остаётся на месте.
+            w = Transform.translate(offset: Offset(0, size.height * (1 - i)), child: w);
           case AnimType.zoom:
             w = Opacity(
                 opacity: (i * (1 - o)).clamp(0.0, 1.0),
