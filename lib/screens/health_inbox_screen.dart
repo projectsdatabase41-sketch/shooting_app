@@ -88,12 +88,15 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
           // Не удалось положить файл в Storage — текст всё равно уйдёт в inbox.
         }
       }
-      await svc.addItem(
+      final itemId = await svc.addItem(
         rawText: note.rawText.trim(),
         transcript: note.transcript,
         source: note.source,
         fileId: fileId,
       );
+      // Отзыв 22 (п.13): помним, что эта локальная запись уже ушла в inbox_items
+      // (больше не отправляем её повторно; по этой же связи приходят статусы).
+      InboxLocalMap.put(db, note.id, itemId);
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -357,6 +360,55 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')} '
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
+  /// Отзыв 22 (п.13): свайп вниз — синхронизация инбокса с личной базой.
+  /// 1) локальные неотправленные записи → inbox_items (файл → Storage);
+  /// 2) отложенные удаления («пометка на удаление») → удалить строки inbox_items;
+  /// 3) распределённые в базе (status=applied) → пометить применёнными локально;
+  /// 4) забрать структурированные записи (ИИ разметил → триггер применил в
+  ///    целевые таблицы) в локальные таблицы через PersonalHealthSync.pull;
+  /// 5) уже распределённые записи и записи с известным inbox-id не гнать снова.
+  Future<void> _refresh() async {
+    final db = context.read<AppDataStore>().db;
+    final auth = SupabaseAuthService(db);
+    String? error;
+    try {
+      if (auth.hasBase && auth.isSignedIn) {
+        for (final n in _repo.notes(limit: 500)) {
+          if (n.status == 'applied' || n.status == 'discarded') continue;
+          if (InboxLocalMap.inboxIdFor(db, n.id) != null) continue;
+          await _pushToInboxItems(n);
+        }
+        await InboxLocalMap.flushDeletes(db, auth);
+        // Статусы разметки из inbox_items: что уже распределено — локально
+        // считаем применённым (и больше не отправляем).
+        final rows = await auth.rest(
+            'GET',
+            'inbox_items?owner_id=eq.${auth.userId}&select=id,status,applied_table,error&limit=1000') as List;
+        for (final r in rows) {
+          if (r is! Map) continue;
+          if ('${r['status'] ?? ''}' != 'applied') continue;
+          final localId = InboxLocalMap.localIdFor(db, '${r['id']}');
+          if (localId == null) continue;
+          _repo.setStatus(localId, 'applied');
+        }
+        // Записи, которые ИИ разметил и SQL перенёс в целевые таблицы,
+        // забираем в локальные таблицы приложения.
+        await PersonalHealthSync(db).pull();
+      }
+    } catch (e) {
+      error = friendlyError(e);
+    }
+    if (!mounted) return;
+    _reload();
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(tr('Не удалось синхронизировать инбокс: {e}',
+                {'e': error}))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -369,7 +421,10 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
       appBar: GlassHeader(title: Text(tr('Неразобранные записи'))),
       body: AppBackdrop(
         kind: 'settings',
-        child: ListView(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
               16,
               MediaQuery.paddingOf(context).top + GlassHeader.height + 12,
@@ -396,6 +451,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                       ?.copyWith(color: cs.onSurfaceVariant)),
             for (final n in pending) _noteCard(theme, cs, n),
           ],
+        ),
         ),
       ),
     );
@@ -431,6 +487,11 @@ class _HealthInboxScreenState extends State<HealthInboxScreen> {
                   tooltip: tr('Удалить'),
                   icon: const Icon(Icons.delete_outline, size: 20),
                   onPressed: () {
+                    // Отзыв 22 (п.13): запись получает пометку на удаление —
+                    // строка inbox_items удалится в Supabase при следующем
+                    // свайп-обновлении (вместе с записью в базе).
+                    InboxLocalMap.markDeleted(
+                        context.read<AppDataStore>().db, n.id);
                     _repo.deleteNote(n.id);
                     _reload();
                   },

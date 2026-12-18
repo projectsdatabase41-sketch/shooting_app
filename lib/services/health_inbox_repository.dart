@@ -51,6 +51,11 @@ class HealthInboxRepository {
       'UPDATE health_inbox SET pinned = ? WHERE id = ?',
       [pinned ? 1 : 0, id]);
 
+  /// Сменить статус записи без перезаписи остальных полей (отзыв 22, п.13:
+  /// после свайп-обновления запись, распределённая в базе, становится applied).
+  void setStatus(String id, String status) => db.db
+      .execute('UPDATE health_inbox SET status = ? WHERE id = ?', [status, id]);
+
   /// Сохранить расшифровку голоса (отзыв 13).
   void setTranscript(String id, String transcript) => db.db.execute(
       'UPDATE health_inbox SET transcript = ? WHERE id = ?', [transcript, id]);

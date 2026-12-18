@@ -353,3 +353,71 @@ class InboxArchiveWorker {
 
   static String destOf(Map<String, dynamic> row) => '${row['destination'] ?? 'drive'}';
 }
+
+/// Локальная карта «запись health_inbox ↔ строка inbox_items» (color_prefs).
+/// Нужна для отзыва 22 (п.13): свайп-обновление инбокса — не отправлять
+/// повторно уже ушедшее/распределённое, а удаления в приложении помечать и
+/// удалять в Supabase только при обновлении.
+class InboxLocalMap {
+  static const _pending = 'inbox_pending_deletes';
+
+  static String? inboxIdFor(LocalDbService db, String localId) {
+    final r = db.db.select(
+        'SELECT hex FROM color_prefs WHERE key = ?', ['inbox_item_$localId']);
+    return r.isEmpty ? null : '${r.first['hex']}';
+  }
+
+  static void put(LocalDbService db, String localId, String inboxId) =>
+      db.db.execute(
+          'INSERT INTO color_prefs (key, hex) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
+          ['inbox_item_$localId', inboxId]);
+
+  static String? localIdFor(LocalDbService db, String inboxId) {
+    final r = db.db.select(
+        "SELECT key FROM color_prefs WHERE key LIKE 'inbox_item_%' AND hex = ?",
+        [inboxId]);
+    if (r.isEmpty) return null;
+    return '${r.first['key']}'.substring('inbox_item_'.length);
+  }
+
+  static List<String> pendingDeletes(LocalDbService db) {
+    final r = db.db.select(
+        'SELECT hex FROM color_prefs WHERE key = ?', [_pending]);
+    final v = r.isEmpty ? '' : '${r.first['hex']}';
+    return v.split(',').where((e) => e.isNotEmpty).toSet().toList();
+  }
+
+  static void _writePending(LocalDbService db, List<String> ids) =>
+      db.db.execute(
+          'INSERT INTO color_prefs (key, hex) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
+          [_pending, ids.join(',')]);
+
+  /// Пометить строку inbox_items на удаление: локально запись уже удалена,
+  /// в Supabase строка исчезнет при следующем свайпе-обновлении.
+  static void markDeleted(LocalDbService db, String localId) {
+    final inboxId = inboxIdFor(db, localId);
+    if (inboxId == null) return;
+    final ids = pendingDeletes(db);
+    if (!ids.contains(inboxId)) ids.add(inboxId);
+    _writePending(db, ids);
+    db.db.execute(
+        'DELETE FROM color_prefs WHERE key = ?', ['inbox_item_$localId']);
+  }
+
+  /// Выполнить отложенные удаления в Supabase (что не удалось — остаётся в
+  /// очереди до следующего обновления).
+  static Future<void> flushDeletes(
+      LocalDbService db, SupabaseAuthService auth) async {
+    final ids = pendingDeletes(db);
+    if (ids.isEmpty) return;
+    final left = <String>[];
+    for (final id in ids) {
+      try {
+        await auth.rest('DELETE', 'inbox_items?id=eq.$id');
+      } catch (_) {
+        left.add(id);
+      }
+    }
+    _writePending(db, left);
+  }
+}
