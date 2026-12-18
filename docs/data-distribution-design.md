@@ -102,3 +102,13 @@
    - `Nexus/Стрельба/Тренировки/`, `Nexus/Стрельба/Мишени/`;
    - `Nexus/Заметки/`, `Nexus/Документы/`, `Nexus/Разное/`.
    `ai_folder` у ИИ — значение из фиксированного словаря (`health.medical`, `health.fitness`, `health.nutrition`, `health.plans`, `shooting.tasks`, `shooting.trainings`, `notes`, `docs`, `other`), а полный путь `Nexus/...` собирает триггер/воркер по словарю `drive_folders` (таблица «что куда уходит»). Так ИИ не выбирает произвольные пути и не ломает структуру; новые пространства = новая строка в словаре.
+
+## 9. Статус реализации
+
+**Сделано (18.12.2026, утро):**
+- `docs/sql/2026-12-18-data-distribution.sql` — SQL-ядро: таблицы `inbox_items`, `inbox_files`, `drive_archive_queue`, `inbox_targets`, `drive_folders`, `inbox_apply_log`, `integration_status`; RLS/гранты; приватный bucket `inbox-files` + политики Storage; триггер `inbox_apply()`; инструкции в `table_docs` (`inbox_items`, `inbox_files`, `drive_archive_queue`, `inbox_targets`, `drive_folders`).
+- Скрипт применён в личной базе владельца (`BS-SHOOTING_desktop`): проверка вернула 7/7 объектов `present = true`.
+- Smoke-тест триггера в SQL Editor: строка `inbox_items` разметена на `nutrition_meals` → `status='applied'`, строка появилась в `nutrition_meals`; затем у применённой строки изменены `target_table='fitness_workouts'` и `ai_payload` → строка **переехала**: старая запись в `nutrition_meals` удалена (0), новая в `fitness_workouts` создана (1), в `inbox_apply_log` — 1 запись о переезде, `apply_revision=2`, `applied_table='fitness_workouts'`. Тестовые строки после проверки удалены.
+- По пути исправлено: сравнение `id` при удалении старой строки — `id::text = $1::text` (id целевых таблиц бывает `text`, а в журнале `uuid`); INSERT в SQL Editor без JWT требует явного `owner_id` (в приложении его подставит `auth.uid()` по умолчанию).
+
+**Дальше (план):** телефонный воркер архивации (Storage → Google Диск / возврат на устройство, ретраи, статусы; `integration_status.drive_connected`); перевод `health_inbox` и `task_drafts` на общий inbox (ИИ размечает в Supabase); зашифрованный резерв ключей Google + Edge Function; финалы (`finals_shots`, результаты участников, имена помощников/судей, очистка только данных подключения, защита от двойной публикации); отзывы 22; позже — SQL-вычисления внутри таблиц результатов (суммы/средние/максимумы/линии прогресса). 
