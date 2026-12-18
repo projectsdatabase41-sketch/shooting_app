@@ -259,17 +259,22 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: cs.outlineVariant),
                 ),
-                child: CustomPaint(
-                  painter: _StpByShotsPainter(
-                    series: [
-                      for (final shots in layout.series)
-                        [
-                          for (final sh in shots)
-                            (x: sh.xMm, y: sh.yMm),
-                        ]
-                    ],
-                    color: cs.primary,
-                    axis: cs.onSurfaceVariant,
+                child: ClipRect(
+                  child: CustomPaint(
+                    painter: _StpByShotsPainter(
+                      series: [
+                        for (final shots in layout.series)
+                          [
+                            for (final sh in shots)
+                              (x: sh.xMm, y: sh.yMm),
+                          ]
+                      ],
+                      color: cs.primary,
+                      axis: cs.onSurfaceVariant,
+                      // Отзыв 22 (п.6): центр графика — центр мишени, масштаб
+                      // фиксирован размером мишени (мм), а не «под данные».
+                      radiusMm: widget.face.faceRadiusMm,
+                    ),
                   ),
                 ),
               ),
@@ -441,11 +446,16 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                       child: Text(tr('Напр.'),
                           style: theme.textTheme.labelSmall
                               ?.copyWith(fontWeight: FontWeight.w700))),
-                  Expanded(
+                  // Отзыв 22 (п.9): X и Y — рядом (фиксированные узкие
+                  // колонки), а не растянуты по половине ширины далеко друг
+                  // от друга.
+                  SizedBox(
+                      width: 52,
                       child: Text(tr('X, мм'),
                           style: theme.textTheme.labelSmall
                               ?.copyWith(fontWeight: FontWeight.w700))),
-                  Expanded(
+                  SizedBox(
+                      width: 52,
                       child: Text(tr('Y, мм'),
                           style: theme.textTheme.labelSmall
                               ?.copyWith(fontWeight: FontWeight.w700))),
@@ -483,16 +493,25 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                             size: 16, color: cs.onSurfaceVariant),
                       ),
                     ),
-                    Expanded(
+                    SizedBox(
+                      width: 52,
                       child: Text('${shot.xMm.toStringAsFixed(1)}',
                           style: theme.textTheme.bodySmall
                               ?.copyWith(color: cs.onSurfaceVariant)),
                     ),
-                    Expanded(
+                    SizedBox(
+                      width: 52,
                       child: Text('${shot.yMm.toStringAsFixed(1)}',
                           style: theme.textTheme.bodySmall
                               ?.copyWith(color: cs.onSurfaceVariant)),
                     ),
+                    // Отзыв 22 (п.9): избранный выстрел помечен звёздочкой.
+                    if (shot.isFavorite)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Icon(Icons.star_rounded,
+                            size: 16, color: cs.tertiary),
+                      ),
                     if ((notesByShot[shot.id] ?? 0) > 0)
                       Row(children: [
                         Icon(Icons.sticky_note_2_outlined,
@@ -503,6 +522,49 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   ]),
                 ),
               const SizedBox(height: 10),
+            ],
+            // Отзыв 22 (п.9): удалённые выстрелы тоже видны в отчёте — с
+            // отметкой «удалён» и зачёркнутой оценкой (если они есть).
+            if (widget.session.trash.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(tr('Удалённые выстрелы ({n})', {'n': widget.session.trash.length}),
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              for (final shot in widget.session.trash)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    SizedBox(
+                        width: 30,
+                        child: Text('${shot.shotNumber}',
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: cs.onSurfaceVariant))),
+                    SizedBox(
+                        width: 52,
+                        child: Text(shot.score.toStringAsFixed(1),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                decoration: TextDecoration.lineThrough,
+                                color: cs.onSurfaceVariant))),
+                    const SizedBox(
+                        width: 30,
+                        child: Icon(Icons.delete_outline, size: 16)),
+                    SizedBox(
+                        width: 52,
+                        child: Text('${shot.xMm.toStringAsFixed(1)}',
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: cs.onSurfaceVariant))),
+                    SizedBox(
+                        width: 52,
+                        child: Text('${shot.yMm.toStringAsFixed(1)}',
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: cs.onSurfaceVariant))),
+                    Expanded(
+                        child: Text(tr('удалён'),
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: cs.error))),
+                  ]),
+                ),
             ],
           ],
         ],
@@ -897,11 +959,18 @@ class _StpPainter extends CustomPainter {
 /// среднее (СТП) и точки соединяются линией (отзыв 16, п. 2). Раньше на
 /// серию был один пункт — сдвиг группы по ходу серии не был виден.
 class _StpByShotsPainter extends CustomPainter {
-  _StpByShotsPainter({required this.series, required this.color, required this.axis});
+  _StpByShotsPainter(
+      {required this.series,
+      required this.color,
+      required this.axis,
+      required this.radiusMm});
 
   final List<List<({double x, double y})>> series;
   final Color color;
   final Color axis;
+
+  /// Радиус мишени в мм: масштаб графика фиксирован, центр — центр мишени.
+  final double radiusMm;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -914,7 +983,9 @@ class _StpByShotsPainter extends CustomPainter {
 
     // Точки СТП: для каждого выстрела — накопленное среднее (x, y).
     final tracks = <List<Offset>>[];
-    var far = 0.5;
+    // Центр графика — центр мишени (0,0), масштаб — по размеру мишени, а не
+    // под разброс СТП (иначе группа у центра всегда выглядела бы у края).
+    final far = radiusMm > 0.5 ? radiusMm : 100.0;
     for (final shots in series) {
       final track = <Offset>[];
       double sx = 0, sy = 0;
@@ -923,7 +994,6 @@ class _StpByShotsPainter extends CustomPainter {
         sy += shots[i].y;
         final mx = sx / (i + 1);
         final my = sy / (i + 1);
-        far = math.max(far, math.max(mx.abs(), my.abs()));
         track.add(Offset(mx, my));
       }
       if (track.isNotEmpty) tracks.add(track);
@@ -960,5 +1030,5 @@ class _StpByShotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StpByShotsPainter old) =>
-      old.series != series || old.color != color;
+      old.series != series || old.color != color || old.radiusMm != radiusMm;
 }
