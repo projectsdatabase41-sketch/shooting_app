@@ -12,6 +12,35 @@ import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
 
+String _planDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
+/// Отзыв 25 (2): доля срока плана, прошедшая к моменту [now] (0..1).
+/// Выполненный план — 100%, план без даты окончания прогресс по времени не
+/// имеет (0). Просроченный — 100%.
+double _planProgressValue(HealthPlan p, DateTime now) {
+  if (p.done) return 1;
+  final end = p.end;
+  if (end == null) return 0;
+  final total = end.difference(p.start).inMilliseconds;
+  if (total <= 0) return now.isBefore(p.start) ? 0 : 1;
+  final passed = now.difference(p.start).inMilliseconds;
+  return (passed / total).clamp(0.0, 1.0);
+}
+
+String _planStatusText(HealthPlan p, DateTime now) {
+  if (p.done) return tr('Выполнен');
+  if (p.end != null && now.isAfter(p.end!)) return tr('Срок вышел');
+  if (now.isBefore(p.start)) return tr('Запланирован');
+  return tr('В работе');
+}
+
+String _planProgressCaption(HealthPlan p, DateTime now) {
+  if (p.done) return tr('100%');
+  if (p.end == null) return tr('без срока');
+  return '${(_planProgressValue(p, now) * 100).round()}%';
+}
+
 /// Планы по здоровью и результаты тестов (ГТО-подобные). Всё создаётся
 /// вручную: приложение не назначает план и не ставит оценок.
 class HealthPlansScreen extends StatefulWidget {
@@ -116,15 +145,41 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
               Card(
                 margin: const EdgeInsets.only(bottom: 6),
                 child: ListTile(
+                  onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _PlanProgressDialog(plan: p)),
                   leading: Icon(
                       p.done ? Icons.check_circle : Icons.flag_outlined,
                       color: p.done ? cs.primary : null),
                   title: Text(p.kindTitle),
-                  subtitle: Text([
-                    '${_df(p.start)}'
-                        '${p.end == null ? '' : ' — ${_df(p.end!)}'}',
-                    if (p.target.isNotEmpty) p.target,
-                  ].join(' · ')),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text([
+                        '${_df(p.start)}'
+                            '${p.end == null ? '' : ' — ${_df(p.end!)}'}',
+                        if (p.target.isNotEmpty) p.target,
+                      ].join(' · ')),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: _planProgressValue(p, DateTime.now()),
+                              minHeight: 5,
+                              backgroundColor:
+                                  cs.surfaceContainerHighest,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(_planProgressCaption(p, DateTime.now()),
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: cs.onSurfaceVariant)),
+                      ]),
+                    ],
+                  ),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       tooltip: tr('Отметить выполненным'),
@@ -209,6 +264,180 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
       ),
     );
   }
+}
+
+/// Отзыв 25 (2): окно статистики и графика по плану (открывается по нажатию
+/// на карточку плана).
+class _PlanProgressDialog extends StatelessWidget {
+  final HealthPlan plan;
+  const _PlanProgressDialog({required this.plan});
+
+  Widget _row(ThemeData theme, String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: 112,
+            child: Text(label,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+          Expanded(child: Text(value, style: theme.textTheme.bodySmall)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final now = DateTime.now();
+    final end = plan.end;
+    final progress = _planProgressValue(plan, now);
+    final totalDays = end == null
+        ? null
+        : end.difference(plan.start).inDays + 1;
+    final elapsedDays = now.difference(plan.start).inDays;
+    final leftDays = end?.difference(now).inDays;
+    return AlertDialog(
+      title: Text(plan.kindTitle),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (plan.target.isNotEmpty) ...[
+                Text(plan.target, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 8),
+              ],
+              _row(theme, tr('Начало'), _planDate(plan.start)),
+              _row(theme, tr('Окончание'),
+                  end == null ? tr('без срока') : _planDate(end)),
+              if (totalDays != null)
+                _row(theme, tr('Длительность'),
+                    tr('{n} дн.', {'n': totalDays})),
+              _row(
+                  theme,
+                  tr('Прошло'),
+                  elapsedDays < 0
+                      ? tr('ещё не начался')
+                      : tr('{n} дн.', {'n': elapsedDays})),
+              if (leftDays != null)
+                _row(
+                    theme,
+                    tr('Осталось'),
+                    leftDays < 0
+                        ? tr('срок вышел')
+                        : tr('{n} дн.', {'n': leftDays})),
+              _row(theme, tr('Статус'), _planStatusText(plan, now)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: Text(tr('Прогресс'),
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+                Text('${(progress * 100).round()}%',
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  backgroundColor: cs.surfaceContainerHighest,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (end != null) ...[
+                Text(tr('График: доля срока от начала до окончания'),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 120,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _PlanProgressPainter(
+                      progress: progress,
+                      color: cs.primary,
+                      grid: cs.outlineVariant,
+                    ),
+                  ),
+                ),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text(_planDate(plan.start),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                  Text(_planDate(end),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                ]),
+              ] else
+                Text(
+                  tr('У плана нет даты окончания — прогресс по времени не считается.'),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(tr('Закрыть')),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlanProgressPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+  final Color grid;
+  const _PlanProgressPainter(
+      {required this.progress, required this.color, required this.grid});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final g = Paint()
+      ..color = grid
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    for (var i = 0; i <= 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), g);
+    }
+    final start = Offset(0, size.height);
+    final finish = Offset(size.width, 0);
+    canvas.drawLine(
+        start,
+        finish,
+        Paint()
+          ..color = color.withValues(alpha: 0.35)
+          ..strokeWidth = 2
+          ..style = PaintingStyle.stroke);
+    final t = progress.clamp(0.0, 1.0);
+    final cur = Offset(size.width * t, size.height * (1 - t));
+    canvas.drawLine(
+        start,
+        cur,
+        Paint()
+          ..color = color
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke);
+    canvas.drawCircle(cur, 5, Paint()..color = color);
+    canvas.drawCircle(cur, 2.5, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlanProgressPainter old) =>
+      old.progress != progress || old.color != color || old.grid != grid;
 }
 
 class _PlanDialog extends StatefulWidget {
