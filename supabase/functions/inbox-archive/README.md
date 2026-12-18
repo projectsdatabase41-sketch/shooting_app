@@ -28,10 +28,15 @@ select cron.schedule('nexus-inbox-archive', '*/3 * * * *', $$
   select net.http_post(
     url := 'https://<project-ref>.supabase.co/functions/v1/inbox-archive',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', '<CRON_SECRET>'),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000
   );
 $$);
 ```
+
+**Важно:** у `pg_net` таймаут по умолчанию 5000 мс — первый (холодный) запуск Edge Function не укладывается, `net._http_response` показывает `Timeout of 5000 ms reached`, статус `NULL`. Поэтому в задаче указан `timeout_milliseconds := 30000`. Проверка: `select status_code, timed_out, error_msg from net._http_response order by created desc limit 3;` (ждём `status_code = 200`), история задания — `cron.job_run_details` joined to `cron.job` по `jobid` (колонки `jobname` в `job_run_details` нет).
+
+**Фактически сделано (18.12.2026):** функция `inbox-archive` задеплоена через Supabase Dashboard (Edge Functions → Editor) в личный проект `fiwpmxfonmyadatggtuj`; секрет `CRON_SECRET` добавлен в Edge Function Secrets; ручной вызов `POST .../functions/v1/inbox-archive` с заголовками `apikey`, `Authorization: Bearer <publishable key>`, `x-cron-secret` вернул `200 {"ok":true,"processed":0,"checked":0}`; в личной базе создана задача `pg_cron` `nexus-inbox-archive` с расписанием `*/3 * * * *`, `timeout_milliseconds := 30000`, первый запуск — `succeeded`.
 
 Вариант 2 — внешний планировщик (cron-job.org, GitHub Actions и т. п.): POST на `https://<project-ref>.supabase.co/functions/v1/inbox-archive` с заголовком `x-cron-secret: <CRON_SECRET>` каждые 3 минуты.
 
