@@ -26,7 +26,7 @@ class AppDataStore extends ChangeNotifier {
   AppDataStore(this.db);
 
   bool isAthlete = true;
-  bool isCoach = false;
+  bool isCoach = true;
   WorkMode _workMode = WorkMode.athlete;
 
   /// Контекст работы: «мои тренировки» или «данные подключённых
@@ -79,8 +79,11 @@ class AppDataStore extends ChangeNotifier {
     final rows = db.db.select('SELECT * FROM project_settings WHERE id = 1');
     if (rows.isNotEmpty) {
       final row = rows.first;
-      isAthlete = row['is_athlete'] == 1;
-      isCoach = row['is_coach'] == 1;
+      // Отзыв 18.12.2026 (п.10/4): режим «Я тренер» убран — по умолчанию
+      // пользователь одновременно спортсмен и тренер (подключение спортсменов —
+      // это доступ, а не отдельный режим). Старые флаги из базы игнорируем.
+      isAthlete = true;
+      isCoach = true;
       _workMode = (row['work_mode'] as String) == 'coach'
           ? WorkMode.coach
           : WorkMode.athlete;
@@ -88,7 +91,7 @@ class AppDataStore extends ChangeNotifier {
     } else {
       db.db.execute(
         'INSERT INTO project_settings (id, is_athlete, is_coach, work_mode, storage_keep_count) '
-        'VALUES (1, 1, 0, ?, 200)',
+        'VALUES (1, 1, 1, ?, 200)',
         ['athlete'],
       );
     }
@@ -102,7 +105,8 @@ class AppDataStore extends ChangeNotifier {
       // (сеттер тоже это учитывает и молча не трогает поле) — сохраняя
       // _workMode напрямую, здесь можно было записать в колонку
       // устаревшее значение, оставшееся от прошлой роли.
-      [isAthlete ? 1 : 0, isCoach ? 1 : 0, workMode.name, storageKeepCount],
+      // Оба режима всегда включены (режим «Я тренер» убран).
+      [1, 1, workMode.name, storageKeepCount],
     );
   }
 

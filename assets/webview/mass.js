@@ -486,6 +486,11 @@ export class MassTools {
 
     this.dom.legend?.removeAttribute('hidden');
 
+    if (!this.items.length) {
+      this.setLegend('Объёмный вид недоступен: в модели нет деталей с массой');
+      return;
+    }
+
     if (next === 'walls') {
       this.dom.contrastField?.setAttribute('hidden', '');
       this.showOpacity();
@@ -713,9 +718,13 @@ export class MassTools {
   /** Объёмный вид: дым или частицы (по одной и той же карте расстояний). */
   async applyVolumeView(mode, options = {}) {
     if (!this.items.length) return;
-    if (this.busy) return;
+    if (this.busy) {
+      this.setLegend('Подождите: идёт расчёт объёма…');
+      return;
+    }
 
     this.busy = true;
+    if (this.dom.view) this.dom.view.disabled = true;
     try {
       const volumes = options.keepVolumes && this.volumes ? this.volumes : await this.ensureVolumes();
       if (!volumes) return;
@@ -770,6 +779,15 @@ export class MassTools {
         return;
       }
 
+      // Ни одной детали не построилось (нет геометрии/массы или ошибка
+      // построения карты): не переводим модель в «призрачный» материал
+      // молча — показываем причину, чтобы не казалось, что ничего не произошло.
+      if (built === 0) {
+        this.clearVolumeView();
+        this.setLegend('Не удалось построить объём: нет данных о массе или геометрии деталей');
+        return;
+      }
+
       // полупрозрачная оболочка, чтобы читалась форма детали
       for (const item of this.items) {
         if (!item.mesh.userData.ghostOriginalMaterial) {
@@ -797,6 +815,7 @@ export class MassTools {
       this.setLegend('Не удалось построить объём: ' + (error && error.message ? error.message : error));
     } finally {
       this.busy = false;
+      if (this.dom.view) this.dom.view.disabled = false;
     }
   }
 

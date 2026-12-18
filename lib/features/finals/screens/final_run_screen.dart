@@ -989,7 +989,15 @@ class _ShotPadState extends State<ShotPad> {
         final box = context.findRenderObject();
         if (box is! RenderBox || !box.attached) return const SizedBox.shrink();
         final mq = MediaQuery.of(ctx);
-        final loupe = _buildLoupe(_finger, _padSize, origin: box.localToGlobal(Offset.zero), screen: mq.size, safeTop: mq.padding.top);
+        // Координаты — в системе самого Overlay (он может быть уже окна:
+        // на десктопе/вебе колонка ограничена 1100 px и центрирована).
+        final overlayBox = Overlay.of(ctx).context.findRenderObject();
+        final overlayOk = overlayBox is RenderBox && overlayBox.attached;
+        final origin = overlayOk
+            ? overlayBox.globalToLocal(box.localToGlobal(Offset.zero))
+            : box.localToGlobal(Offset.zero);
+        final screen = overlayOk ? overlayBox.size : mq.size;
+        final loupe = _buildLoupe(_finger, _padSize, origin: origin, screen: screen, safeTop: mq.padding.top);
         return Positioned.fill(child: IgnorePointer(child: Stack(clipBehavior: Clip.none, children: [if (loupe != null) loupe])));
       });
       Overlay.of(context, rootOverlay: true).insert(_entry!);

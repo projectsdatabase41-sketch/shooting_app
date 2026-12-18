@@ -217,13 +217,23 @@ class _TargetCanvasState extends State<TargetCanvas> {
         final mq = MediaQuery.of(ctx);
         final vm = context.read<TargetViewModel>();
         final colors = context.read<PersonalizationViewModel>().scheme;
+        // Overlay может быть уже коробки окна (на десктопе/вебе колонка
+        // ограничена 1100 px и стоит по центру), а localToGlobal даёт
+        // координаты окна. Переводим origin/размер в систему самого Overlay —
+        // иначе лупа на широком экране уезжала/обрезалась окном мишени.
+        final overlayBox = Overlay.of(ctx).context.findRenderObject();
+        final overlayOk = overlayBox is RenderBox && overlayBox.attached;
+        final origin = overlayOk
+            ? overlayBox.globalToLocal(box.localToGlobal(Offset.zero))
+            : box.localToGlobal(Offset.zero);
+        final screen = overlayOk ? overlayBox.size : mq.size;
         return Positioned.fill(
           child: IgnorePointer(
             child: Stack(clipBehavior: Clip.none, children: [
               if (_finger != null)
                 _buildLoupe(vm, colors, _finger!, _canvasSize,
-                    origin: box.localToGlobal(Offset.zero),
-                    screen: mq.size,
+                    origin: origin,
+                    screen: screen,
                     safeTop: mq.padding.top),
             ]),
           ),

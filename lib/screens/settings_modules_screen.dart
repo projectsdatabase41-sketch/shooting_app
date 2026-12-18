@@ -117,7 +117,9 @@ class _SettingsModulesScreenState extends State<SettingsModulesScreen> {
         // По алфавиту: порядок плиток меняют на главном экране, здесь только включают и выключают.
         final ids = [
           for (final id in tabs.order)
-            if (id != 'settings') id,
+            // «Тренировки» и «Я тренер» больше не режимы-переключатели:
+            // по умолчанию пользователь и спортсмен, и тренер (отзыв 18.12).
+            if (id != 'settings' && id != 'exercises' && id != 'athletes') id,
         ]..sort((a, b) => labelOf(a).toLowerCase().compareTo(labelOf(b).toLowerCase()));
         Widget row(String id, int index) {
           final spec = widget.specs[id];
