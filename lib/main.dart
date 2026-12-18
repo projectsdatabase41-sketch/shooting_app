@@ -27,6 +27,7 @@ import 'services/ai_service.dart';
 import 'services/call_service.dart';
 import 'services/personal_health_sync.dart';
 import 'services/health_sync_service.dart';
+import 'services/inbox_service.dart';
 import 'services/chat_presence.dart';
 import 'services/web_search_service.dart';
 import 'services/ai_settings.dart';
@@ -410,6 +411,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(PersonalHealthSync(widget.db).flushPending());
     // Отзыв 21: и очередь медкарты (health_records_pending).
     unawaited(HealthSyncService(widget.db).flushPending());
+    // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
+    // или обратно на устройство). Работает по очереди drive_archive_queue.
+    InboxArchiveWorker.kick(widget.db);
 
     final aiSettings = AiSettings(widget.db);
     _aiChat = AiChatViewModel(
@@ -575,6 +579,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
       unawaited(PersonalHealthSync(widget.db).flushPending());
     // Отзыв 21: и очередь медкарты (health_records_pending).
     unawaited(HealthSyncService(widget.db).flushPending());
+    // Решения 18.12: воркер перемещения файлов inbox (Storage → Google Диск
+    // или обратно на устройство). Работает по очереди drive_archive_queue.
+    InboxArchiveWorker.kick(widget.db);
       return;
     }
     if (state == AppLifecycleState.paused) {
