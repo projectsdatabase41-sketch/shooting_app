@@ -30,7 +30,16 @@
 
 ## Ещё не сделано
 
-- `metrics_repository.dart` + parity-тесты (этап 1) — код приложения.
+- `metrics_repository.dart` + parity-тесты (этап 1) — сервис готов (см. ниже), parity-тесты на реальных данных ещё нет.
 - Отдельная роль/токен ИИ, guard-триггеры.
 - Синхронизация файла инструкции в table_docs.
+
+## Добавлено 19.12 (после плана)
+
+- `lib/services/result_metrics_service.dart` — тонкий слой над VIEW/RPC (read-only):
+  `finalsAggregate`, `trainingAggregate`, `finalsSessionAggregates`, `finalsProgress`,
+  `trainingAggregates`, `trainingProgress`; использует `SupabaseAuthService.rest`,
+  при отсутствии входа возвращает null/пусто.
+- `test/result_metrics_service_test.dart` — 4 теста (пути RPC, параметры, разбор числа, VIEW-запросы, без входа) — passed; analyze — no issues.
+- `rpc_training_aggregate('count')` проверен через REST на реальной базе: 200, 2600 (тип `exercise_id` подходит).
 - GitHub-токен получен (см. `2026-12-18-keys-and-connections.md` — обновлено 19.12: `GITHUB_TOKEN` в credentials, scopes repo/workflow).
