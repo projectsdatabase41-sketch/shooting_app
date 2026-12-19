@@ -5,9 +5,13 @@ import 'dart:typed_data';
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
 import '../services/diagnostic_mode.dart';
+import '../services/result_metrics_service.dart';
+import '../services/supabase_auth_service.dart';
+import '../state/app_data_store.dart';
 
 /// Экран диагностики: включается только в режиме разработчика.
 class DiagnosticScreen extends StatefulWidget {
@@ -17,6 +21,52 @@ class DiagnosticScreen extends StatefulWidget {
 }
 
 class _DiagnosticScreenState extends State<DiagnosticScreen> {
+  String _sqlMetrics = '';
+  bool _sqlBusy = false;
+
+  /// SQL-математика (VIEW/RPC личной базы): проверка, что агрегаты отвечают.
+  /// Только чтение; локальный пересчёт при этом не меняется.
+  Future<void> _loadSqlMetrics() async {
+    if (_sqlBusy) return;
+    setState(() {
+      _sqlBusy = true;
+      _sqlMetrics = tr('Считаю...');
+    });
+    try {
+      final db = context.read<AppDataStore>().db;
+      final svc = ResultMetricsService(SupabaseAuthService(db));
+      if (!svc.available) {
+        setState(() {
+          _sqlBusy = false;
+          _sqlMetrics = tr('Нужен вход в личную базу Supabase');
+        });
+        return;
+      }
+      final count = await svc.trainingAggregate('count');
+      final avg = await svc.trainingAggregate('avg');
+      final workouts = await svc.trainingAggregates();
+      final finals = await svc.finalsSessionAggregates();
+      if (!mounted) return;
+      setState(() {
+        _sqlBusy = false;
+        _sqlMetrics = tr(
+            'Тренировки: агрегатов {a}, выстрелов {c}, среднее {v}. Финалов: {f}',
+            {
+              'a': workouts.length,
+              'c': count?.toStringAsFixed(0) ?? '—',
+              'v': avg?.toStringAsFixed(2) ?? '—',
+              'f': finals.length,
+            });
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sqlBusy = false;
+        _sqlMetrics = '$e';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -90,6 +140,20 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
             ),
           ]),
           const SizedBox(height: 8),
+          const Divider(),
+          ListTile(
+            dense: true,
+            leading: Icon(
+                _sqlBusy ? Icons.hourglass_top : Icons.functions,
+                color: cs.primary),
+            title: Text(tr('SQL-метрики из личной базы (VIEW/RPC)')),
+            subtitle: Text(_sqlMetrics.isEmpty
+                ? tr('Нажмите — запросить агрегаты из облака')
+                : _sqlMetrics),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _sqlBusy ? null : _loadSqlMetrics,
+          ),
+          const Divider(),
           for (final e in DiagnosticMode.entries.reversed)
             ListTile(
               dense: true,
