@@ -43,3 +43,5 @@
 - `test/result_metrics_service_test.dart` — 4 теста (пути RPC, параметры, разбор числа, VIEW-запросы, без входа) — passed; analyze — no issues.
 - `rpc_training_aggregate('count')` проверен через REST на реальной базе: 200, 2600 (тип `exercise_id` подходит).
 - GitHub-токен получен (см. `2026-12-18-keys-and-connections.md` — обновлено 19.12: `GITHUB_TOKEN` в credentials, scopes repo/workflow).
+- **Guard-триггеры** (`2026-12-19-ai-guard-triggers.sql`): INSERT/UPDATE/DELETE в `records` и `record_types` блокируются исключением P0001 с текстом «records/record_types не используются… прочитай table_docs.nexus_ai_guide, используй inbox_items (status=classified)». Проверено через REST: запись в records → P0001, `records` по-прежнему 26.
+- **Parity проверка** (PowerShell + service key, реальные данные): `shots` по exercise bbbf6214… — 60 выстрелов: sum=638.1, avg=10.635, max=10.9, min=10.3; `rpc_training_aggregate` по всем 5 метрикам и `v_training_exercise_aggregates` дают ровно те же значения (counted_shots=60).
