@@ -1,0 +1,1092 @@
+# Nexus personal DB schema (PostgREST OpenAPI, 2026-12-19)
+
+## access_events
+required: id, specialist_id, outcome, at
+- at : string
+- grant_id : string
+- id : integer
+- outcome : string
+- owner_id : string
+- reason : string
+- row_count : integer
+- scope : string
+- specialist_id : string
+- type_key : string
+
+## access_grants
+required: id, owner_id, specialist_id, specialist_role, purpose, scopes, token_hash, granted_at, not_after, transform_rules, consent_text, consent_version
+- consent_hash : string
+- consent_text : string
+- consent_version : integer
+- granted_at : string
+- id : string
+- not_after : string
+- not_before : string
+- owner_id : string
+- purpose : string
+- revoked_at : string
+- scopes : array
+- specialist_id : string
+- specialist_role : string
+- token_hash : string
+- transform_rules : 
+
+## ai_conversation_summaries
+required: id, period_start, period_end, summary, training_package_ids, created_at
+- created_at : string
+- extra : 
+- id : string
+- period_end : string
+- period_start : string
+- shot_refs : 
+- summary : string
+- training_package_ids : array
+
+## ai_instructions
+required: key, module_id, title, version, body, output_schema, updated_at
+- body : string
+- key : string
+- module_id : string
+- output_schema : 
+- title : string
+- updated_at : string
+- version : integer
+
+## ai_shared_memory
+required: id, topic, category, content, confidence, status, created_at, updated_at, hit_count
+- category : string
+- confidence : string
+- content : string
+- created_at : string
+- embedding : string
+- embedding_created_at : string
+- embedding_model : string
+- hit_count : integer
+- id : string
+- search_vector : string
+- source : string
+- status : string
+- supersedes : string
+- topic : string
+- updated_at : string
+- verified_at : string
+
+## archived_packages
+required: id, original_package_id, fetched_at, package_json, created_at
+- athlete_label : string
+- checksum : string
+- created_at : string
+- fetched_at : string
+- id : string
+- note : string
+- original_package_id : string
+- package_json : 
+- remote_source_id : string
+- source_project_url : string
+- started_at : string
+
+## brain_memories
+required: id, space_id, source, kind, content, tags, created_at
+- content : string
+- created_at : string
+- id : integer
+- kind : string
+- session_ref : string
+- source : string
+- space_id : string
+- tags : array
+- title : string
+- tsv : string
+
+## brain_spaces
+required: id, name, token, created_at
+- created_at : string
+- id : string
+- name : string
+- token : string
+
+## chat_backup
+required: id, contact_id, direction, msg_type, edited, created_at, backed_up_at
+- attachment_mime : string
+- attachment_name : string
+- attachment_size : integer
+- backed_up_at : string
+- call_status : string
+- contact_id : string
+- contact_name : string
+- created_at : string
+- direction : string
+- edited : boolean
+- file_path : string
+- id : string
+- msg_type : string
+- reply_to_preview : string
+- sender_id : string
+- text : string
+
+## coach_athlete_links
+required: owner_user_id, athlete_id, name, supabase_url, supabase_anon_key, share_token, token_status, updated_at
+- athlete_id : string
+- name : string
+- owner_user_id : string
+- share_token : string
+- supabase_anon_key : string
+- supabase_url : string
+- token_status : string
+- updated_at : string
+
+## coach_chat
+required: id, grant_id, author_role, text, created_at
+- author_role : string
+- created_at : string
+- grant_id : string
+- id : string
+- text : string
+
+## comments
+required: id, package_id, level, author_role, text, created_at
+- author_role : string
+- created_at : string
+- id : string
+- level : string
+- package_id : string
+- series_no : integer
+- shot_id : string
+- text : string
+
+## contracts
+required: reader_id, space, tables, columns, period_days, instructions, created_at
+- columns : 
+- created_at : string
+- instructions : string
+- period_days : integer
+- reader_id : string
+- space : string
+- tables : array
+
+## devices
+required: id, kind, name, status, created_at, updated_at
+- calibration : 
+- created_at : string
+- extra : 
+- firmware : string
+- id : string
+- kind : string
+- name : string
+- serial : string
+- status : string
+- updated_at : string
+
+## drive_archive_queue
+required: id, owner_id, file_id, destination, folder_path, file_name, status, attempts, next_retry_at, last_error, drive_file_id, drive_url, created_at
+- archived_at : string
+- attempts : integer
+- created_at : string
+- destination : string
+- drive_file_id : string
+- drive_url : string
+- file_id : string
+- file_name : string
+- folder_path : string
+- id : integer
+- last_error : string
+- next_retry_at : string
+- owner_id : string
+- status : string
+
+## drive_folders
+required: folder_key, path, title
+- folder_key : string
+- path : string
+- title : string
+
+## economy_audit
+required: id, space_id, ts, session_id, tool, chars_before, chars_after, tokens_saved, kind, transforms, created_at
+- call_id : string
+- chars_after : integer
+- chars_before : integer
+- created_at : string
+- id : integer
+- kind : string
+- machine : string
+- session_id : string
+- space_id : string
+- tokens_saved : integer
+- tool : string
+- transforms : array
+- ts : string
+
+## economy_daily
+- calls : integer
+- chars_before : integer
+- chars_saved : integer
+- day : string
+- machine : string
+- saved_pct : number
+- space_id : string
+- tokens_saved : integer
+
+## economy_memory
+required: id, space_id, text, kind, project, tags, updated_at
+- created_at : string
+- id : integer
+- kind : string
+- local_id : integer
+- machine : string
+- project : string
+- space_id : string
+- tags : array
+- text : string
+- updated_at : string
+
+## exercise_templates
+required: id, code, name, weapon_type, ammo_type, distance_m, shots_count, is_custom, is_active, created_at, updated_at
+- ammo_type : string
+- code : string
+- created_at : string
+- distance_m : number
+- extra : 
+- id : string
+- is_active : boolean
+- is_custom : boolean
+- name : string
+- official_code : string
+- series_count : integer
+- shots_count : integer
+- shots_per_series : integer
+- target_face_id : string
+- time_limit_minutes : integer
+- updated_at : string
+- weapon_type : string
+
+## exercises
+required: id, package_id, discipline, distance_meters, decimal_scoring, time_is_approximate, created_at, updated_at, position
+- created_at : string
+- decimal_scoring : boolean
+- discipline : string
+- distance_meters : number
+- exercise_name : string
+- expected_shots : integer
+- extra : 
+- id : string
+- package_id : string
+- position : integer
+- started_at : string
+- target_face_id : string
+- template_id : string
+- time_is_approximate : boolean
+- updated_at : string
+
+## file_assets
+required: id, package_id, kind, usage, upload_status, processing_status, keep_after_processing, created_at, updated_at
+- created_at : string
+- exercise_id : string
+- file_name : string
+- id : string
+- keep_after_processing : boolean
+- kind : string
+- local_path : string
+- mime_type : string
+- package_id : string
+- processing_status : string
+- remote_path : string
+- size_bytes : integer
+- updated_at : string
+- upload_status : string
+- usage : string
+
+## finals_my_results
+required: id, owner_id, session_id, host_url, format_id, finished_at, record, published, created_at, updated_at
+- created_at : string
+- finished_at : string
+- format_id : string
+- host_id : string
+- host_url : string
+- id : string
+- my_place : integer
+- my_total : number
+- owner_id : string
+- published : boolean
+- record : 
+- session_id : string
+- updated_at : string
+
+## finals_shots
+required: id, owner_id, session_id, athlete_id, athlete_name, shot_index, shoot_off, created_at
+- at_second : integer
+- athlete_id : string
+- athlete_name : string
+- created_at : string
+- distance_mm : number
+- id : integer
+- owner_id : string
+- score : number
+- session_id : string
+- shoot_off : boolean
+- shot_index : integer
+- x_mm : number
+- y_mm : number
+
+## fitness_workouts
+required: id, owner_id, occurred_at, title, sets, reps, weight_kg, note, activity, created_at, updated_at
+- activity : string
+- created_at : string
+- deleted_at : string
+- duration_min : integer
+- id : string
+- note : string
+- occurred_at : string
+- owner_id : string
+- reps : integer
+- rpe : number
+- sets : integer
+- title : string
+- updated_at : string
+- weight_kg : number
+
+## health_inbox
+required: id, owner_id, created_at, status, pinned, audio_ms, updated_at
+- audio_ms : integer
+- created_at : string
+- error : string
+- file_path : string
+- id : string
+- kind : string
+- owner_id : string
+- pinned : integer
+- raw_text : string
+- source : string
+- space : string
+- status : string
+- transcript : string
+- updated_at : string
+- wave : string
+
+## health_plans
+required: id, owner_id, kind, start, target, done, created_at, updated_at
+- created_at : string
+- deleted_at : string
+- done : integer
+- end : string
+- id : string
+- kind : string
+- owner_id : string
+- start : string
+- target : string
+- updated_at : string
+
+## health_records
+required: id, owner_id, occurred_at, discipline, kind, title, note, source, created_at
+- created_at : string
+- days : integer
+- dia : integer
+- discipline : string
+- dose : string
+- frequency : string
+- icd10 : string
+- id : string
+- kind : string
+- note : string
+- occurred_at : string
+- owner_id : string
+- pulse : integer
+- source : string
+- sys : integer
+- title : string
+
+## inbox_apply_log
+required: id, inbox_id, at
+- at : string
+- from_row : string
+- from_table : string
+- id : integer
+- inbox_id : string
+- owner_id : string
+- to_row : string
+- to_table : string
+
+## inbox_files
+required: id, owner_id, created_at, updated_at, storage_path, original_name, mime, size, sha256, ai_title, ai_folder, linked_table, status, drive_file_id, drive_url
+- ai_folder : string
+- ai_title : string
+- archived_at : string
+- created_at : string
+- drive_file_id : string
+- drive_url : string
+- id : string
+- linked_row_id : string
+- linked_table : string
+- mime : string
+- original_name : string
+- owner_id : string
+- sha256 : string
+- size : integer
+- status : string
+- storage_path : string
+- updated_at : string
+
+## inbox_items
+required: id, owner_id, created_at, updated_at, source, raw_text, transcript, status, apply_revision
+- ai_confidence : number
+- ai_folder : string
+- ai_model : string
+- ai_note : string
+- ai_payload : 
+- ai_title : string
+- applied_at : string
+- applied_row_id : string
+- applied_table : string
+- apply_revision : integer
+- created_at : string
+- error : string
+- file_id : string
+- id : string
+- owner_id : string
+- raw_text : string
+- source : string
+- status : string
+- target_table : string
+- transcript : string
+- updated_at : string
+
+## inbox_targets
+required: table_name, title, folder, active
+- active : boolean
+- folder : string
+- table_name : string
+- title : string
+
+## integration_secret_keys
+required: name, value
+- name : string
+- value : string
+
+## integration_secrets
+required: owner_id, kind, ciphertext, updated_at
+- ciphertext : string
+- kind : string
+- owner_id : string
+- updated_at : string
+
+## integration_status
+required: owner_id, drive_connected, updated_at
+- drive_connected : boolean
+- owner_id : string
+- updated_at : string
+
+## keepalive_log
+required: id, last_ping, pings
+- id : integer
+- last_ping : string
+- pings : integer
+
+## knowledge_chunks
+required: id, document_id, chunk_index, content, metadata, created_at
+- chunk_index : integer
+- content : string
+- content_tsv : string
+- created_at : string
+- document_id : string
+- embedding : 
+- id : string
+- metadata : 
+
+## knowledge_documents
+required: id, owner_id, title, status, created_at
+- created_at : string
+- file_name : string
+- id : string
+- mime : string
+- owner_id : string
+- size_bytes : integer
+- status : string
+- title : string
+
+## metric_definitions
+required: id, owner_id, metric_key, definition, created_at, updated_at
+- created_at : string
+- definition : 
+- id : integer
+- label : string
+- metric_key : string
+- owner_id : string
+- updated_at : string
+
+## notes
+required: id, topic
+- category : string
+- confidence : string
+- content : string
+- content_tsv : string
+- created_at : string
+- embedding : string
+- embedding_created_at : string
+- embedding_model : string
+- id : string
+- metadata : 
+- parent_note_id : string
+- search_vector : string
+- source : string
+- status : string
+- summary : string
+- supersedes : string
+- tags : array
+- topic : string
+- updated_at : string
+- version : integer
+
+## nutrition_dishes
+required: id, owner_id, name, kcal_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g, default_portion_g, created_at, updated_at
+- carbs_per_100g : number
+- created_at : string
+- default_portion_g : number
+- deleted_at : string
+- fat_per_100g : number
+- id : string
+- kcal_per_100g : number
+- name : string
+- owner_id : string
+- protein_per_100g : number
+- updated_at : string
+
+## nutrition_meals
+required: id, owner_id, occurred_at, description, grams, kcal, protein_g, fat_g, carbs_g, confidence, source, created_at, updated_at
+- carbs_g : number
+- confidence : number
+- created_at : string
+- deleted_at : string
+- description : string
+- fat_g : number
+- grams : number
+- id : string
+- kcal : number
+- occurred_at : string
+- owner_id : string
+- protein_g : number
+- source : string
+- updated_at : string
+
+## photo_import_jobs
+required: id, package_id, file_asset_id, status, detected_shots_count, created_at, updated_at
+- confirmed_at : string
+- created_at : string
+- detected_shots_count : integer
+- error_message : string
+- exercise_id : string
+- file_asset_id : string
+- id : string
+- package_id : string
+- status : string
+- updated_at : string
+
+## project_settings
+required: id, owner_user_id, status, is_athlete, is_coach, keep_local_packages_count, keep_files_after_sync, sync_only_wifi, storage_balance, created_at, updated_at
+- ai_links_token : string
+- chat_nickname : string
+- chat_password : string
+- chat_user_id : string
+- created_at : string
+- id : string
+- is_athlete : boolean
+- is_coach : boolean
+- keep_files_after_sync : boolean
+- keep_local_packages_count : integer
+- owner_user_id : string
+- pause_reason : string
+- paused_at : string
+- project_name : string
+- status : string
+- storage_balance : string
+- sync_only_wifi : boolean
+- updated_at : string
+
+## qwen_ops_memory
+- category : string
+- confidence : string
+- content : string
+- created_at : string
+- embedding : string
+- embedding_created_at : string
+- embedding_model : string
+- hit_count : integer
+- id : string
+- search_vector : string
+- source : string
+- status : string
+- supersedes : string
+- topic : string
+- updated_at : string
+- verified_at : string
+
+## rate_limits
+required: reader_id, window_start, count
+- count : integer
+- reader_id : string
+- window_start : string
+
+## reader_audit
+required: id, reader_id, at, method, ok
+- at : string
+- id : integer
+- method : string
+- ok : boolean
+- reader_id : string
+- rows : integer
+- space : string
+
+## readers
+required: id, kind, label, token_hash, expires_at, rate_limit, created_at
+- created_at : string
+- expires_at : string
+- id : string
+- kind : string
+- label : string
+- rate_limit : integer
+- revoked_at : string
+- token_hash : string
+
+## record_types
+required: type_key, module_id, title, field_keys, fields, schema_version, updated_at
+- field_keys : array
+- fields : 
+- module_id : string
+- schema_version : integer
+- title : string
+- type_key : string
+- updated_at : string
+
+## records
+required: id, type_key, owner_id, data, schema_version, created_at, updated_at
+- created_at : string
+- data : 
+- id : string
+- owner_id : string
+- schema_version : integer
+- type_key : string
+- updated_at : string
+
+## remote_athlete_sources
+required: id, athlete_label, project_url, status, archive_enabled, created_at, updated_at
+- access_token_reference : string
+- archive_enabled : boolean
+- athlete_label : string
+- created_at : string
+- id : string
+- last_error : string
+- last_fetched_at : string
+- project_url : string
+- status : string
+- updated_at : string
+
+## remotedesk_hosts
+required: room_id, port, updated_at
+- address : string
+- address6 : string
+- port : integer
+- room_id : string
+- updated_at : string
+
+## scope_sources
+required: scope, module_id, description, storage, select_fields, field_prefix, params_schema
+- description : string
+- field_prefix : string
+- join_spec : 
+- module_id : string
+- owner_column : string
+- params_schema : 
+- record_types : array
+- scope : string
+- scope_kind : string
+- select_fields : array
+- source_fields : array
+- source_filter : string
+- source_table : string
+- storage : string
+- time_column : string
+- time_format : string
+
+## search_log
+required: id, table_name, query_text, created_at
+- created_at : string
+- embedding : string
+- embedding_created_at : string
+- embedding_model : string
+- id : integer
+- latency_ms : integer
+- query_text : string
+- result_count : integer
+- table_name : string
+
+## self_reports
+required: id, owner_id, day, mood, energy, sleep, stress, pain, appetite, focus, note, field_versions, created_at, updated_at
+- appetite : integer
+- created_at : string
+- day : string
+- deleted_at : string
+- energy : integer
+- field_versions : 
+- focus : integer
+- id : string
+- mood : integer
+- note : string
+- owner_id : string
+- pain : integer
+- sleep : integer
+- stress : integer
+- updated_at : string
+
+## series
+required: id, exercise_id, series_no, created_at, updated_at
+- created_at : string
+- ended_at : string
+- exercise_id : string
+- extra : 
+- id : string
+- note : string
+- series_no : integer
+- started_at : string
+- updated_at : string
+
+## share_events
+required: id, event_type, details, created_at
+- created_at : string
+- details : 
+- event_type : string
+- id : string
+- share_grant_id : string
+
+## share_grants
+required: id, token_hash, permissions, created_at, policy, shared_tables
+- coach_chat_nickname : string
+- coach_chat_user_id : string
+- coach_fcm_token : string
+- created_at : string
+- created_by : string
+- description : string
+- expires_at : string
+- id : string
+- label : string
+- last_used_at : string
+- permissions : array
+- policy : string
+- revoked_at : string
+- revoked_by : string
+- shared_tables : array
+- token_hash : string
+
+## shot_note_templates
+required: id, owner_id, text, direction, usage_count, source, created_at, updated_at
+- created_at : string
+- deleted_at : string
+- direction : string
+- id : string
+- owner_id : string
+- source : string
+- text : string
+- updated_at : string
+- usage_count : integer
+
+## shot_samples
+required: id, shot_id, channel, rate_hz, t0_ms, data, created_at
+- channel : string
+- created_at : string
+- data : array
+- device_id : string
+- extra : 
+- id : string
+- rate_hz : number
+- shot_id : string
+- t0_ms : integer
+
+## shots
+required: id, exercise_id, shot_no, coordinate_source, final_score, source, is_manually_corrected, confirmed, created_at, updated_at, counts
+- computed_score : number
+- confirmed : boolean
+- coordinate_source : string
+- counts : boolean
+- created_at : string
+- device_id : string
+- distance_mm : number
+- exercise_id : string
+- extra : 
+- final_score : number
+- id : string
+- input_angle_degrees : number
+- is_manually_corrected : boolean
+- photo_import_id : string
+- reported_score : number
+- series_no : integer
+- shot_at : string
+- shot_no : integer
+- shot_time_ms : integer
+- source : string
+- updated_at : string
+- x_mm : number
+- y_mm : number
+
+## table_docs
+required: id, entry_key, kind, title, body, updated_at
+- body : string
+- entry_key : string
+- id : string
+- kind : string
+- title : string
+- updated_at : string
+
+## table_protection
+- documented : boolean
+- policies : string
+- rls_enabled : boolean
+- table_name : string
+
+## target_faces
+required: id, code, name, distance_m, default_caliber_mm, scoring_type, max_score, ring_config, is_system, is_active, created_at, updated_at
+- code : string
+- created_at : string
+- default_caliber_mm : number
+- distance_m : number
+- id : string
+- is_active : boolean
+- is_system : boolean
+- max_score : number
+- name : string
+- ring_config : 
+- scoring_type : string
+- updated_at : string
+
+## task_clarifications
+required: id, task_id, question, answer, created_at
+- answer : string
+- created_at : string
+- id : string
+- question : string
+- task_id : string
+
+## task_devices
+required: token, updated_at
+- token : string
+- updated_at : string
+
+## task_drafts
+required: id, owner_id, created_at, text, transcript, file_name, audio_ms, status, error, updated_at, drive_file_id, drive_url
+- audio_ms : integer
+- converted_task_id : string
+- created_at : string
+- drive_file_id : string
+- drive_url : string
+- error : string
+- file_name : string
+- id : string
+- owner_id : string
+- status : string
+- text : string
+- transcript : string
+- updated_at : string
+
+## task_events
+required: id, run_id, type, created_at
+- created_at : string
+- details : 
+- id : string
+- run_id : string
+- run_step_id : string
+- type : string
+
+## task_reports
+required: id, run_id, kind, content, created_at
+- content : string
+- created_at : string
+- id : string
+- kind : string
+- model : string
+- request : string
+- run_id : string
+
+## task_run_steps
+required: id, run_id, report
+- finished_at : string
+- id : string
+- order_done : integer
+- report : string
+- run_id : string
+- started_at : string
+- step_id : string
+
+## task_runs
+required: id, task_id, status, final_note
+- final_note : string
+- finished_at : string
+- id : string
+- started_at : string
+- status : string
+- task_id : string
+
+## task_series_notes
+required: id, run_step_id, series_no, note
+- id : string
+- note : string
+- run_step_id : string
+- series_no : integer
+
+## task_shots
+required: id, run_step_id, shot_no, series_no, x_mm, y_mm, score, sighting, note
+- id : string
+- note : string
+- run_step_id : string
+- score : number
+- series_no : integer
+- shot_at : string
+- shot_no : integer
+- sighting : boolean
+- x_mm : number
+- y_mm : number
+
+## task_stages
+required: id, task_id, position, mode
+- id : string
+- mode : string
+- position : integer
+- task_id : string
+
+## task_steps
+required: id, stage_id, position, title, instructions, note_mode, keep_stats
+- exercise : 
+- id : string
+- instructions : string
+- keep_stats : boolean
+- note_mode : string
+- position : integer
+- sighting : 
+- stage_id : string
+- time_limit_sec : integer
+- title : string
+
+## tasks
+required: id, title, coach_text, status, created_at
+- coach_text : string
+- copied_from : string
+- created_at : string
+- due_at : string
+- grant_id : string
+- group_key : string
+- id : string
+- removed_at : string
+- repeat_rule : string
+- status : string
+- title : string
+
+## test_results
+required: id, owner_id, kind, value, unit, occurred_at, note, created_at, updated_at
+- created_at : string
+- deleted_at : string
+- id : string
+- kind : string
+- note : string
+- occurred_at : string
+- owner_id : string
+- unit : string
+- updated_at : string
+- value : number
+
+## training_notes
+required: id, topic, body, is_favorite, is_trashed, created_at, updated_at
+- body : string
+- created_at : string
+- id : string
+- is_favorite : boolean
+- is_trashed : boolean
+- topic : string
+- trashed_at : string
+- updated_at : string
+
+## training_packages
+required: id, started_at, time_is_approximate, package_status, editor_mode, is_locked_by_athlete, local_version, created_at, updated_at
+- created_at : string
+- editor_mode : string
+- ended_at : string
+- extra : 
+- id : string
+- is_locked_by_athlete : boolean
+- local_time_offset_minutes : integer
+- local_version : integer
+- location : string
+- note : string
+- package_status : string
+- started_at : string
+- time_is_approximate : boolean
+- title : string
+- updated_at : string
+
+## v_finals_athlete_aggregates
+- athlete_id : string
+- athlete_name : string
+- avg_distance_mm : number
+- avg_score : number
+- first_shot_index : integer
+- last_shot_index : integer
+- max_score : number
+- min_score : number
+- owner_id : string
+- session_id : string
+- shots_count : integer
+- total_score : number
+
+## v_finals_progress
+- at_second : integer
+- athlete_id : string
+- athlete_name : string
+- ordinal : integer
+- owner_id : string
+- running_avg : number
+- running_max : number
+- running_total : number
+- score : number
+- session_id : string
+- shot_index : integer
+
+## v_finals_session_aggregates
+- avg_distance_mm : number
+- avg_score : number
+- first_shot_index : integer
+- last_shot_index : integer
+- max_score : number
+- min_score : number
+- owner_id : string
+- session_id : string
+- shootoff_count : integer
+- shots_count : integer
+- total_score : number
+
+## v_training_exercise_aggregates
+- all_shots : integer
+- avg_distance_mm : number
+- avg_score : number
+- counted_shots : integer
+- exercise_id : string
+- first_shot_at : string
+- first_shot_no : integer
+- last_shot_at : string
+- last_shot_no : integer
+- max_score : number
+- min_score : number
+- total_score : number
+
+## v_training_progress
+- created_at : string
+- exercise_id : string
+- ordinal : integer
+- running_avg : number
+- running_total : number
+- score : number
+- series_no : integer
+- shot_no : integer
+
+## v_training_series_aggregates
+- avg_distance_mm : number
+- avg_score : number
+- counted_shots : integer
+- exercise_id : string
+- max_score : number
+- min_score : number
+- series_no : integer
+- total_score : number

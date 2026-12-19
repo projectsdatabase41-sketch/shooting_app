@@ -19,11 +19,12 @@
 - публичная: `GET /rest/v1/finals_publications?...` → 42703 (несуществующая колонка в запросе, т.е. авторизация прошла).
 Значит service-ключи рабочие: можно ходить в PostgREST без браузера (SQL Editor — только для DDL/прямых запросов).
 
-## GitHub — не получилось
+## GitHub — получено 19.12.2026
 
 - `git credential fill` (Windows Credential Manager) вернул старый токен → API отвечает 401 Bad credentials.
-- В браузере попытка создать classic PAT (settings/tokens/new) упёрлась в **Confirm access** — GitHub требует подтверждение по e-mail (код). Нажал «Verify via email» — открылась вкладка Google; код не вводил.
-- Нужно от пользователя: код подтверждения GitHub из письма (или готовый PAT с правами repo + actions/workflow).
+- 18.12: создание classic PAT упёрлось в Confirm access (код по e-mail). 19.12 после подтверждения пользователем страница New Personal Access Token открылась; через accessibility-tree (cua) нажата «Generate token».
+- Создан classic token (scopes `repo`, `workflow`), сохранён в `.credentials.yaml` → `refs.GITHUB_TOKEN`. Проверено: `GET /user` → `projectsdatabase41-sketch`; `GET .../actions/runs` → 200, `X-OAuth-Scopes: repo, workflow`.
+- ВАЖНО: token показан GitHub один раз; если он потерян — пересоздать.
 
 ## Не сделано
 
