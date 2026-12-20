@@ -129,6 +129,13 @@ class BotShooter {
   final double? manualStp;
   final double? manualDispersionDeg;
 
+  /// Ручной режим «кольца на мишени» (отзыв 26 №18): кольцо кучности и кольцо
+  /// отрывов, мм от центра мишени. Основная масса выстрелов — внутри кольца
+  /// кучности, часть уходит в отрывы до кольца отрывов. Если заданы — старые
+  /// параметры (мин/макс выстрел, STP) не используются.
+  final double? manualGroupRadiusMm;
+  final double? manualFlyerRadiusMm;
+
   /// Статистика по отдельным изготовкам для 3P (отзыв владельца 24.11):
   /// в финале из трёх положений бот стреляет по каждой изготовке своим
   /// уровнем. Ключ — код изготовки (`stanceProne`, `stanceKneeling`,
@@ -145,6 +152,8 @@ class BotShooter {
       this.manualMaxShot,
       this.manualStp,
       this.manualDispersionDeg,
+      this.manualGroupRadiusMm,
+      this.manualFlyerRadiusMm,
       this.byStance = const {}});
 
   /// Статистика для текущего выстрела: «непредсказуемый» каждый финал —
@@ -186,6 +195,30 @@ class BotShooter {
   /// форма бота плавает вверх и вниз, из-за чего он может подняться или упасть
   /// по таблице; при 0 бот стреляет ровно по своей статистике.
   (double, double) shotPoint({double volatility = 0}) {
+    // Ручной режим «кольца на мишени» (отзыв 26 №18). Кольца центрированы с
+    // мишенью; направление выстрела случайное. Чем больше кольцо отрывов
+    // относительно кольца кучности, тем дальше отрыв и тем чаще выстрелы
+    // уходят за кольцо кучности. Всё случайно, но в границах колец.
+    final gR = manualGroupRadiusMm;
+    final fR = manualFlyerRadiusMm;
+    if (difficulty == BotDifficulty.manual &&
+        gR != null &&
+        fR != null &&
+        gR > 0 &&
+        fR >= gR) {
+      final ratio = fR / gR;
+      final flyerChance = ((1 - 1 / ratio) * 0.5).clamp(0.0, 0.45).toDouble();
+      final angle = rng.nextDouble() * 2 * math.pi;
+      double r;
+      if (rng.nextDouble() < flyerChance) {
+        // Отрыв: кольцо от кольца кучности до кольца отрывов.
+        r = gR + (fR - gR) * math.sqrt(rng.nextDouble());
+      } else {
+        // Кучная группа: внутри кольца кучности (ближе к центру гуще).
+        r = gR * math.sqrt(rng.nextDouble()) * 0.9;
+      }
+      return (r * math.cos(angle), r * math.sin(angle));
+    }
     // Ручной режим: используем заданные параметры
     if (difficulty == BotDifficulty.manual && manualMinShot != null && manualMaxShot != null) {
       _shotCount++;

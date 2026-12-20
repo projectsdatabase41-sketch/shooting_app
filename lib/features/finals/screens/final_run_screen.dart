@@ -47,7 +47,11 @@ class FinalRunScreen extends StatefulWidget {
   final FinalRunController controller;
   final AppDataStore store;
   final bool custom; // «свой финал» — не публикуется
-  const FinalRunScreen({super.key, required this.controller, required this.store, this.custom = false});
+
+  /// Экран открыт заново для финала, снятого с паузы (отзыв 26 №3):
+  /// стартовать не с «Готов», а сразу продолжать.
+  final bool resumed;
+  const FinalRunScreen({super.key, required this.controller, required this.store, this.custom = false, this.resumed = false});
 
   @override
   State<FinalRunScreen> createState() => _FinalRunScreenState();
@@ -78,6 +82,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     super.initState();
     c.addListener(_onChange);
     _lastPhase = c.phase;
+    // Продолжение отложенного финала: таймер и команды уже идут, кнопку
+    // «Готов» второй раз не показываем.
+    _started = widget.resumed;
     _timer = SecondTicker(c.tick)..start();
     // Гибкая озвучка (запрос 17.11): пока идёт финал, фразы диктора
     // досоздаются в фоне — к моменту объявления результата они уже на
@@ -299,12 +306,16 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           : [for (final s in c.staged) Offset(s.x, s.y)];
 
   Future<bool> _confirmLeave() async {
-    c.pause();
+    // Выход — это пауза, а не бросок финала (отзыв 26 №3): время и боты
+    // встают, пауза не расходует лимит ISSF, результат остаётся в памяти и
+    // финал можно продолжить с экрана настроек формата.
+    c.pause(counted: false, long: true);
     final leave = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Выйти из финала?')),
-        content: Text(tr('Финал будет прекращён, результаты не сохранятся.')),
+        content: Text(tr('Финал встанет на паузу — его можно будет продолжить с того же места '
+            'кнопкой «Продолжить финал» на экране формата. Пока приложение открыто, результат не теряется.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Остаться'))),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Выйти'))),
@@ -315,11 +326,14 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     return leave == true;
   }
 
-  /// Покинуть финал без сохранения результата.
+  /// Покинуть экран финала, поставив его на паузу (продолжить можно позже).
   Future<void> _leave() async {
     if (await _confirmLeave()) {
       _saved = true;
       _timer?.cancel();
+      if (c.phase != RunPhase.finished) {
+        suspendedFinals[c.format.id] = SuspendedFinal(c, custom: widget.custom);
+      }
       if (mounted) Navigator.of(context).pop();
     }
   }

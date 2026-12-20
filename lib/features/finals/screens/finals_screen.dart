@@ -22,6 +22,7 @@ import '../../../finals/rank_norms.dart';
 import '../../../i18n/i18n.dart';
 import '../../../logic/scoring.dart';
 import '../../../models/target_face.dart';
+import 'manual_rings_dialog.dart';
 import '../../../state/app_data_store.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../finals/champions_service.dart';
@@ -186,6 +187,17 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
   int _cSeries = 2, _cPerSeries = 5, _cSingles = 14, _cSeriesSec = 250, _cSingleSec = 50, _cStep = 2, _cSightingSec = 300;
   // Ручной режим сложности ботов
   double _manualMinShot = 8.0, _manualMaxShot = 10.9, _manualStp = 10.0, _manualDispersion = 0.0;
+
+  /// Ручная сложность «кольца на мишени» (отзыв 26 №18): радиусы кольца
+  /// кучности и кольца отрывов, мм от центра. null — по умолчанию от
+  /// радиуса мишени (кучность 25 %, отрывы 60 %).
+  double? _manualGroupR, _manualFlyerR;
+
+  double _groupR(TargetFace face) =>
+      (_manualGroupR ?? face.faceRadiusMm * 0.25).clamp(1.0, face.faceRadiusMm * 0.9).toDouble();
+
+  double _flyerR(TargetFace face) =>
+      math.max(_groupR(face) + 1, (_manualFlyerR ?? face.faceRadiusMm * 0.6).clamp(_groupR(face) + 1, face.faceRadiusMm * 0.92).toDouble());
 
   /// Формат: выбранный или собранный конструктором (`null` — параметры неверны).
   FinalFormat? get _fmt => _custom
@@ -510,6 +522,9 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
         manualMaxShot: _manualMaxShot,
         manualStp: _manualStp,
         manualDispersionDeg: _manualDispersion,
+        // Отзыв 26 №18: ручная сложность — два кольца на мишени.
+        manualGroupRadiusMm: _groupR(face),
+        manualFlyerRadiusMm: _flyerR(face),
       );
     }
     return BotShooter(stats, autoOverride ?? diff, face, rng,
@@ -554,6 +569,17 @@ stp — сколько выстрелов до пика формы (1–30), dis
         _manualMaxShot = (data['max_shot'] as num).toDouble().clamp(_manualMinShot, 10.9);
         _manualStp = (data['stp'] as num).toDouble().clamp(1.0, 30.0);
         _manualDispersion = (data['dispersion_deg'] as num).toDouble().clamp(-180.0, 180.0);
+        // Ответ ИИ (значения выстрелов) переводим в кольца на мишени:
+        // лучшее значение — граница кольца кучности, худшее — кольца отрывов.
+        double radiusOf(double score) {
+          final ring = score.floor().clamp(0, 10);
+          final decimal = ((score - ring) * 10).round().clamp(0, 9);
+          return radiusForScore(ring, decimal, face);
+        }
+        final gr = radiusOf(_manualMaxShot).clamp(1.0, face.faceRadiusMm * 0.9).toDouble();
+        final fr = radiusOf(_manualMinShot).clamp(gr + 1, face.faceRadiusMm * 0.92).toDouble();
+        _manualGroupR = gr;
+        _manualFlyerR = math.max(gr + 1, fr);
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Параметры загружены от ИИ'))));
@@ -624,24 +650,6 @@ stp — сколько выстрелов до пика формы (1–30), dis
         IconButton(
           icon: const Icon(Icons.add_circle_outline),
           onPressed: value + step > max ? null : () => setState(() => set(value + step)),
-        ),
-      ]);
-
-  /// Шаг с десятичными значениями (ручная сложность ботов, отзыв 16.11).
-  Widget _stepperF(String label, double value, double min, double max, void Function(double) set, {double step = 0.1}) =>
-      Row(children: [
-        Expanded(child: Text(label)),
-        IconButton(
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: value - step < min ? null : () => setState(() => set((value - step).clamp(min, max))),
-        ),
-        SizedBox(
-          width: 56,
-          child: Text(value.toStringAsFixed(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        IconButton(
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: value + step > max ? null : () => setState(() => set((value + step).clamp(min, max))),
         ),
       ]);
 
@@ -720,6 +728,45 @@ stp — сколько выстрелов до пика формы (1–30), dis
             child: ListView(
               padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 16),
               children: [
+                // Отзыв 26 №3: незавершённый финал, с которого вышли, можно
+                // продолжить с того же места (пока приложение открыто).
+                if (suspendedFinals[f.id] != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(
+                          tr('Незавершённый финал: {n} выстр. — можно продолжить с того же места', {
+                            'n': suspendedFinals[f.id]!.controller.shots.length,
+                          }),
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: cs.onPrimaryContainer),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () {
+                          final s = suspendedFinals.remove(f.id);
+                          if (s == null) return;
+                          s.controller.resume();
+                          Navigator.of(context).pushReplacement(MaterialPageRoute(
+                            builder: (_) => FinalRunScreen(
+                                controller: s.controller,
+                                store: store,
+                                custom: s.custom,
+                                resumed: true),
+                          ));
+                        },
+                        child: Text(tr('Продолжить финал')),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 // 1. Правила.
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -794,12 +841,37 @@ stp — сколько выстрелов до пика формы (1–30), dis
                 ],
                 const SizedBox(height: 6),
                 if (_level == 'manual') ...[
-                  _stepperF(tr('Мин. значение выстрела'), _manualMinShot, 0.0, 10.9, (v) => _manualMinShot = v),
-                  _stepperF(tr('Макс. значение выстрела'), _manualMaxShot, 0.0, 10.9, (v) => _manualMaxShot = v),
-                  _stepperF(tr('STP (выстрелов к пику)'), _manualStp, 1.0, 30.0, (v) => _manualStp = v, step: 1.0),
-                  _stepperF(tr('Направление смещения (°)'), _manualDispersion, -180.0, 180.0, (v) => _manualDispersion = v, step: 1.0),
+                  // Отзыв 26 №18: ручная сложность — мишень с двумя кольцами
+                  // (кучности и отрывов), а не числовые поля.
+                  Builder(builder: (ctx) {
+                    final face = TargetFace.byCode(widget.format.faceCode);
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        tr('Кольцо кучности: {a} мм · кольцо отрывов: {b} мм', {
+                          'a': _groupR(face).toStringAsFixed(1),
+                          'b': _flyerR(face).toStringAsFixed(1),
+                        }),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.track_changes),
+                        label: Text(tr('Настроить кольца на мишени')),
+                        onPressed: () async {
+                          final res = await showManualRingsDialog(ctx,
+                              face: face,
+                              groupMm: _groupR(face),
+                              flyerMm: _flyerR(face));
+                          if (res == null || !mounted) return;
+                          setState(() {
+                            _manualGroupR = res.$1;
+                            _manualFlyerR = res.$2;
+                          });
+                        },
+                      ),
+                    ]);
+                  }),
                   const SizedBox(height: 6),
-
                 ],
                 Text(switch (_level) {
                   'auto' => tr('Авто: по умолчанию. Боты стреляют по вашим тренировкам на этой мишени и изготовке, средний результат бота равен вашему среднему. Если тренировок мало — по разряду из профиля и нормативам.'),
@@ -807,7 +879,7 @@ stp — сколько выстрелов до пика формы (1–30), dis
                   'medium' => tr('Средние: стреляют как вы — по вашей манере и разбросу.'),
                   'hard' => tr('Сложные: стреляют чуть лучше вас — точка ближе к центру, разброс меньше.'),
                   'unpredictable' => tr('Непредсказуемые: в каждом финале у бота случайный «день» — то лучше, то хуже вас, с колебаниями по ходу.'),
-                  'manual' => tr('Ручная: задайте мин/макс значение, STP и направление смещения для всех ботов.'),
+                  'manual' => tr('Ручная: на мишени два кольца — кучности (кучные выстрелы ботов) и отрывов (докуда может уйти отрыв). Направление выстрела случайное; чем больше кольцо отрывов, тем дальше и чаще отрывы.'),
                   _ => tr('Боты разной силы: от чуть слабее вас до чуть сильнее.'),
                 }, style: theme.textTheme.bodySmall),
                 const SizedBox(height: 18),

@@ -769,3 +769,18 @@ class LiveRow {
       (shots.fold<double>(0, (a, b) => a + b) * 10).round() / 10;
   double get avg => shots.isEmpty ? 0 : total / shots.length;
 }
+
+/// Поставленный на паузу (но не завершённый и не брошенный) финал — отзыв 26
+/// №3: «выйти из финала с возможностью продолжения, а не просто обрыв с
+/// потерей результата». Живёт в памяти приложения, пока оно открыто: выход с
+/// экрана финала больше не теряет результат, а на экране настроек формата
+/// появляется кнопка «Продолжить финал». После перезапуска приложения
+/// незавершённый финал не сохраняется.
+class SuspendedFinal {
+  final FinalRunController controller;
+  final bool custom;
+  const SuspendedFinal(this.controller, {this.custom = false});
+}
+
+/// Незавершённые финалы по id формата (для «своего» формата — один слот).
+final Map<String, SuspendedFinal> suspendedFinals = {};

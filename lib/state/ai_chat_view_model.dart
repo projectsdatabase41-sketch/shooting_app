@@ -370,9 +370,14 @@ class AiChatViewModel extends ChangeNotifier {
       // («Смена оформления: … ключи appearance в CONTEXT …») — режем такие строки.
       final cleanText = _cleanReply(reply.text);
       final answerText = quoteBlock.isEmpty ? cleanText : (cleanText.trim().isEmpty ? quoteBlock : '${cleanText.trim()}\n\n$quoteBlock');
+      // Отзыв 26 №11: «он ничего не выдал» — пустой ответ модели больше не
+      // показывается пустым пузырём: пишем, что модель не ответила.
+      final emptyReply = answerText.trim().isEmpty && reply.chart == null;
       messages.add(AiMessage(
         fromUser: false,
-        text: answerText,
+        text: emptyReply
+            ? tr('Модель вернула пустой ответ. Попробуйте ещё раз или выберите другую модель.')
+            : answerText,
         chart: reply.chart,
         model: reply.model,
         reasoning: reply.reasoning,

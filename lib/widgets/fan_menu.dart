@@ -32,6 +32,17 @@ class FanLayout {
     (25.0, 85.0),
   ];
 
+  /// Дуги для конкретного числа пунктов (отзыв 26 №16: «кнопки маленькие на
+  /// всех экранах… сделать их чуть ближе с адаптацией размеров, а их две
+  /// всего»). Для 1–3 пунктов веер уже и радиус меньше: две кнопки больше не
+  /// расходятся на 120° по противоположным концам дуги.
+  static List<(double, double)> windowsFor(int count) {
+    if (count <= 1) return const [(60.0, 60.0)];
+    if (count == 2) return const [(35.0, 100.0), (20.0, 90.0), (25.0, 85.0), (20.0, 140.0)];
+    if (count == 3) return const [(25.0, 110.0), (20.0, 90.0), (25.0, 85.0), (20.0, 140.0)];
+    return windows;
+  }
+
   /// Смещения пунктов относительно центра кнопки.
   ///
   /// [center] — центр кнопки в координатах экрана, [screen] — размер окна,
@@ -125,14 +136,15 @@ class FanLayout {
     double baseRadius(double from, double to) {
       final span = (to - from).abs() * math.pi / 180;
       final need = span < 1e-6 ? 0.0 : (itemSize + 10) * (count - 1) / span;
-      return math.max(110.0, need);
+      // Один-два пункта — ближе к основной кнопке (отзыв 26 №16).
+      return math.max(count <= 2 ? 84.0 : 110.0, need);
     }
 
     // Порядок попыток: как задумано (влево-вверх), потом в другую сторону по
     // горизонтали, потом вниз — чтобы веер у любого края экрана нашёл себе место.
     for (final flipY in [false, true]) {
       for (final flipX in [false, true]) {
-        for (final (from, to) in windows) {
+        for (final (from, to) in windowsFor(count)) {
           var r = baseRadius(from, to);
           // Растим радиус, пока дуга не влезет: дальше от кнопки — больше места.
           for (var step = 0; step < 24; step++) {
@@ -145,8 +157,8 @@ class FanLayout {
     }
 
     // Совсем тесно (узкое окно, огромный системный шрифт): прижимаем внутрь.
-    final base = build(windows.first.$1, windows.first.$2,
-        baseRadius(windows.first.$1, windows.first.$2), false);
+    final first = windowsFor(count).first;
+    final base = build(first.$1, first.$2, baseRadius(first.$1, first.$2), false);
     if (rect.right <= rect.left || rect.bottom <= rect.top) return base;
     return [
       for (final d in base)
@@ -178,7 +190,14 @@ class FanButton extends StatefulWidget {
 }
 
 class _FanButtonState extends State<FanButton> {
-  static const double _itemSize = 50;
+  /// Размер пункта веера — адаптивный (отзыв 26 №16: «и мелкие…»): мало
+  /// пунктов — они крупнее, много — компактнее, чтобы два ряда влезали.
+  double get _itemSize {
+    final n = widget.items.length;
+    if (n <= 3) return 58;
+    if (n <= 5) return 54;
+    return 50;
+  }
   double _radius = 114;
   /// Куда встали пункты при раскрытии (см. FanLayout). Пусто — пересчитаем.
   List<Offset> _offsets = const [];

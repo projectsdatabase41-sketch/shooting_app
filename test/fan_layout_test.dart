@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/widgets/fan_menu.dart';
@@ -97,6 +99,24 @@ void main() {
       expect((offs[i] - offs[i - 1]).distance, greaterThanOrEqualTo(itemSize),
           reason: 'пункты ${i - 1} и $i слишком близко');
     }
+  });
+
+  test('два пункта — ближе к кнопке и друг к другу (отзыв 26 №16)', () {
+    const center = Offset(330, 720);
+    final offs = layout(center: center, count: 2);
+    expect(offs.length, 2);
+    // Оба не дальше 130 px от кнопки (было 110…до 240 из-за дуги 120°).
+    for (final o in offs) {
+      expect(o.distance, lessThanOrEqualTo(130));
+    }
+    // Угол между пунктами — не больше 80° (прежняя дуга была 120°).
+    final a = math.atan2(offs[0].dy, offs[0].dx);
+    final b = math.atan2(offs[1].dy, offs[1].dx);
+    var d = (a - b).abs() * 180 / math.pi;
+    if (d > 180) d = 360 - d;
+    expect(d, lessThanOrEqualTo(80));
+    // И они всё ещё не налезают друг на друга.
+    expect((offs[0] - offs[1]).distance, greaterThanOrEqualTo(itemSize));
   });
 
   test('большой экран: веер остаётся прежним (дуга 11→7 часов)', () {
