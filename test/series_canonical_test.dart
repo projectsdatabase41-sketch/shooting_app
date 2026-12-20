@@ -76,6 +76,38 @@ void main() {
     expect(groups[1].length, 1, reason: 'начатая вторая серия — один выстрел');
   });
 
+  test('подписи зачётных серий не сдвигаются из-за пристрелки первой', () {
+    // Пристрелка первой (counts:false): первая зачётная — «Серия 1», а не
+    // «Пристрелка»; в списке не должно быть двух «Пристрелка».
+    expect(exercise.countingSeriesLabel(0), 'Серия 1');
+    expect(exercise.countingSeriesLabel(1), 'Серия 2');
+    // Пристрелка в середине описания тоже не занимает номер зачётной серии.
+    const withMiddle = Exercise(
+      id: 'e2',
+      name: 'Тест',
+      targetFaceCode: 'rifle_10m',
+      totalShots: 10,
+      seriesSize: 5,
+      series: [
+        SeriesSpec(name: 'Серия A', shotCount: 5),
+        SeriesSpec(name: 'Пристрелка', timeLimit: Duration(minutes: 15), counts: false),
+        SeriesSpec(name: 'Серия B', shotCount: 5),
+      ],
+    );
+    expect(withMiddle.countingSeriesLabel(0), 'Серия 1');
+    expect(withMiddle.countingSeriesLabel(1), 'Серия 2');
+    // Упражнение без описания серий — просто номер.
+    const plain = Exercise(
+      id: 'e3',
+      name: 'Без описания',
+      targetFaceCode: 'rifle_10m',
+      totalShots: 10,
+      seriesSize: 5,
+    );
+    expect(plain.countingSeriesLabel(0), 'Серия 1');
+    expect(plain.countingSeriesLabel(2), 'Серия 3');
+  });
+
   test('упражнение старого вида: серии из числа выстрелов и размера серии', () {
     const legacy = Exercise(
       id: 'e0',

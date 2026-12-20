@@ -96,6 +96,22 @@ class Exercise {
     return tr('Серия {n}', {'n': n == 0 ? 1 : n});
   }
 
+  /// Подпись [i]-й ЗАЧЁТНОЙ серии (i с нуля) по описанию упражнения.
+  ///
+  /// Индекс — номер зачётной серии в [SeriesLayout], а не позиция в
+  /// [series]: при пристрелке первой (counts:false) позиция i+1 указывает на
+  /// неё, и первая зачётная серия называлась «Пристрелка», а следующие
+  /// сдвигались на единицу. Для упражнений без описания — «Серия i+1».
+  String countingSeriesLabel(int i) {
+    if (series.isEmpty) return tr('Серия {n}', {'n': i + 1});
+    final counting = <int>[
+      for (var k = 0; k < series.length; k++)
+        if (series[k].counts) k,
+    ];
+    if (i < 0 || i >= counting.length) return tr('Серия {n}', {'n': i + 1});
+    return displaySeriesLabel(counting[i] + 1);
+  }
+
   const Exercise({
     required this.id,
     required this.name,

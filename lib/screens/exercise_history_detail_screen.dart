@@ -457,10 +457,14 @@ class _SeriesBlock extends StatelessWidget {
     // занимает серию, и пустых «Серия 3…6 · 0.0» больше не появляется
     // (отзывы 05.12 о сериях по нулям и пристрелке на 445.3).
     final layout = layoutExercise(exercise, session.shots);
+    // Подпись зачётной серии: i — индекс ЗАЧЁТНОЙ серии в раскладке, а не
+    // позиция в exercise.series (при пристрелке первой позиция i+1 указывала
+    // на неё: первая зачётная серия называлась «Пристрелка», следующие
+    // сдвигались, а в конце добавлялась ещё одна «Пристрелка»).
     final groups = <(String, List<Shot>)>[
       for (var i = 0; i < layout.series.length; i++)
         if (layout.series[i].isNotEmpty)
-          (exercise.displaySeriesLabel(i + 1), layout.series[i]),
+          (exercise.countingSeriesLabel(i), layout.series[i]),
       if (layout.sighting.isNotEmpty) (tr('Пристрелка'), layout.sighting),
     ];
 
