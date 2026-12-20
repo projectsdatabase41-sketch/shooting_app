@@ -167,7 +167,7 @@ void main() {
     expect(mark, isNot(paper), reason: 'в точке сгиба должен появиться маркер');
   });
 
-  testWidgets('пробоина полупрозрачна (30 %): сквозь неё виден бланк', (tester) async {
+  testWidgets('пробоина непрозрачная (отзыв 28 №5: полупрозрачность отменена)', (tester) async {
     const canvasSize = Size(400, 320);
     final g = TargetProjection.forCanvas(canvasSize, faceRadiusMm: face.faceRadiusMm);
     final shot = Shot(
@@ -193,17 +193,10 @@ void main() {
     final withShot = _pixelAt(shotData!, canvasSize, probe);
     expect(withShot, isNot(paper), reason: 'пробоина должна быть видна на бланке');
 
-    int ch(int argb, int shift) => (argb >> shift) & 0xFF;
-    // Если бы заливка была непрозрачной, пиксель совпал бы с цветом
-    // пробоины (#8B0000). При 30 % он смешан с бумагой.
-    // getUint32(little) читает RGBA как 0xAABBGGRR.
-    for (final shift in [16, 8, 0]) {
-      final mixed = ch(withShot, shift);
-      final p = ch(paper, shift);
-      final solid = ch(0xFF00008B, shift);
-      expect(mixed, greaterThan(solid), reason: 'канал ${shift ~/ 8} светлее сплошной заливки');
-      expect(mixed, lessThan(p), reason: 'канал ${shift ~/ 8} темнее бумаги');
-    }
+    // Заливка снова непрозрачная: пиксель совпадает с цветом пробоины
+    // (#8B0000, colors.shotCurrentSeries). getUint32(little) читает RGBA
+    // как 0xAABBGGRR → 0xFF00008B.
+    expect(withShot, 0xFF00008B);
   });
 }
 

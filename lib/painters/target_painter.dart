@@ -371,19 +371,14 @@ class TargetPainter extends CustomPainter {
     }
   }
 
-  /// Прозрачность заливки пробоины (отзыв 26: «на всех пробоинах ...
-  /// прозрачность на 30% примерно, а то когда много выстрелов не очень видно
-  /// куда пробоину ставить»). Заливка 30 % непрозрачна — сквозь неё видно
-  /// мишень и соседние пробоины; контур и номер остаются читаемыми.
-  static const double shotFillAlpha = 0.3;
-
   void _drawShotCircle(
       Canvas canvas, Offset pos, double radiusPx, Color color, String number) {
-    canvas.drawCircle(
-      pos,
-      radiusPx,
-      Paint()..color = color.withValues(alpha: shotFillAlpha),
-    );
+    // Отзыв 28 №5: полупрозрачность пробоин отменена — заливка снова
+    // непрозрачная, как до отзыва 26. Видеть габариты мишени под прошлыми
+    // выстрелами теперь помогает лупа: она их не показывает (см. лупу в
+    // target_canvas.dart и final_run_screen.dart), а на самой мишени
+    // выстрелы всегда видны как обычно.
+    canvas.drawCircle(pos, radiusPx, Paint()..color = color);
 
     // Контур того же цвета, что и цифра внутри, — то есть контрастного
     // к самой пробоине.
@@ -410,45 +405,7 @@ class TargetPainter extends CustomPainter {
     // пипетке не делал ничего: пользователь выбирал цвет номера, а на
     // мишени он не менялся.
     final textColor = colors.shotNumberTextAuto ? contrast : colors.shotNumberText;
-    // Заливка стала полупрозрачной (30 %), поэтому номеру нужна обводка
-    // противоположного цвета: белая цифра на светлой бумаге сквозь пробоину
-    // иначе терялась бы.
-    _drawShotNumber(
-      canvas,
-      number,
-      pos,
-      textColor,
-      autoContrastTextColor(textColor),
-      math.max(9, radiusPx * 0.7),
-    );
-  }
-
-  void _drawShotNumber(Canvas canvas, String text, Offset pos, Color color,
-      Color halo, double fontSize) {
-    final style = TextStyle(
-      fontSize: fontSize,
-      fontWeight: FontWeight.w600,
-      color: color,
-    );
-    final haloPainter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: style.copyWith(
-          foreground: Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.5, fontSize * 0.16)
-            ..strokeJoin = StrokeJoin.round
-            ..color = halo.withValues(alpha: 0.9),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    haloPainter.paint(canvas, pos - Offset(haloPainter.width / 2, haloPainter.height / 2));
-    final fillPainter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    fillPainter.paint(canvas, pos - Offset(fillPainter.width / 2, fillPainter.height / 2));
+    _drawText(canvas, number, pos, textColor, math.max(9, radiusPx * 0.7));
   }
 
   @override

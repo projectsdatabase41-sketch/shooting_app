@@ -6,12 +6,21 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n/i18n.dart';
+import '../logic/friendly_error.dart';
+import '../services/chat_auth_service.dart';
+import '../services/chat_messages_repository.dart';
+import '../services/chat_sync_service.dart';
 import '../services/chat_translation_service.dart';
 import '../services/local_db_service.dart';
 import '../services/news_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+
+/// Текст сообщения для пересылки новости в чат Nexus (отзыв 28 №1):
+/// заголовок и ссылка на источник (без ссылки — только заголовок).
+String buildNewsShareText(String title, String link) =>
+    [title.trim(), if (link.trim().isNotEmpty) link.trim()].join('\n');
 
 /// Новости о стрельбе: лента собирается на сервере (RSS → кэш R2) и приходит
 /// готовым списком. При запуске приложение подтягивает её в фоне, поэтому
@@ -253,7 +262,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     IconButton(
                       tooltip: tr('Поделиться'),
                       icon: const Icon(Icons.share_outlined, size: 18),
-                      onPressed: () => _share(n),
+                      onPressed: () => _shareMenu(n),
                     ),
                     TextButton.icon(
                       onPressed: () {
@@ -271,6 +280,103 @@ class _NewsScreenState extends State<NewsScreen> {
         ),
       ),
     );
+  }
+
+  /// Отзыв 28 №1: «поделиться новостью могу, но почему-то не в Нексусе, а
+  /// во всех любых чатах» — выбор способа: чат мессенджера Nexus или
+  /// системное меню «Поделиться» других приложений.
+  Future<void> _shareMenu(NewsItem n) async {
+    final nexus = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.forum_outlined),
+            title: Text(tr('Поделиться в Nexus')),
+            subtitle: Text(tr('Выбрать чат мессенджера Nexus')),
+            onTap: () => Navigator.of(ctx).pop('nexus'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.ios_share),
+            title: Text(tr('Другие приложения…')),
+            subtitle: Text(tr('Системное меню «Поделиться»')),
+            onTap: () => Navigator.of(ctx).pop('system'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted || nexus == null) return;
+    if (nexus == 'nexus') {
+      await _shareInNexus(n);
+    } else {
+      await _share(n);
+    }
+  }
+
+  /// Поделиться новостью в чат мессенджера Nexus (отзыв 28 №1): шторка со
+  /// списком контактов/групп из локальной базы чатов, затем сообщение
+  /// «заголовок + ссылка» через тот же ChatSyncService, что и обычная отправка.
+  Future<void> _shareInNexus(NewsItem n) async {
+    final store = context.read<AppDataStore>();
+    final repo = ChatMessagesRepository(store.db);
+    final contacts = repo.listContacts();
+    if (contacts.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(tr('В Nexus пока нет чатов — начните переписку в мессенджере'))));
+      return;
+    }
+    final title = _translated[n.link] ?? n.title;
+    final text = buildNewsShareText(title, n.link);
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(tr('Поделиться в чате Nexus'),
+                style: Theme.of(ctx).textTheme.titleMedium),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+            child: ListView(shrinkWrap: true, children: [
+              for (final c in contacts)
+                ListTile(
+                  leading: CircleAvatar(
+                    child: Icon(c.isGroup
+                        ? Icons.group_outlined
+                        : Icons.person_outline),
+                  ),
+                  title: Text(c.nickname,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: c.isGroup ? Text(tr('Группа')) : null,
+                  onTap: () => Navigator.of(ctx).pop(c.id),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+    if (id == null || !mounted) return;
+    try {
+      final sync = ChatSyncService(ChatAuthService(store.db), repo);
+      await sync.send(id, text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('Новость отправлена в чат Nexus'))));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
   }
 
   /// Поделиться новостью в мессенджере или другом приложении (отзыв 26:
@@ -394,7 +500,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     constraints:
                         const BoxConstraints(minWidth: 32, minHeight: 32),
                     icon: const Icon(Icons.share_outlined, size: 18),
-                    onPressed: () => _share(n),
+                    onPressed: () => _shareMenu(n),
                   ),
                 ],
               ),

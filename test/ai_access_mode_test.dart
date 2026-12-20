@@ -64,6 +64,19 @@ void main() {
     expect(s.models, ['free-model-a', 'free-model-b']);
   });
 
+  test('режим «Свой ключ» без ключа не шлёт встроенные ключи на адрес DeepSeek (401)', () async {
+    final s = await _fresh();
+    s.accessMode = 'ownKey';
+    s.apiBaseUrl = 'https://api.deepseek.com/v1';
+    s.models = ['deepseek-flash'];
+    expect(s.hasSavedOwnKey, isFalse);
+    // Эффективный доступ — бесплатный: OpenRouter, встроенный ключ, бесплатная цепочка.
+    expect(s.useOwnKeyMode, isFalse);
+    expect(s.apiBaseUrl, AiSettings.defaultApiBaseUrl);
+    expect(s.models, AiSettings.defaultModels);
+    expect(s.hasOwnKey, isFalse);
+  });
+
   test('старая установка: есть сохранённый ключ — режим свой ключ', () async {
     final s = await _fresh();
     s.apiKey = 'sk-legacy';

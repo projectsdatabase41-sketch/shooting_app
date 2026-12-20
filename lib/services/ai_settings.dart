@@ -99,8 +99,14 @@ class AiSettings {
 
   set accessMode(String v) => _write(keyAccessMode, v == 'ownKey' ? 'ownKey' : 'builtin');
 
-  /// Сейчас выбран свой ключ (доступ ownKey).
-  bool get useOwnKeyMode => accessMode == 'ownKey';
+  /// Сейчас реально используется свой ключ: режим ownKey И ключ сохранён.
+  ///
+  /// Отзыв 28 №4: если выбран «Свой ключ», но ключа нет (например, старый
+  /// сбой его стёр), нельзя брать встроенные ключи OpenRouter и слать их на
+  /// оставшийся адрес DeepSeek — это давало «deepseek-flash: 401 User not
+  /// found». Без своего ключа работаем как бесплатный доступ: OpenRouter,
+  /// встроенный ключ, бесплатная цепочка моделей.
+  bool get useOwnKeyMode => accessMode == 'ownKey' && _read(keyApiKey).isNotEmpty;
 
   /// Свой ключ сохранён в настройках (даже если сейчас выбран бесплатный
   /// доступ) — для экрана настроек и поля ввода.

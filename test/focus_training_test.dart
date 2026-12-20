@@ -30,14 +30,21 @@ void main() {
       child: const MaterialApp(home: FocusTrainingScreen()),
     ));
     expect(vm.session.shots, isEmpty);
+    // Отзыв 28 №3: на чёрной области — номер следующего выстрела.
+    expect(
+        tester.widget<Text>(find.byKey(const ValueKey('focus-next-shot-label'))).data, 'P1');
     final pad = find.byType(ClipOval);
     await tester.tapAt(tester.getCenter(pad) + const Offset(30, -20));
     await tester.pump();
     expect(vm.session.shots.length, 1);
+    expect(
+        tester.widget<Text>(find.byKey(const ValueKey('focus-next-shot-label'))).data, 'P2');
     expect(find.byTooltip('Отменить выстрел'), findsOneWidget);
     await tester.tap(find.byTooltip('Отменить выстрел'));
     await tester.pump();
     expect(vm.session.shots, isEmpty);
+    expect(
+        tester.widget<Text>(find.byKey(const ValueKey('focus-next-shot-label'))).data, 'P1');
     await tester.pumpWidget(const SizedBox());
     vm.dispose(); // останавливает секундомер тренировки
   });

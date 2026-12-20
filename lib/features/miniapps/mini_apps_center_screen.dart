@@ -40,6 +40,10 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
   bool _loading = false;
   bool _loadedOnce = false;
   String? _error;
+
+  /// Таблицы `miniapps` ещё нет в личной базе (SQL miniapps.sql не применён) —
+  /// отзыв 28 №6: показываем подсказку, а не ошибку 404/PGRST205.
+  bool _tableMissing = false;
   final Set<String> _busy = {};
 
   @override
@@ -68,6 +72,7 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
         setState(() {
           _catalog = const [];
           _error = null;
+          _tableMissing = false;
           _loadedOnce = true;
         });
       }
@@ -80,6 +85,9 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
         setState(() {
           _catalog = list;
           _error = null;
+          // Отзыв 28 №6: таблицы miniapps ещё нет — fetchCatalog вернул пустой
+          // список и флаг, показываем подсказку вместо ошибки 404/PGRST205.
+          _tableMissing = _cloud.tableMissing;
           _loadedOnce = true;
         });
       }
@@ -87,6 +95,7 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
       if (mounted) {
         setState(() {
           _error = friendlyError(e);
+          _tableMissing = false;
           _loadedOnce = true;
         });
       }
@@ -212,7 +221,21 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
       ));
     }
 
-    if (_signedIn && _loadedOnce && _error == null && _catalog.isEmpty) {
+    if (_tableMissing) {
+      children.add(Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Card(
+          child: ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: Text(tr('Таблица мини-приложений ещё не создана')),
+            subtitle: Text(tr(
+                'Выполните SQL-файл sql/miniapps.sql в SQL Editor вашей личной базы Supabase (или попросите ИИ применить его) — после этого список появится. Установленные мини-приложения работают и без неё.')),
+          ),
+        ),
+      ));
+    }
+
+    if (_signedIn && _loadedOnce && _error == null && !_tableMissing && _catalog.isEmpty) {
       children.add(Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Card(

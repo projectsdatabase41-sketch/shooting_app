@@ -1120,7 +1120,11 @@ class _ShotPadState extends State<ShotPad> {
                     ),
                     Positioned.fill(
                       child: CustomPaint(
-                        painter: ShotMarkerPainter(widget.marks,
+                        // Отзыв 28 №5: в лупе не показываем уже поставленные
+                        // выстрелы — она «смотрит сквозь» них, видны только
+                        // габариты мишени и перекрестие-кандидат. На мишени
+                        // выстрелы остаются как обычно.
+                        painter: ShotMarkerPainter(const [],
                             k: kz, center: lc, finger: Offset(_loupe / 2, _loupe / 2), holeR: 2.25 * kz, lens: true),
                       ),
                     ),

@@ -17,11 +17,9 @@ import '../logic/series_layout.dart';
 import '../models/exercise.dart';
 import '../models/exercise_detail_block.dart';
 import '../models/shot.dart';
-import '../models/target_color_scheme.dart';
 import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../painters/analytics_painters.dart';
-import '../painters/target_painter.dart';
 import '../painters/score_graph_painter.dart';
 import '../painters/stability_graph_painter.dart';
 import '../services/comments_repository.dart';
@@ -529,60 +527,13 @@ class _SeriesShotsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final colors = context.watch<PersonalizationViewModel>().scheme;
-    final sum = shots.fold<double>(0, (a, s) => a + s.score);
-    final avg = shots.isEmpty ? 0.0 : sum / shots.length;
-    final centers = shots.where((s) => s.score >= 10.3).length;
-    var far = 1.0;
-    for (final s in shots) {
-      far = math.max(far, math.sqrt(s.xMm * s.xMm + s.yMm * s.yMm));
-    }
-    // Отзыв 05.12: зум обрезал крайние пробоины. Берём не центры, а дальний
-    // край пробоины (радиус калибра) плюс зазор от рамки мишени.
-    const edgeGapMm = 5.0;
-    final reach = far + face.caliberRadiusMm + edgeGapMm;
-    final zoom = (face.faceRadiusMm / (reach * 1.2)).clamp(1.0, 8.0).toDouble();
+    // Отзыв 28 №2: мишень с нумерованными пробоинами этой серии и подробная
+    // статистика под ней (общий виджет с тренерским просмотром).
     final header = <Widget>[
       if (shots.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // Мишень только с пробоинами этой серии (запрос 30.11).
-            SizedBox(
-              height: 220,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: CustomPaint(
-                  // Отзыв 18 (3): пробоины серии рисуем маркером из
-                  // TargetPainter — иначе они не видны (у мишени были только
-                  // кольца и подписи).
-                  painter: _SeriesShotsPainter(
-                    face: face,
-                    colors: colors,
-                    shots: shots,
-                    zoom: zoom,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // Итоги серии — как в списке выстрелов тренировки.
-            Text(
-              '${sum.toStringAsFixed(1)} -$centers*  ·  ${tr('среднее')} ${avg.toStringAsFixed(2)}',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-            ),
-            Text(
-              tr('Выстрелов: {n} · лучший {b} · худший {w}', {
-                'n': shots.length,
-                'b': shots.map((s) => s.score).reduce(math.max).toStringAsFixed(1),
-                'w': shots.map((s) => s.score).reduce(math.min).toStringAsFixed(1),
-              }),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 4),
-          ]),
+          child: SeriesTargetSummary(face: face, colors: colors, shots: shots),
         ),
     ];
     return Scaffold(
@@ -1323,51 +1274,4 @@ class _SeriesButtons extends StatelessWidget {
     if (v < -0.05) return '−$s';
     return '0.0';
   }
-}
-
-
-/// Мишень с пробоинами ОДНОЙ серии: кольца рисует `TargetPainter`, точки —
-/// как на боевой мишени, с подписью результата (отзыв 18, п. 3).
-class _SeriesShotsPainter extends CustomPainter {
-  _SeriesShotsPainter({
-    required this.face,
-    required this.colors,
-    required this.shots,
-    required this.zoom,
-  });
-
-  final TargetFace face;
-  final TargetColorScheme colors;
-  final List<Shot> shots;
-  final double zoom;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    TargetPainter(
-      face: face,
-      colors: colors,
-      visibleShots: const [],
-      selectedShot: null,
-      currentSeriesNo: 1,
-      zoom: zoom,
-    ).paint(canvas, size);
-    if (shots.isEmpty) return;
-    final c = Offset(size.width / 2, size.height / 2);
-    final k = size.shortestSide / 2 * zoom / face.faceRadiusMm;
-    final fill = Paint()..color = colors.shotCurrentSeries;
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = Colors.white70;
-    for (final s in shots) {
-      final p = c + Offset(s.xMm * k, -s.yMm * k);
-      final r = math.max(2.5, face.caliberRadiusMm * k);
-      canvas.drawCircle(p, r, fill);
-      canvas.drawCircle(p, r, ring);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SeriesShotsPainter old) =>
-      old.shots != shots || old.zoom != zoom || old.face != face;
 }

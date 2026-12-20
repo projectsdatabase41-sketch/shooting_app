@@ -338,17 +338,18 @@ class _TargetCanvasState extends State<TargetCanvas> {
                 child: Stack(children: [
                   Positioned.fill(
                     child: CustomPaint(
+                      // Отзыв 28 №5: лупа «смотрит сквозь» выстрелы — в ней
+                      // не рисуем ни прошлые/текущие пробоины, ни черновик,
+                      // чтобы всегда были видны габариты мишени. На самой
+                      // мишени выстрелы остаются как обычно (непрозрачные).
+                      // Точку прицеливания показывает перекрестие ниже.
                       painter: TargetPainter(
                         face: vm.face,
                         colors: colors,
-                        visibleShots: vm.visibleShots,
-                        selectedShot: vm.selectedShot,
+                        visibleShots: const [],
+                        selectedShot: null,
                         currentSeriesNo:
                             vm.session.shots.isEmpty ? 1 : vm.session.shots.last.seriesNo,
-                        isEditing: vm.isEditing,
-                        draftXMm: vm.isEditing ? vm.draftXMm : null,
-                        draftYMm: vm.isEditing ? vm.draftYMm : null,
-                        draftShotNumber: vm.draftShotLabel,
                         zoom: _loupeZoom(vm),
                         pan: pan,
                       ),

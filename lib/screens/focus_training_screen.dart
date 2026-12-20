@@ -157,6 +157,26 @@ class _FocusTrainingScreenState extends State<FocusTrainingScreen> {
               ]),
             ),
           ]),
+          // Отзыв 28 №3: номер выстрела, который сейчас будет поставлен, —
+          // крупно на чёрной области (не на мишени). В пристрелке — P{n},
+          // в зачётных — очередной номер.
+          if (canShoot)
+            Positioned(
+              left: 18,
+              top: 10,
+              child: Semantics(
+                label: tr('Номер следующего выстрела'),
+                child: Text(
+                  vm.nextShotLabel,
+                  key: const ValueKey('focus-next-shot-label'),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1),
+                ),
+              ),
+            ),
           // Свернуть режим — круглая яркая кнопка справа вверху.
           Positioned(
             top: 8,

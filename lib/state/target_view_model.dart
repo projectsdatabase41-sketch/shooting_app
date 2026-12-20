@@ -494,6 +494,17 @@ class TargetViewModel extends ChangeNotifier {
     return _preEditSnapshot?.shotNumber;
   }
 
+  /// Подпись СЛЕДУЮЩЕГО выстрела — «P{n}» в пристрелочной серии, иначе
+  /// порядковый номер среди зачётных (1, 2, …). Отзыв 28 №3: этот номер
+  /// показывается на чёрном фоне в режиме максимальной фокусировки, пока
+  /// выстрел ещё не поставлен (как только поставлен — нумерация сдвигается).
+  String get nextShotLabel {
+    if (isSightingSeries) {
+      return 'P${session.shots.where((s) => !s.counts).length + 1}';
+    }
+    return '${session.shots.where((s) => s.counts).length + 1}';
+  }
+
   /// Угол черновика в градусах от 12 часов по часовой стрелке (0..360),
   /// то же соглашение, что у `Shot.angleDeg`. Нужен указателю
   /// направления на экране мишени.

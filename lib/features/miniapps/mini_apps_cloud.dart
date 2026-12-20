@@ -32,15 +32,39 @@ class MiniAppsCloud {
 
   static String _id(String id) => Uri.encodeQueryComponent(id);
 
+  /// Последний [fetchCatalog] упёрся в отсутствие таблицы `miniapps` в личной
+  /// базе (SQL `sql/miniapps.sql` ещё не применён) — отзыв 28 №6: вместо
+  /// ошибки «Сервер ответил 404: PGRST205 Could not find the table public.miniapps»
+  /// показываем понятную подсказку, а каталог считаем пустым.
+  bool _tableMissing = false;
+  bool get tableMissing => _tableMissing;
+
+  /// Признак «нет таблицы miniapps» в ошибке PostgREST.
+  static bool isMissingTable(Object e) {
+    final s = '$e';
+    return s.contains('PGRST205') ||
+        s.contains('Could not find the table') ||
+        s.contains('schema cache');
+  }
+
   /// Короткий список для настроек: только имя/иконка/версия/хеш кода, без
   /// тяжёлой колонки `code`.
   Future<List<MiniAppSummary>> fetchCatalog() async {
-    final res = await auth.rest(
-        'GET', 'miniapps?select=id,title,icon,version,code_hash,updated_at&order=updated_at.desc');
-    return [
-      for (final r in (res as List? ?? const []))
-        if (r is Map) MiniAppSummary.fromRow(Map<String, dynamic>.from(r)),
-    ];
+    _tableMissing = false;
+    try {
+      final res = await auth.rest(
+          'GET', 'miniapps?select=id,title,icon,version,code_hash,updated_at&order=updated_at.desc');
+      return [
+        for (final r in (res as List? ?? const []))
+          if (r is Map) MiniAppSummary.fromRow(Map<String, dynamic>.from(r)),
+      ];
+    } catch (e) {
+      if (isMissingTable(e)) {
+        _tableMissing = true;
+        return const [];
+      }
+      rethrow;
+    }
   }
 
   /// Полная строка мини-приложения (с кодом) — по нажатию «Загрузить/Обновить».

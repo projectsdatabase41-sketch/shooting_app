@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../i18n/i18n.dart';
+import '../logic/scoring.dart';
+import '../logic/shot_analytics.dart';
 import '../models/shot.dart';
 import '../models/target_face.dart';
 import '../painters/target_painter.dart';
@@ -107,7 +109,11 @@ class SingleShotInfo extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dist = math.sqrt(shot.xMm * shot.xMm + shot.yMm * shot.yMm);
-    final (deg, arrow) = shotDirection(shot);
+    // Отзыв 28 №7: направление — как в строке серии (повёрнутая стрелка
+    // Icons.north) и по часам («N ч»), без emoji-стрелки и градусов.
+    final hour = clockDirection(shot);
+    final cs = theme.colorScheme;
+    final arrowAngle = math.atan2(shot.xMm, -shot.yMm);
     // Чем ближе выстрел к центру, тем сильнее приближение: мишень в окошке не остаётся мелкой.
     final visible = math.max(dist * 1.8, face.faceRadiusMm * 0.15);
     final zoom = (face.faceRadiusMm / visible).clamp(1.0, 8.0).toDouble();
@@ -163,10 +169,17 @@ class SingleShotInfo extends StatelessWidget {
                   color: Colors.black.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  'x ${shot.xMm.toStringAsFixed(1)} · y ${shot.yMm.toStringAsFixed(1)}  $deg° $arrow',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Transform.rotate(
+                    angle: arrowAngle,
+                    child: Icon(Icons.north, size: 16, color: cs.primary),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'x ${shot.xMm.toStringAsFixed(1)} · y ${shot.yMm.toStringAsFixed(1)} · $hour ч',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ]),
               ),
             ]),
           ),
@@ -177,7 +190,106 @@ class SingleShotInfo extends StatelessWidget {
       const SizedBox(height: 4),
       Text('x-y  ${shot.xMm.toStringAsFixed(2)} - ${shot.yMm.toStringAsFixed(2)} ${tr('мм')}', style: theme.textTheme.bodyMedium),
       Text(tr('Отклонение от центра: {d} мм', {'d': dist.toStringAsFixed(2)}), style: theme.textTheme.bodyMedium),
-      Text(tr('Направление: {a}° {s}', {'a': deg, 's': arrow}), style: theme.textTheme.bodyMedium),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Transform.rotate(
+          angle: arrowAngle,
+          child: Icon(Icons.north, size: 16, color: cs.primary),
+        ),
+        const SizedBox(width: 6),
+        Text(tr('Направление: {h} ч', {'h': hour}),
+            style: theme.textTheme.bodyMedium),
+      ]),
+    ]);
+  }
+}
+
+/// Мишень одной серии с нумерованными пробоинами и сводная статистика под
+/// ней (отзыв 28 №2: «тут должна быть мишень с пробоинами по этой серии, а
+/// ниже статистика по ней»). Используется и в истории спортсмена, и в
+/// просмотре тренировки тренером.
+class SeriesTargetSummary extends StatelessWidget {
+  final TargetFace face;
+  final TargetColorScheme colors;
+  final List<Shot> shots;
+  const SeriesTargetSummary(
+      {super.key, required this.face, required this.colors, required this.shots});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sum = shots.fold<double>(0, (a, s) => a + s.score);
+    final avg = shots.isEmpty ? 0.0 : sum / shots.length;
+    final centers = shots.where((s) => s.score >= 10.3).length;
+    var far = 1.0;
+    for (final s in shots) {
+      far = math.max(far, math.sqrt(s.xMm * s.xMm + s.yMm * s.yMm));
+    }
+    // Зум: дальний край пробоины плюс зазор, чтобы крайние не обрезались.
+    const edgeGapMm = 5.0;
+    final reach = far + face.caliberRadiusMm + edgeGapMm;
+    final zoom = (face.faceRadiusMm / (reach * 1.2)).clamp(1.0, 8.0).toDouble();
+    final analytics = ShotAnalytics(shots, face);
+    final spreadMm = analytics.extremeSpreadMm;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        height: 220,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          // SizedBox.expand обязателен: у CustomPaint без child размер
+          // Size.zero, и в рыхлой ширине Column мишень схлопывалась в ноль.
+          child: CustomPaint(
+            child: const SizedBox.expand(),
+            painter: TargetPainter(
+              face: face,
+              colors: colors,
+              visibleShots: [for (final s in shots) s.copyWith(seriesNo: 1)],
+              selectedShot: null,
+              currentSeriesNo: 1,
+              zoom: zoom,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        '${sum.toStringAsFixed(1)} -$centers*  ·  ${tr('среднее')} ${avg.toStringAsFixed(2)}',
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: theme.colorScheme.primary,
+        ),
+      ),
+      Text(
+        tr('Выстрелов: {n} · лучший {b} · худший {w}', {
+          'n': shots.length,
+          'b': shots.map((s) => s.score).reduce(math.max).toStringAsFixed(1),
+          'w': shots.map((s) => s.score).reduce(math.min).toStringAsFixed(1),
+        }),
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 2),
+      Text(
+        tr('СТП: x {x} · y {y} мм · смещение {d} мм', {
+          'x': analytics.meanPoint.dx.toStringAsFixed(1),
+          'y': analytics.meanPoint.dy.toStringAsFixed(1),
+          'd': analytics.meanOffsetMm.toStringAsFixed(1),
+        }),
+        style: theme.textTheme.bodySmall,
+      ),
+      Text(
+        spreadMm == null
+            ? tr('Кучность (средний радиус): {r} мм', {
+                'r': analytics.groupMeanRadiusMm.toStringAsFixed(1),
+              })
+            : tr('Кучность (средний радиус): {r} мм · поперечник {e} мм', {
+                'r': analytics.groupMeanRadiusMm.toStringAsFixed(1),
+                'e': spreadMm.toStringAsFixed(1),
+              }),
+        style: theme.textTheme.bodySmall,
+      ),
+      Text(
+        tr('Десяток: {t} из {n}', {'t': analytics.tensCount, 'n': shots.length}),
+        style: theme.textTheme.bodySmall,
+      ),
     ]);
   }
 }

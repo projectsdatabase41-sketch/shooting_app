@@ -369,6 +369,7 @@ class _SeriesShotsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final shots = session.shots.where((s) => s.seriesNo == seriesNo).toList();
     final topInset = MediaQuery.paddingOf(context).top;
+    final colors = context.watch<PersonalizationViewModel>().scheme;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
@@ -387,11 +388,20 @@ class _SeriesShotsScreen extends StatelessWidget {
                     icon: Icons.list_alt, text: tr('В серии нет выстрелов'))
               ],
             )
+          // Отзыв 28 №2: сверху мишень с пробоинами этой серии и статистика
+          // по ней (как в истории спортсмена), ниже — выстрелы серии.
           : ListView.builder(
               padding: EdgeInsets.only(top: topInset + GlassHeader.height),
-              itemCount: shots.length,
+              itemCount: shots.length + 1,
               itemBuilder: (context, i) {
-                final shot = shots[i];
+                if (i == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: SeriesTargetSummary(
+                        face: face, colors: colors, shots: shots),
+                  );
+                }
+                final shot = shots[i - 1];
                 return SeriesShotRow(
                   shot: shot,
                   notes: comments.where((c) => c['level'] == 'shot' && '${c['shot_id']}' == shot.id).length,

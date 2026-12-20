@@ -9,6 +9,7 @@ void main() {
     await db.open(overridePath: ':memory:');
     final s = AiSettings(db);
     s.accessMode = 'ownKey';
+    s.apiKey = 'sk-test-own'; // без ключа режим «свой ключ» не действует (отзыв 28 №4)
     s.models = [
       'nvidia/nemotron-3-super-120b-a12b:free',
       'inclusionai/ling-3.0-flash-fin:free',
