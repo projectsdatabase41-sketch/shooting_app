@@ -32,6 +32,7 @@ import '../../../models/target_color_scheme.dart';
 import '../../../models/target_face.dart';
 import '../../../painters/target_painter.dart';
 import '../../../state/app_data_store.dart';
+import '../../../widgets/athlete_coach_chat.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../widgets/sius_panel.dart';
 
@@ -305,6 +306,29 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           ? _sightingMarks
           : [for (final s in c.staged) Offset(s.x, s.y)];
 
+  /// Чат с тренером на паузе финала (отзыв 26 №9: «чат только с тренером при
+  /// нажатой паузе»). Открывается только когда финал стоит на паузе; на время
+  /// чата пауза становится долгой, чтобы время не пошло через 120 с само.
+  Future<void> _openCoachChat() async {
+    if (!c.paused) return;
+    c.holdPause();
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (ctx) => Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: GlassHeader(
+          title: Text(
+            tr('Чат с тренером'),
+            style: Theme.of(ctx)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        body: const AthleteCoachChat(),
+      ),
+    ));
+  }
+
   /// Статистика пристрелки (отзыв 26 №9: «в пристрелке видеть свои выстрелы…
   /// статистику»). Список своих пристрелочных выстрелов со значением; любой
   /// можно удалить, касание по мишени рядом с отметкой — перетащить её.
@@ -554,6 +578,13 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                         style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
                   if (c.pauseNotice != null)
                     Text(c.pauseNotice!, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
+                  // Отзыв 26 №9: пока финал на паузе — можно спросить тренера.
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: _openCoachChat,
+                    icon: const Icon(Icons.support_agent, size: 18),
+                    label: Text(tr('Чат с тренером')),
+                  ),
                 ]),
               ),
             ),

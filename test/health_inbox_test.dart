@@ -1,7 +1,42 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/models/health_inbox.dart';
+import 'package:shooting_app/services/health_inbox_repository.dart';
+import 'package:shooting_app/services/local_db_service.dart';
 
 void main() {
+  test('несколько фото к одной записи переживают toMap/fromMap', () {
+    final n = InboxNote(
+      id: 'in_multi',
+      createdAt: DateTime(2026, 12, 20, 18),
+      source: 'file',
+      rawText: 'Три фото анализа',
+      filePath: '/tmp/1.jpg',
+      extraFiles: const ['/tmp/2.jpg', '/tmp/3.jpg'],
+    );
+    final back = InboxNote.fromMap(n.toMap());
+    expect(back.extraFiles, ['/tmp/2.jpg', '/tmp/3.jpg']);
+    expect(back.allFiles, ['/tmp/1.jpg', '/tmp/2.jpg', '/tmp/3.jpg']);
+  });
+
+  test('несколько фото сохраняются в локальной базе (files_json)', () async {
+    final db = LocalDbService();
+    await db.open(overridePath: ':memory:');
+    final repo = HealthInboxRepository(db);
+    repo.saveNote(InboxNote(
+      id: 'in_multi_db',
+      createdAt: DateTime(2026, 12, 20, 18, 5),
+      source: 'file',
+      rawText: '',
+      filePath: '/tmp/a.jpg',
+      extraFiles: const ['/tmp/b.jpg', '/tmp/c.jpg'],
+    ));
+    final loaded = repo.notes().firstWhere((n) => n.id == 'in_multi_db');
+    expect(loaded.filePath, '/tmp/a.jpg');
+    expect(loaded.extraFiles, ['/tmp/b.jpg', '/tmp/c.jpg']);
+    expect(loaded.allFiles.length, 3);
+    db.close();
+  });
+
   test('заметка переживает toMap/fromMap', () {
     final n = InboxNote(
       id: 'in1',

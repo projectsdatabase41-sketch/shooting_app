@@ -561,7 +561,10 @@ CREATE TABLE IF NOT EXISTS health_inbox (
   pinned     INTEGER NOT NULL DEFAULT 0,
   -- Запись голоса как в мессенджере: длительность и волна для карточки.
   audio_ms   INTEGER NOT NULL DEFAULT 0,
-  wave       TEXT NOT NULL DEFAULT ''
+  wave       TEXT NOT NULL DEFAULT '',
+  -- Отзыв 26 №14: несколько фото к одной записи — JSON-массив путей
+  -- (file_path остаётся первым файлом для совместимости).
+  files_json TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS health_inbox_suggestions (

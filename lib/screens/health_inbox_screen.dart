@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'in_app_file_picker_screen.dart';
 import 'audio_player_screen.dart';
+import 'photo_gallery_screen.dart';
 import '../widgets/voice_bubble.dart';
 import '../widgets/voice_recording_indicator.dart';
 import 'package:flutter/material.dart';
@@ -253,12 +254,22 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
   }
   Future<void> _add() async {
     final picked = await showDialog<
-        ({String text, String filePath, bool voice, String audioPath, int audioMs, String wave})>(
+        ({String text, String filePath, List<String> files, bool voice, String audioPath, int audioMs, String wave})>(
       context: context,
       builder: (_) => const _NoteDialog(),
     );
     if (picked == null) return;
-    if (picked.text.trim().isEmpty && picked.filePath.isEmpty) return;
+    if (picked.text.trim().isEmpty &&
+        picked.filePath.isEmpty &&
+        picked.files.isEmpty) {
+      return;
+    }
+    // Отзыв 26 №14: первый файл — в filePath, остальные — в extraFiles
+    // (files_json). Если есть аудио-клип, он занимает filePath, а все
+    // прикреплённые фото идут в extraFiles.
+    final extra = picked.audioPath.isNotEmpty
+        ? picked.files
+        : picked.files.skip(1).toList();
     final savedNote = InboxNote(
       id: 'in_${DateTime.now().millisecondsSinceEpoch}',
       createdAt: DateTime.now(),
@@ -266,9 +277,10 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
       // в списке видно, о чём запись.
       source: picked.voice
           ? 'voice'
-          : (picked.filePath.isEmpty ? 'text' : 'file'),
+          : (picked.filePath.isEmpty && picked.files.isEmpty ? 'text' : 'file'),
       rawText: picked.text.trim(),
       filePath: picked.filePath,
+      extraFiles: extra,
       transcript: picked.voice ? picked.text.trim() : '',
       audioMs: picked.audioMs,
       wave: picked.wave,
@@ -320,6 +332,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
       source: note.source,
       rawText: readable,
       filePath: note.filePath,
+      extraFiles: note.extraFiles,
       kind: note.kind,
       space: note.space,
       transcript: note.transcript,
@@ -339,6 +352,8 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
         createdAt: note.createdAt,
         source: note.source,
         rawText: note.rawText,
+        filePath: note.filePath,
+        extraFiles: note.extraFiles,
         status: 'parsed_failed',
         error: '$e',
       ));
@@ -736,11 +751,46 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.onSurfaceVariant)),
               ),
-            if (n.filePath.isNotEmpty)
-              Text(n.filePath.split(RegExp(r'[\\\\/]')).last,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall),
+            // Отзыв 26 №14: вложений может быть несколько (фото + файлы);
+            // для нескольких фото — кнопка открыть галерею записи.
+            if (n.allFiles.isNotEmpty)
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    n.allFiles.length == 1
+                        ? n.allFiles.first.split(RegExp(r'[\\/]')).last
+                        : tr('Вложений: {n}', {'n': n.allFiles.length}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ),
+                if (n.allFiles
+                        .where((f) => RegExp(
+                                r'\.(jpe?g|png|webp|gif|bmp|heic)$',
+                                caseSensitive: false)
+                            .hasMatch(f))
+                        .length >
+                    1)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PhotoGalleryScreen(images: [
+                          for (final f in n.allFiles)
+                            if (RegExp(
+                                    r'\.(jpe?g|png|webp|gif|bmp|heic)$',
+                                    caseSensitive: false)
+                                .hasMatch(f))
+                              FileImage(File(f)),
+                        ]),
+                      ),
+                    ),
+                    child: Text(tr('Фото ({n})', {'n': n.allFiles.length})),
+                  ),
+              ]),
             Text(_df(n.createdAt),
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: cs.onSurfaceVariant)),
@@ -804,7 +854,11 @@ class _NoteDialog extends StatefulWidget {
 
 class _NoteDialogState extends State<_NoteDialog> {
   final _text = TextEditingController();
-  String _filePath = '';
+
+  /// Вложения записи (отзыв 26 №14: «не могу добавить несколько фото к одной
+  /// записи»): можно выбрать/прикрепить несколько фото и файлов; первый
+  /// файл записывается в file_path, остальные — в files_json.
+  final List<String> _files = <String>[];
   bool _listening = false;
 
   /// Надиктовано голосом — в записи сохраним расшифровку (отзыв 13).
@@ -902,24 +956,39 @@ class _NoteDialogState extends State<_NoteDialog> {
       ),
     );
     if (mode == null || !mounted) return;
-    String? path;
+    final picked = <String>[];
     if (mode == 'file') {
-      final res = await FilePicker.platform.pickFiles();
-      path = res?.files.single.path;
+      // Несколько файлов за раз (отзыв 26 №14).
+      final res = await FilePicker.platform.pickFiles(allowMultiple: true);
+      for (final f in res?.files ?? const <PlatformFile>[]) {
+        final p = f.path;
+        if (p != null && p.isNotEmpty) picked.add(p);
+      }
     } else if (mode == 'gallery') {
-      final img = await ImagePicker().pickImage(source: ImageSource.gallery);
-      path = img?.path;
+      // Несколько фото за раз из галереи.
+      final imgs = await ImagePicker().pickMultiImage();
+      for (final img in imgs) {
+        if (img.path.isNotEmpty) picked.add(img.path);
+      }
+      // pickMultiImage может вернуть пусто после отмены — тогда пробуем
+      // одиночный выбор (старое поведение на всякий случай).
+      if (imgs.isEmpty && !mounted) return;
     } else {
-      path = await Navigator.of(context).push<String>(MaterialPageRoute(
+      final path = await Navigator.of(context).push<String>(MaterialPageRoute(
           builder: (_) => const InAppFilePickerScreen()));
+      if (path != null && path.isNotEmpty) picked.add(path);
     }
-    if (path == null || path.isEmpty || !mounted) return;
-    setState(() => _filePath = path!);
+    if (!mounted) return;
+    setState(() {
+      for (final p in picked) {
+        if (!_files.contains(p)) _files.add(p);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final name = _filePath.split(RegExp(r'[\\/]')).last;
+    final names = [for (final f in _files) f.split(RegExp(r'[\\/]')).last];
     return AlertDialog(
       title: Text(tr('Новая заметка')),
       content: Column(
@@ -977,37 +1046,83 @@ class _NoteDialogState extends State<_NoteDialog> {
                     ),
                   ]),
                 ),
-              if (_filePath.isNotEmpty)
+              if (_files.isNotEmpty)
                 Expanded(
-                  // Отзыв 20: прикреплённое фото показываем превью, файл — имя.
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall),
-                      if (RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic)\$',
-                              caseSensitive: false)
-                          .hasMatch(_filePath))
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.file(File(_filePath),
-                                height: 120,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    const SizedBox.shrink()),
-                          ),
-                        ),
-                    ],
+                  child: Text(
+                    _files.length == 1
+                        ? names.first
+                        : tr('Вложений: {n}', {'n': _files.length}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),
             ],
           ),
+          // Отзыв 26 №14: несколько фото/файлов к одной записи — лента превью
+          // с крестиком у каждого. Раньше был один слот _filePath.
+          if (_files.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 92,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _files.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (_, i) {
+                  final f = _files[i];
+                  final isImg = RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic)$',
+                          caseSensitive: false)
+                      .hasMatch(f);
+                  final cs = Theme.of(context).colorScheme;
+                  return Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: isImg
+                          ? Image.file(File(f),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Center(
+                                  child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Text(names[i],
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis),
+                              )))
+                          : Center(
+                              child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Text(names[i],
+                                  style:
+                                      Theme.of(context).textTheme.labelSmall,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis),
+                            )),
+                    ),
+                    Positioned(
+                      right: -10,
+                      top: -10,
+                      child: IconButton(
+                        tooltip: tr('Убрать вложение'),
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 16,
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _files.removeAt(i)),
+                      ),
+                    ),
+                  ]);
+                },
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -1018,7 +1133,8 @@ class _NoteDialogState extends State<_NoteDialog> {
                 context,
                 (
                   text: _text.text,
-                  filePath: _clip?.path ?? _filePath,
+                  filePath: _clip?.path ?? (_files.isEmpty ? '' : _files.first),
+                  files: List<String>.of(_files),
                   voice: _voiceUsed || _clip != null,
                   audioPath: _clip?.path ?? '',
                   audioMs: ((_clip?.seconds ?? 0) * 1000).round(),

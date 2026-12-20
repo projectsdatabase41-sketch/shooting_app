@@ -12,6 +12,12 @@ class InboxNote {
 
   /// Локальный путь к вложению (файл остаётся на устройстве).
   final String filePath;
+
+  /// Остальные вложения записи (отзыв 26 №14: «не могу добавить несколько
+  /// фото к одной записи»). Первый файл — [filePath] (совместимость),
+  /// здесь — все последующие. Хранится локальным JSON-массивом в files_json.
+  final List<String> extraFiles;
+
   final String error;
 
   /// Тип записи (отзыв 13): заметка, задание, журнал, мысль, файл. ИИ может
@@ -50,6 +56,7 @@ class InboxNote {
     this.status = 'new',
     this.error = '',
     this.filePath = '',
+    this.extraFiles = const [],
     this.kind = 'note',
     this.space = '',
     this.transcript = '',
@@ -69,6 +76,7 @@ class InboxNote {
         'status': status,
         'error': error,
         'file_path': filePath,
+        'files_json': extraFiles.isEmpty ? '' : jsonEncode(extraFiles),
         'kind': kind,
         'space': space,
         'transcript': transcript,
@@ -86,6 +94,7 @@ class InboxNote {
         status: '${m['status'] ?? 'new'}',
         error: '${m['error'] ?? ''}',
         filePath: '${m['file_path'] ?? ''}',
+        extraFiles: _parseExtraFiles(m['files_json']),
         kind: '${m['kind'] ?? 'note'}',
         space: '${m['space'] ?? ''}',
         transcript: '${m['transcript'] ?? ''}',
@@ -93,6 +102,24 @@ class InboxNote {
         audioMs: (m['audio_ms'] as num?)?.toInt() ?? 0,
         wave: '${m['wave'] ?? ''}',
       );
+
+  static List<String> _parseExtraFiles(Object? raw) {
+    final s = '${raw ?? ''}'.trim();
+    if (s.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(s);
+      if (decoded is List) {
+        return [for (final e in decoded) if ('$e'.isNotEmpty) '$e'];
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Все вложения записи: первый файл + остальные (отзыв 26 №14).
+  List<String> get allFiles => [
+        if (filePath.isNotEmpty) filePath,
+        ...extraFiles,
+      ];
 }
 
 /// Предложение разбора: что ИИ нашёл в заметке и куда это положить.

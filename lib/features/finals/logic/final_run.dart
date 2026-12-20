@@ -296,6 +296,17 @@ class FinalRunController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Продлить уже идущую паузу до «долгой» (без автопродолжения через
+  /// 120 с) — пока открыт чат с тренером (отзыв 26 №9: «чат только с
+  /// тренером при нажатой паузе»).
+  void holdPause() {
+    if (!paused || phase == RunPhase.finished) return;
+    pauseSecondsLeft = null;
+    longPaused = true;
+    pauseNotice = null;
+    notifyListeners();
+  }
+
   void resume() {
     pausedBy = null;
     pauseSecondsLeft = null;
