@@ -4,6 +4,7 @@ import '../widgets/app_backdrop.dart';
 import 'finals_voice_settings_screen.dart';
 import '../logic/friendly_error.dart';
 import '../widgets/glass_pill.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'ai_memory_screen.dart';
@@ -100,19 +101,21 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
     _db = context.read<AppDataStore>().db;
     _settings = AiSettings(_db);
     _personalAuth = SupabaseAuthService(_db);
-    _ownKey = _settings.hasOwnKey;
+    // Режим доступа помним отдельно от ключа: переключение на бесплатный
+    // доступ не стирает свой ключ, его адрес и его цепочку моделей
+    // (отзыв 27: «мой ключ пропал, желательно чтобы он сохранялся»).
+    _ownKey = _settings.useOwnKeyMode;
     _mode = _ownKey ? 'ownKey' : 'builtin';
-    _key = TextEditingController(text: _ownKey ? _settings.apiKey : '');
-    // Адрес по умолчанию не показываем — пустое поле = встроенный сервис.
+    // Поле своего ключа всегда заполнено сохранённым ключом (даже когда
+    // выбран бесплатный доступ) — при возврате на «Свой ключ» он на месте.
+    _key = TextEditingController(text: _settings.savedOwnKey);
+    // Адрес СВОЕГО ключа; по умолчанию (OpenRouter) поле пустое.
+    final ownBase = _settings.savedOwnBaseUrl;
     _apiBaseUrl = TextEditingController(
-        text: _settings.apiBaseUrl == AiSettings.defaultApiBaseUrl
-            ? ''
-            : _settings.apiBaseUrl);
-    // Со своим ключом поле цепочки стартует ПУСТЫМ, если пользователь
-    // ещё ничего не вводил — не подставляем модели, подобранные под
-    // встроенный бесплатный ключ, это разные наборы задач/ограничений.
+        text: ownBase == AiSettings.defaultApiBaseUrl ? '' : ownBase);
+    // Свой ключ — своя цепочка; бесплатный доступ — своя (бесплатная) цепочка.
     _models = TextEditingController(
-        text: _ownKey ? _settings.rawModels : _settings.models.join('\n'));
+        text: _ownKey ? _settings.rawOwnModels : _settings.models.join('\n'));
     _customInstructions =
         TextEditingController(text: _settings.customInstructions);
     _geminiKey = TextEditingController(text: _settings.geminiKey);
@@ -147,11 +150,19 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       : AiSettings.customInstructionsLimitBuiltIn;
 
   void _save() {
-    _settings.apiKey = _ownKey ? _key.text : '';
+    // Отзыв 27: ключ, адрес и цепочка своего ключа сохраняются ВСЕГДА —
+    // переключение на бесплатный доступ их больше не стирает.
+    _settings.accessMode = _ownKey ? 'ownKey' : 'builtin';
+    _settings.apiKey = _key.text;
     _settings.apiBaseUrl = _apiBaseUrl.text.isEmpty
         ? AiSettings.defaultApiBaseUrl
         : _apiBaseUrl.text;
-    _settings.models = _models.text.split('\n');
+    if (_ownKey) {
+      _settings.models = _models.text.split('\n');
+    } else {
+      // Бесплатная цепочка хранится отдельно и не перетирает модели своего ключа.
+      _settings.builtinModels = _models.text.split('\n');
+    }
     final rawInstructions = _customInstructions.text;
     _settings.customInstructions =
         rawInstructions.length > _customInstructionsLimit
@@ -254,7 +265,12 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       if (free.isEmpty) throw AiException(tr('Бесплатных моделей сейчас нет'));
       // Без опроса ИИ: берём самые свежие бесплатные модели (список уже отсортирован по дате выхода).
       final ranked = free.take(8).toList();
-      _settings.models = ranked;
+      // Бесплатная цепочка — в своё хранилище, модели своего ключа не трогаем.
+      if (_ownKey) {
+        _settings.models = ranked;
+      } else {
+        _settings.builtinModels = ranked;
+      }
       setState(() {
         _models.text = ranked.join('\n');
         _message = tr('Подобрано моделей: {length}', {'length': ranked.length});
@@ -368,8 +384,16 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
     final cs = theme.colorScheme;
 
     final topInset = MediaQuery.paddingOf(context).top;
+    // Отзыв 27: «белая полоса плавающая при открытии клавиатуры».
+    // При resizeToAvoidBottomInset тело сжималось под клавиатуру, и в
+    // освободившейся полосе над клавиатурой просвечивал фон Scaffold
+    // (светлый). Теперь фон с обоями остаётся на весь экран, а клавиатуру
+    // компенсирует нижний отступ списка — поле ввода всё так же уезжает
+    // вверх прокруткой.
+    final keyboardInset = kIsWeb ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       appBar: GlassHeader(
         title: Text(tr('Ассистент'),
             style: theme.textTheme.titleMedium
@@ -382,8 +406,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         ],
       ),
       body: AppBackdrop(kind: 'settings', child: ListView(
-        padding:
-            EdgeInsets.fromLTRB(16, topInset + GlassHeader.height + 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+            16, topInset + GlassHeader.height + 8, 16, 32 + keyboardInset),
         children: [
           _card([
             SegmentedButton<AiSettingsTab>(
@@ -421,16 +445,15 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             onSelectionChanged: (v) => setState(() {
               _mode = v.first;
               _ownKey = _mode == 'ownKey';
-              if (!_ownKey) {
-                _key.text = '';
-                // Возвращаемся к эффективной цепочке встроенного ключа
-                // (например, уже подобранной кнопкой "Подобрать модели").
-                _models.text = _settings.models.join('\n');
-              } else if (_models.text == _settings.models.join('\n')) {
-                // Поле ещё показывает набор встроенного ключа — со своим
-                // ключом это чужой список, начинаем с чистого листа.
-                _models.text = _settings.rawModels;
-              }
+              // Режим доступа применяем сразу: от него зависит, чей ключ,
+              // адрес API и цепочка моделей используются (в т.ч. при
+              // «Подобрать модели» до нажатия «Сохранить»).
+              _settings.accessMode = _mode;
+              // Ключ, адрес и модели своего ключа не трогаем: при
+              // переключении меняется только то, какая цепочка показана.
+              _models.text = _ownKey
+                  ? _settings.rawOwnModels
+                  : _settings.models.join('\n');
             }),
           ),
           if (_ownKey) ...[
@@ -845,6 +868,15 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                         : tr('ей')
               }),
               style: theme.textTheme.bodySmall,
+            ),
+            // Отзыв 27: видно, КАКИЕ бесплатные модели сейчас в цепочке
+            // (раньше было только число, и после переключения со своего
+            // ключа казалось, что доступна одна модель).
+            const SizedBox(height: 6),
+            Text(
+              _settings.models.join(' · '),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
             ),
           ],
           ]),

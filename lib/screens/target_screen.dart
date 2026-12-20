@@ -927,11 +927,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
               label: tr('Дальше'),
               onTap: () => vm.applyScale(0.8, 0, 0),
             ),
-            if (vm.isSightingByReadiness)
+            // Отзыв 27: кнопка «Пропустить пристрелку» — для любой
+            // пристрелки (по времени и по готовности), а не только «Match».
+            if (vm.isSightingSeries)
               _SidePill(
-                icon: Icons.flag_outlined,
-                label: tr('Match'),
-                onTap: vm.completeSightingByReadiness,
+                icon: Icons.skip_next,
+                label: tr('Пропустить пристрелку'),
+                onTap: vm.skipSighting,
               ),
             // Пустое место высотой с кнопку, чтобы «Удалить» не нажималось
             // случайно (просьба 01.12).
@@ -1166,12 +1168,12 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           tooltip: tr('Удалить выстрел'),
           onTap: () => _confirmUndo(context, vm),
         ),
-        if (vm.isSightingByReadiness) ...[
+        if (vm.isSightingSeries) ...[
           const SizedBox(height: 4),
           GlassCircleButton(
-            icon: const BoldIcon(Icons.flag_outlined),
-            tooltip: tr('Match'),
-            onTap: vm.completeSightingByReadiness,
+            icon: const BoldIcon(Icons.skip_next),
+            tooltip: tr('Пропустить пристрелку'),
+            onTap: vm.skipSighting,
           ),
         ],
         const SizedBox(height: 2),

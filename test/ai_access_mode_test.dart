@@ -1,0 +1,86 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shooting_app/services/ai_settings.dart';
+import 'package:shooting_app/services/local_db_service.dart';
+
+/// Отзыв 27: после переключения на бесплатный доступ пропадал свой ключ
+/// («его перевыпускать теперь»), а в бесплатном режиме оставался чужой
+/// адрес API/одна модель. Теперь режимы доступа хранятся раздельно: свой
+/// ключ, его адрес и его цепочка моделей сохраняются; бесплатный доступ
+/// всегда идёт на OpenRouter со своей бесплатной цепочкой.
+Future<AiSettings> _fresh() async {
+  final db = LocalDbService();
+  await db.open(overridePath: ':memory:');
+  return AiSettings(db);
+}
+
+void main() {
+  test('свой ключ не стирается при переключении на бесплатный доступ', () async {
+    final s = await _fresh();
+    s.accessMode = 'ownKey';
+    s.apiKey = 'sk-own-key';
+    s.apiBaseUrl = 'https://api.deepseek.com/v1';
+    s.models = ['deepseek-flash'];
+    expect(s.hasOwnKey, isTrue);
+    expect(s.apiKey, 'sk-own-key');
+    expect(s.apiBaseUrl, 'https://api.deepseek.com/v1');
+    expect(s.models, ['deepseek-flash']);
+
+    // Переключились на бесплатный доступ.
+    s.accessMode = 'builtin';
+    expect(s.useOwnKeyMode, isFalse);
+    expect(s.hasOwnKey, isFalse, reason: 'используется встроенный ключ');
+    expect(s.apiKey, isNot('sk-own-key'));
+    expect(s.apiBaseUrl, AiSettings.defaultApiBaseUrl,
+        reason: 'адрес своего провайдера не должен ломать бесплатные модели');
+    expect(s.models, AiSettings.defaultModels,
+        reason: 'бесплатная цепочка по умолчанию, а не deepseek-flash');
+
+    // Свой ключ и его настройки на месте.
+    expect(s.hasSavedOwnKey, isTrue);
+    expect(s.savedOwnKey, 'sk-own-key');
+    expect(s.savedOwnBaseUrl, 'https://api.deepseek.com/v1');
+    expect(s.rawOwnModels, 'deepseek-flash');
+
+    // Вернулись на свой ключ — всё как было.
+    s.accessMode = 'ownKey';
+    expect(s.apiKey, 'sk-own-key');
+    expect(s.apiBaseUrl, 'https://api.deepseek.com/v1');
+    expect(s.models, ['deepseek-flash']);
+  });
+
+  test('бесплатная цепочка хранится отдельно и не перетирает модели своего ключа', () async {
+    final s = await _fresh();
+    s.accessMode = 'ownKey';
+    s.apiKey = 'sk-own';
+    s.models = ['my-own-model'];
+    s.accessMode = 'builtin';
+    s.builtinModels = ['free-model-a', 'free-model-b'];
+    expect(s.models, ['free-model-a', 'free-model-b']);
+    expect(s.rawOwnModels, 'my-own-model');
+
+    s.accessMode = 'ownKey';
+    expect(s.models, ['my-own-model']);
+    s.accessMode = 'builtin';
+    expect(s.models, ['free-model-a', 'free-model-b']);
+  });
+
+  test('старая установка: есть сохранённый ключ — режим свой ключ', () async {
+    final s = await _fresh();
+    s.apiKey = 'sk-legacy';
+    s.apiBaseUrl = 'https://api.deepseek.com/v1';
+    expect(s.accessMode, 'ownKey');
+    expect(s.hasOwnKey, isTrue);
+    expect(s.apiKey, 'sk-legacy');
+    expect(s.apiBaseUrl, 'https://api.deepseek.com/v1');
+  });
+
+  test('старая установка после сбоя: ключ стёрт, но остался адрес DeepSeek — бесплатный доступ идёт на OpenRouter', () async {
+    final s = await _fresh();
+    // Так выглядели настройки после прежнего переключения на бесплатный доступ.
+    s.apiBaseUrl = 'https://api.deepseek.com/v1';
+    s.models = ['deepseek-flash'];
+    expect(s.accessMode, 'builtin');
+    expect(s.apiBaseUrl, AiSettings.defaultApiBaseUrl);
+    expect(s.models, AiSettings.defaultModels);
+  });
+}

@@ -67,6 +67,17 @@ class AiSettings {
   static const String keyThinkingMode = 'ai_thinking_mode';
   static const String keyChatMode = 'ai_chat_mode';
 
+  /// Выбранный доступ: `ownKey` — свой ключ (со своим адресом API и своей
+  /// цепочкой моделей), `builtin` — бесплатный встроенный сервис (OpenRouter
+  /// с ключом из сборки и бесплатной цепочкой). Настройки своего ключа при
+  /// переключении на бесплатный НЕ стираются — лежат отдельно и
+  /// возвращаются, когда пользователь снова выбирает «Свой ключ»
+  /// (отзыв 27: «мой ключ пропал, желательно чтобы он сохранялся»).
+  static const String keyAccessMode = 'ai_access_mode';
+
+  /// Цепочка моделей бесплатного доступа (её сохраняет «Подобрать модели»).
+  static const String keyBuiltinModels = 'ai_builtin_models';
+
   /// Все ключи ИИ — чтобы «сбросить все цвета» их не снесло.
   static const List<String> allKeys = [
     keyApiKey,
@@ -74,7 +85,34 @@ class AiSettings {
     keyTables,
     keyCustomInstructions,
     keyApiBaseUrl,
+    keyAccessMode,
+    keyBuiltinModels,
   ];
+
+  /// Режим доступа. У старых установок, где режима ещё нет: есть свой ключ —
+  /// значит он и использовался, иначе бесплатный.
+  String get accessMode {
+    final v = _read(keyAccessMode);
+    if (v == 'ownKey' || v == 'builtin') return v;
+    return _read(keyApiKey).isNotEmpty ? 'ownKey' : 'builtin';
+  }
+
+  set accessMode(String v) => _write(keyAccessMode, v == 'ownKey' ? 'ownKey' : 'builtin');
+
+  /// Сейчас выбран свой ключ (доступ ownKey).
+  bool get useOwnKeyMode => accessMode == 'ownKey';
+
+  /// Свой ключ сохранён в настройках (даже если сейчас выбран бесплатный
+  /// доступ) — для экрана настроек и поля ввода.
+  bool get hasSavedOwnKey => _read(keyApiKey).isNotEmpty;
+  String get savedOwnKey => _read(keyApiKey);
+  String get savedOwnBaseUrl => _read(keyApiBaseUrl, fallback: defaultApiBaseUrl);
+
+  /// Сохранённая цепочка моделей своего ключа (для поля на экране настроек).
+  String get rawOwnModels => _read(keyModels);
+
+  /// Сохранить цепочку моделей бесплатного доступа.
+  set builtinModels(List<String> v) => _write(keyBuiltinModels, v.join('\n'));
 
   /// Совпадает с `AiService.defaultBase` — не импортируем сам сервис
   /// сюда, чтобы не заводить встречный импорт ради одной константы.
@@ -138,7 +176,16 @@ class AiSettings {
   String get baseInstructionsOverride => _read(keyBaseInstructions);
   set baseInstructionsOverride(String v) => _write(keyBaseInstructions, v);
 
-  String get apiBaseUrl => _read(keyApiBaseUrl, fallback: defaultApiBaseUrl);
+  /// Действующий адрес API: у бесплатного доступа — всегда OpenRouter (свой
+  /// адрес от старого переключения не должен ломать бесплатные модели:
+  /// «deepseek-flash: 401 User not found», отзыв 27). У своего ключа —
+  /// сохранённый адрес.
+  String get apiBaseUrl => useOwnKeyMode
+      ? _read(keyApiBaseUrl, fallback: defaultApiBaseUrl)
+      : defaultApiBaseUrl;
+
+  /// Сеттер всегда пишет адрес СВОЕГО ключа — он сохраняется и при
+  /// переключении на бесплатный доступ.
   set apiBaseUrl(String v) =>
       _write(keyApiBaseUrl, v.trim().replaceAll(RegExp(r'/+$'), ''));
 
@@ -248,12 +295,18 @@ class AiSettings {
     );
   }
 
-  /// Ключ из настроек, а если пользователь свой не вводил — тестовый.
-  String get apiKey => _read(keyApiKey, fallback: testApiKey);
+  /// Действующий ключ: в режиме своего ключа — сохранённый свой (если он не
+  /// введён — тестовый), в бесплатном доступе — всегда ключ из сборки.
+  String get apiKey =>
+      useOwnKeyMode ? _read(keyApiKey, fallback: testApiKey) : testApiKey;
+
+  /// Сеттер всегда пишет СВОЙ ключ: переключение на бесплатный доступ его
+  /// не стирает (отзыв 27).
   set apiKey(String v) => _write(keyApiKey, v.trim());
 
-  /// Введён ли собственный ключ (а не используется зашитый тестовый).
-  bool get hasOwnKey => _read(keyApiKey).isNotEmpty;
+  /// Используется ли сейчас собственный ключ (а не встроенный бесплатный).
+  /// От этого зависит, какими ключами перебирать модели в AiService.
+  bool get hasOwnKey => useOwnKeyMode && _read(keyApiKey).isNotEmpty;
 
   /// Модели, которые уже мертвы у провайдера (404/400): не предлагаем их
   /// даже из старой сохранённой цепочки.
@@ -265,21 +318,27 @@ class AiSettings {
   };
 
   List<String> get models {
-    final raw = _read(keyModels);
     final fallback = modelPriority == 'speed'
         ? defaultModels.reversed.toList()
         : defaultModels;
+    // Бесплатный доступ: своя цепочка (сохранённая «Подобрать модели») или
+    // бесплатный список по умолчанию. Свой ключ и его модели сюда не
+    // подмешиваются — и наоборот (отзыв 27: после переключения со своего
+    // ключа оставалась одна чужая модель и ломался адрес API).
+    if (!useOwnKeyMode) {
+      final rawBuiltin = _read(keyBuiltinModels);
+      if (rawBuiltin.isEmpty) return fallback;
+      final list = _cleanChain(rawBuiltin);
+      return list.isEmpty ? fallback : list;
+    }
+    final raw = _read(keyModels);
     if (raw.isEmpty) return fallback;
-    final list = raw
-        .split('\n')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty && !deadModels.contains(e))
-        .toList();
+    final list = _cleanChain(raw);
     // Смена провайдера на DeepSeek: у него свои имена моделей, старые
     // OpenRouter-слаги дают 400. Оставляем только поддерживаемые.
     // deepseek-* модели работают только на api.deepseek.com: на OpenRouter
     // они дают 403/400 и срывают ответ (отзыв 04.12).
-    final base = apiBaseUrl;
+    final base = _read(keyApiBaseUrl, fallback: defaultApiBaseUrl);
     final deepseekNames = {'deepseek-flash', 'deepseek-v4-pro'};
     if (base.contains('openrouter.ai')) {
       list.removeWhere(deepseekNames.contains);
@@ -292,13 +351,15 @@ class AiSettings {
     return list.isEmpty ? fallback : list;
   }
 
-  set models(List<String> v) => _write(keyModels, v.join('\n'));
+  List<String> _cleanChain(String raw) => raw
+      .split('\n')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty && !deadModels.contains(e))
+      .toList();
 
-  /// Сохранённая цепочка КАК ЕСТЬ, без отката к дефолту — в отличие от
-  /// [models]. Нужна экрану настроек: со своим ключом поле цепочки при
-  /// первом открытии должно быть пустым (решение пользователя), а не
-  /// подставлять модели, подобранные под встроенный бесплатный ключ.
-  String get rawModels => _read(keyModels);
+  /// Сеттер пишет цепочку СВОЕГО ключа (она сохраняется при переключении на
+  /// бесплатный доступ).
+  set models(List<String> v) => _write(keyModels, v.join('\n'));
 
   /// Общая база разработчика — книги, правила стрельбы и прочий
   /// справочный материал, ОДИН на всех пользователей приложения, а не в

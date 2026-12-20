@@ -369,6 +369,29 @@ class TargetViewModel extends ChangeNotifier {
     _persist();
     notifyListeners();
   }
+  /// Пропустить пристрелку (отзыв 27: «надо добавить кнопку чтобы пропускать
+  /// пристрелку»): текущая пристрелочная серия закрывается сразу — следующие
+  /// выстрелы идут в первую зачётную. Работает и для пристрелки по времени,
+  /// и для пристрелки «по готовности»; уже сделанные пристрелочные выстрелы
+  /// остаются на мишени и в списке.
+  void skipSighting() {
+    final no = currentSeriesNo;
+    final spec = currentSeriesSpec;
+    if (spec == null || spec.counts) return;
+    final i = no - 1;
+    final specs = [...exercise.series];
+    if (i < 0 || i >= specs.length) return;
+    final done = session.shots.where((s) => s.seriesNo == no).length;
+    // shotCount = сколько уже сделано (в т.ч. 0): серия становится закрытой
+    // сразу, а лимит по времени снимается.
+    specs[i] = specs[i].copyWith(shotCount: done, clearTimeLimit: true);
+    if (spec.isSightingByReadiness) _sightingManuallyCompleted = true;
+    exercise = exercise.copyWith(series: specs);
+    session = session.copyWith(extra: {...?session.extra, 'sightingDone': true});
+    _persist();
+    notifyListeners();
+  }
+
   /// Сколько времени осталось в серии, ограниченной временем.
   ///
   /// Отрицательное значение — время вышло. Это предупреждение, а не

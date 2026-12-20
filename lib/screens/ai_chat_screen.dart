@@ -905,9 +905,11 @@ class _AiChatBodyState extends State<_AiChatBody> {
             '\n' +
             tr('Долгое нажатие — выбрать формат ответа'),
         color: on ? cs.primary.withValues(alpha: 0.85) : null,
-        onTap: vm.busy
-            ? null
-            : () => setState(() => settings.chatMode = on ? 'normal' : 'think'),
+        // Отзыв 27: «включил размышление, а выключить не могу — кнопка не
+        // нажимается». Пока идёт ответ, vm.busy = true и onTap был null;
+        // переключатель режима должен работать всегда — он влияет на
+        // следующие запросы (текущий уже выполняется в своём режиме).
+        onTap: () => setState(() => settings.chatMode = on ? 'normal' : 'think'),
         icon: Icon(Icons.psychology_outlined,
             color: on ? cs.onPrimary : cs.primary),
       ),

@@ -8,6 +8,7 @@ void main() {
     final db = LocalDbService();
     await db.open(overridePath: ':memory:');
     final s = AiSettings(db);
+    s.accessMode = 'ownKey';
     s.models = [
       'nvidia/nemotron-3-super-120b-a12b:free',
       'inclusionai/ling-3.0-flash-fin:free',
