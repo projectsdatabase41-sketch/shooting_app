@@ -521,9 +521,12 @@ class FinalRunController extends ChangeNotifier {
   String? _currentStance() {
     if (face.code != 'rifle_50m') return null;
     if (inShootOff) return stanceStanding;
-    if (roundIndex < 3) return stanceKneeling; // 3 серии с колена
-    if (roundIndex < 6) return stanceProne; // 3 серии лёжа
-    return stanceStanding; // 2 серии стоя и одиночные
+    // ISSF 2026: раунд 0 — открытая фаза «с колена + лёжа» (20 выстрелов,
+    // спортсмен сам меняет положение). Статистики одной изготовки на всю
+    // фазу нет — берём общую статистику бота (null). Дальше всё стоя:
+    // две серии по 5 и пять одиночных.
+    if (roundIndex == 0 && format.hasOpenStage) return null;
+    return stanceStanding;
   }
 
   /// Стадия бота в текущую секунду раунда: 'rest' | 'aim' | 'reload';

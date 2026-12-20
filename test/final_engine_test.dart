@@ -166,47 +166,46 @@ void main() {
     });
   });
 
-  group('50 м, три положения (п. 6.17.3)', () {
+  group('50 м, три положения — ISSF 2026 (35 выстрелов)', () {
     const f = FinalFormat.rifle3p50m;
-    test('формат: 45 выстрелов, после 40-го выбывают двое', () {
-      expect(f.totalShots, 45);
-      expect(f.eliminationAfter, [40, 41, 42, 43, 44]);
+    test('формат: 10 колено + 10 лёжа в открытой фазе 22 мин, 2×5 стоя, 5 одиночных; после 30-го выбывают двое', () {
+      expect(f.totalShots, 35);
+      expect(f.seriesShots, [20, 5, 5]);
+      expect(f.hasOpenStage, isTrue);
+      expect(f.openSeconds, 1320);
+      expect(f.eliminationAfter, [30, 31, 32, 33, 34]);
       expect(f.eliminationsAt(0), 2);
-      expect(f.secondsForShot(0), 200); // колено
-      expect(f.secondsForShot(15), 150); // лёжа
-      expect(f.secondsForShot(30), 250); // стоя
-      expect(f.secondsForShot(40), 50);
+      expect(f.secondsForShot(0), 1320);
+      expect(f.secondsForShot(19), 1320); // 10 колено + 10 лёжа в одной фазе
+      expect(f.secondsForShot(20), 250); // первая серия стоя
+      expect(f.secondsForShot(25), 250); // вторая серия стоя
+      expect(f.secondsForShot(30), 50); // одиночные
+      expect(f.secondsForShot(34), 50);
     });
 
-    test('места и число выстрелов: 8-й и 7-й — 40, 6-й — 41, … победители — 45', () {
+    test('места и число выстрелов: 8-й и 7-й — после 30-го, 6-й — 31, … победители — 35', () {
       final cs = [for (var i = 0; i < 8; i++) FinalCompetitor('c$i', 'C$i')];
       final e = FinalEngine(f, cs);
-      for (var n = 0; n < 45; n++) {
+      for (var n = 0; n < 35; n++) {
         for (var i = 0; i < 8; i++) {
           if (cs[i].active && !e.isFinished) e.submit('c$i', 10.9 - i * 0.1);
         }
       }
       expect(e.isFinished, isTrue);
       expect([for (final c in cs) c.place], [1, 2, 3, 4, 5, 6, 7, 8]);
-      expect([for (final c in cs) c.shots.length], [45, 45, 44, 43, 42, 41, 40, 40]);
+      expect([for (final c in cs) c.shots.length], [35, 35, 34, 33, 32, 31, 30, 30]);
     });
 
-    test('ничья двоих внизу после 40-го — перестрелка (ISSF 2026), а не счёт серий', () {
+    test('ничья двоих внизу после 30-го — перестрелка (ISSF 2026), а не счёт серий', () {
       final cs = [for (var i = 0; i < 8; i++) FinalCompetitor('c$i', 'C$i')];
       final e = FinalEngine(f, cs);
-      // c6: 35×10.0 + 5×9.0 = 395; c7: 30×10.0 + 5×9.0 + 5×10.0 = 395 — суммы равны.
-      for (var n = 0; n < 40; n++) {
+      // c6 и c7 — оба по 30×10.0 = 300, остальные выше — ничья за выбывание.
+      for (var n = 0; n < 30; n++) {
         for (var i = 0; i < 8; i++) {
-          final v = switch (i) {
-            6 => n < 35 ? 10.0 : 9.0,
-            7 => (n >= 30 && n < 35) ? 9.0 : 10.0,
-            _ => 10.9 - i * 0.1,
-          };
-          e.submit('c$i', v);
+          e.submit('c$i', i >= 6 ? 10.0 : 10.9 - i * 0.1);
         }
       }
-      // Раньше ничью решал счёт по последним сериям; по ISSF 2026 — перестрелка,
-      // даже когда выбывание двоих и «серия» одного из ничейных сильнее.
+      // По ISSF 2026 ничью решает перестрелка, а не счёт последних серий.
       expect(e.phase, FinalPhase.shootOff);
       expect([for (final c in e.shootOffShooters) c.id]..sort(), ['c6', 'c7']);
       e.submit('c6', 9.4);
@@ -217,8 +216,8 @@ void main() {
       // Второй ничейный на той же контрольной точке занимает второе место
       // выбывания (7-е) своей суммой — без повторной перестрелки.
       expect(cs[7].place, 7);
-      // Дальше обычные одиночные выстрелы — до конца финала.
-      for (var n = 40; n < 45; n++) {
+      // Дальше обычные одиночные выстрелы — до конца финала (31…35-й).
+      for (var n = 30; n < 35; n++) {
         for (var i = 0; i < 8; i++) {
           if (cs[i].active && !e.isFinished) e.submit('c$i', 10.9 - i * 0.1);
         }

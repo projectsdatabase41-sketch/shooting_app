@@ -147,7 +147,7 @@ void main() {
       expect(stanceFromName(''), isNull);
     });
 
-    test('3P: бот в каждой изготовке стреляет своим уровнем, stance меняется по раундам', () {
+    test('3P (ISSF 2026): открытая фаза колено+лёжа — общая статистика, серии и одиночные стоя — статистика стоя', () {
       const face = TargetFace.rifle50m;
       const fmt = FinalFormat.rifle3p50m;
       final controller = FinalRunController(
@@ -186,9 +186,11 @@ void main() {
         ticks++;
       }
       expect(controller.phase, RunPhase.finished);
-      // Все три положения прошли: колено → лёжа → стоя, перестрелка — стоя.
-      expect(stances, containsAll([stanceKneeling, stanceProne, stanceStanding]));
-      expect(stances, isNot(contains('')));
+      // Открытая фаза (10 колено + 10 лёжа) идёт без отдельной изготовки —
+      // общая статистика (null → ''), затем всё стоя (серии и одиночные).
+      expect(stances, contains(stanceStanding));
+      expect(stances, contains(''), reason: 'открытая фаза — общая статистика');
+      expect(stances, isNot(contains(stanceProne)));
     });
   });
 
