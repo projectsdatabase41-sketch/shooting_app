@@ -4,6 +4,8 @@ import '../../i18n/i18n.dart';
 import '../../logic/friendly_error.dart';
 import '../../services/local_db_service.dart';
 import '../../services/supabase_auth_service.dart';
+import '../../widgets/app_backdrop.dart';
+import '../../widgets/glass_pill.dart';
 import '../../widgets/service_icon_picker.dart';
 import 'mini_app_package.dart';
 import 'mini_app_screen.dart';
@@ -163,15 +165,20 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
         if (!catalogIds.contains(a.id)) a
     ];
 
-    final children = <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: Text(
-          tr('Потяните список вниз, чтобы обновить его из вашей базы. Обновляется только визуализация и логика — введённые данные не перезаписываются.'),
-          style: Theme.of(context).textTheme.bodySmall,
+    final children = <Widget>[];
+
+    if (_loading && _catalog.isEmpty) {
+      children.add(const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
         ),
-      ),
-    ];
+      ));
+    }
 
     if (!_signedIn) {
       children.add(Padding(
@@ -314,32 +321,28 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
 
     children.add(const SizedBox(height: 32));
 
+    final topInset = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Настройки мини-приложений')),
-        actions: [
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (_signedIn)
-            IconButton(
-              tooltip: tr('Обновить список'),
-              icon: const Icon(Icons.refresh),
-              onPressed: _refresh,
-            ),
-        ],
+      extendBodyBehindAppBar: true,
+      appBar: GlassHeader(
+        title: Text(
+          tr('Настройки мини-приложений'),
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 16),
-          children: children,
+      body: AppBackdrop(
+        kind: 'settings',
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+                0, topInset + GlassHeader.height + 8, 0, 16),
+            children: children,
+          ),
         ),
       ),
     );
