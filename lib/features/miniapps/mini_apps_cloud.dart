@@ -40,11 +40,17 @@ class MiniAppsCloud {
   bool get tableMissing => _tableMissing;
 
   /// Признак «нет таблицы miniapps» в ошибке PostgREST.
+  ///
+  /// Только именно отсутствие ТАБЛИЦЫ: PGRST205 / «Could not find the
+  /// table». Фразу «in the schema cache» НЕ проверяем целиком — она есть и у
+  /// PGRST204 (нет колонки) и у PGRST200 (нет связи): такую ошибку нельзя
+  /// выдавать за «таблицы нет» (иначе при старой схеме без code_hash/
+  /// updated_at список молча становился пустым).
   static bool isMissingTable(Object e) {
     final s = '$e';
     return s.contains('PGRST205') ||
         s.contains('Could not find the table') ||
-        s.contains('schema cache');
+        s.contains('42P01');
   }
 
   /// Короткий список для настроек: только имя/иконка/версия/хеш кода, без

@@ -243,7 +243,8 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
             leading: const Icon(Icons.add_box_outlined),
             title: Text(tr('В базе пока нет мини-приложений')),
             subtitle: Text(tr(
-                'Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз.')),
+                'Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз. '
+                'Если строки уже есть, но список пуст — проверьте, что у них owner_id равен вашему id из auth.users: чужие owner_id RLS скрывает.')),
           ),
         ),
       ));

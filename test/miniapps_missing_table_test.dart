@@ -14,5 +14,14 @@ void main() {
         isTrue);
     expect(MiniAppsCloud.isMissingTable(Exception('network down')), isFalse);
     expect(MiniAppsCloud.isMissingTable(Exception('Сервер ответил 500: boom')), isFalse);
+    // Нет КОЛОНКИ (PGRST204) или связи (PGRST200) — таблица есть; это не «таблицы нет».
+    expect(
+        MiniAppsCloud.isMissingTable(Exception(
+            'PGRST204 Could not find the \'code_hash\' column of \'miniapps\' in the schema cache')),
+        isFalse);
+    expect(
+        MiniAppsCloud.isMissingTable(Exception(
+            'PGRST200 Could not find a relationship in the schema cache')),
+        isFalse);
   });
 }
