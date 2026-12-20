@@ -305,6 +305,76 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           ? _sightingMarks
           : [for (final s in c.staged) Offset(s.x, s.y)];
 
+  /// Статистика пристрелки (отзыв 26 №9: «в пристрелке видеть свои выстрелы…
+  /// статистику»). Список своих пристрелочных выстрелов со значением; любой
+  /// можно удалить, касание по мишени рядом с отметкой — перетащить её.
+  Future<void> _showSightingStats(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        final theme = Theme.of(ctx);
+        final scores = [
+          for (final m in _sightingMarks) scoreForPoint(m.dx, m.dy, c.face),
+        ];
+        final avg = scores.isEmpty
+            ? 0.0
+            : scores.fold<double>(0, (a, b) => a + b) / scores.length;
+        final best = scores.isEmpty ? 0.0 : scores.reduce(math.max);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(tr('Пристрелка'), style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                tr('{n} выстр. · средний {a} · лучший {b}', {
+                  'n': _sightingMarks.length,
+                  'a': avg.toStringAsFixed(1),
+                  'b': best.toStringAsFixed(1),
+                }),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                tr('Касание по мишени рядом с отметкой — перетащить её. Корзина — удалить выстрел.'),
+                style: theme.textTheme.labelSmall,
+              ),
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView(shrinkWrap: true, children: [
+                  for (var i = 0; i < _sightingMarks.length; i++)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Text('P${i + 1}'),
+                      title: Text(formatScore(scores[i], c.face)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: tr('Удалить выстрел'),
+                        onPressed: () {
+                          if (i < _sightingMarks.length) {
+                            setState(() => _sightingMarks.removeAt(i));
+                            setSheet(() {});
+                          }
+                        },
+                      ),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(tr('Закрыть')),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
   Future<bool> _confirmLeave() async {
     // Выход — это пауза, а не бросок финала (отзыв 26 №3): время и боты
     // встают, пауза не расходует лимит ISSF, результат остаётся в памяти и
@@ -444,6 +514,13 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
             sighting: sighting,
             showZoomButtons: showZoomButtons,
             scaleNotifier: _padScale,
+            // Отзыв 26 №9: свои выстрелы в пристрелке можно передвигать.
+            editableMarks: sighting && !c.paused,
+            onMoveMark: (i, mm) {
+              if (c.phase != RunPhase.sighting) return;
+              if (i < 0 || i >= _sightingMarks.length) return;
+              setState(() => _sightingMarks[i] = mm);
+            },
           ),
         ),
         if (sighting)
@@ -524,6 +601,12 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     final buttons = <Widget>[
       if (testing) FilledButton(onPressed: _begin, child: Text(tr('Приглашение'))),
       if (sighting && !_started) FilledButton(onPressed: _begin, child: Text(tr('Готов'))),
+      if (sighting && _started && _sightingMarks.isNotEmpty)
+        TextButton.icon(
+          onPressed: () => _showSightingStats(context),
+          icon: const Icon(Icons.query_stats, size: 18),
+          label: Text(tr('Пристрелка: {n}', {'n': _sightingMarks.length})),
+        ),
       if (sighting && _started) TextButton(onPressed: c.skipSighting, child: Text(tr('Пропустить пристрелку'))),
       if (!c.user.active && c.phase != RunPhase.finished)
         TextButton(onPressed: c.fastForward, child: Text(tr('Завершить результат'))),
@@ -594,6 +677,12 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
             icon: const BoldIcon(Icons.check),
             tooltip: tr('Готов'),
             onTap: _begin,
+          ),
+        if (sighting && _started && _sightingMarks.isNotEmpty)
+          GlassCircleButton(
+            icon: const BoldIcon(Icons.query_stats),
+            tooltip: tr('Статистика пристрелки'),
+            onTap: () => _showSightingStats(context),
           ),
         if (sighting && _started)
           GlassCircleButton(
@@ -726,7 +815,13 @@ class ShotPad extends StatefulWidget {
   /// левую колонку с управлением (фото владельца 26.11) — там выключены,
   /// зум остаётся щипком.
   final bool showZoomButtons;
-  const ShotPad({required this.face, required this.marks, required this.enabled, required this.onHold, required this.onShot, this.colors, this.lockCenter = false, this.sighting = false, this.scaleNotifier, this.showZoomButtons = true});
+
+  /// Можно перетаскивать уже поставленные отметки (пристрелка в финале,
+  /// отзыв 26 №9: «изменить выстрелы»). Касание рядом с отметкой захватывает
+  /// её; отпускание оставляет на новом месте.
+  final bool editableMarks;
+  final void Function(int index, Offset mm)? onMoveMark;
+  const ShotPad({required this.face, required this.marks, required this.enabled, required this.onHold, required this.onShot, this.colors, this.lockCenter = false, this.sighting = false, this.scaleNotifier, this.showZoomButtons = true, this.editableMarks = false, this.onMoveMark});
 
   @override
   State<ShotPad> createState() => _ShotPadState();
@@ -767,6 +862,8 @@ class _ShotPadState extends State<ShotPad> {
   DateTime? _lastTapAt;
   Offset? _lastTapPos;
   bool _suppressShot = false;
+  /// Индекс перетаскиваемой отметки (пристрелка, отзыв 26 №9).
+  int? _movingMark;
   final Map<int, Offset> _pointers = {};
   bool _zoomMode = false;
   double _zStartDist = 1, _zStartScale = 1;
@@ -840,6 +937,11 @@ class _ShotPadState extends State<ShotPad> {
       return;
     }
     if (_finger != null) setState(() => _finger = e.localPosition);
+    final moving = _movingMark;
+    if (moving != null) {
+      // Ведём выбранную пристрелочную отметку за пальцем.
+      widget.onMoveMark?.call(moving, _toMm(e.localPosition, s));
+    }
   }
 
   void _pointerUp(PointerEvent e, Size s, {required bool cancel}) {
@@ -852,6 +954,12 @@ class _ShotPadState extends State<ShotPad> {
       return;
     }
     if (cancel) {
+      _movingMark = null;
+      setState(() => _finger = null);
+      widget.onHold(false);
+    } else if (_movingMark != null) {
+      // Отпустили перетаскиваемую пристрелочную отметку — новый выстрел не ставим.
+      _movingMark = null;
       setState(() => _finger = null);
       widget.onHold(false);
     } else {
@@ -884,6 +992,27 @@ class _ShotPadState extends State<ShotPad> {
     }
     _lastTapAt = now;
     _lastTapPos = f;
+    // Отзыв 26 №9: в пристрелке финала можно перетаскивать уже поставленные
+    // отметки. Касание в пределах пары калибров от отметки — захват и
+    // перемещение (вместо постановки новой).
+    if (widget.editableMarks && widget.marks.isNotEmpty) {
+      final mm = _toMm(f, s);
+      var best = -1;
+      var bestD = double.infinity;
+      for (var i = 0; i < widget.marks.length; i++) {
+        final d = (widget.marks[i] - mm).distance;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      if (best >= 0 && bestD <= widget.face.caliberRadiusMm * 2.2) {
+        _movingMark = best;
+        setState(() => _finger = f);
+        widget.onHold(true);
+        return;
+      }
+    }
     setState(() => _finger = f);
     widget.onHold(true);
   }

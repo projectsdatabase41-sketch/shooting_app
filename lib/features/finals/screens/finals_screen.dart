@@ -259,6 +259,38 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
             ShotStats.fromPoints(s.pts)
       ];
 
+  /// Подпись «области результата» для выбранного уровня (отзыв 26 №18):
+  /// средний выстрел ботов в границах области и откуда якорь — анализ
+  /// тренировок или нормативы разряда.
+  String _resultAreaLabel(AppDataStore store, FinalFormat f) {
+    final face = TargetFace.byCode(f.faceCode);
+    final hist = _sessionHistory(store);
+    final stance = (f.faceCode == 'rifle_10m' || f.faceCode == 'pistol_10m')
+        ? stanceStanding
+        : null;
+    final scoped = _pointsOf(hist, stance: stance);
+    final primary = scoped.length >= 20 ? scoped : _pointsOf(hist);
+    final analysis = primary.length >= 20;
+    final anchor = analysis
+        ? _avgOf(primary, face)
+        : RankNorms.averageFor(face.code, UserProfile.rankOf(store.db));
+    final w = analysis ? 0.2 : 0.35;
+    final (lo, hi) = switch (_level) {
+      'easy' => (anchor - 2 * w, anchor - 0.4 * w),
+      'hard' => (anchor + 0.4 * w, anchor + 2 * w),
+      'mixed' => (anchor - 1.5 * w, anchor + 1.5 * w),
+      _ => (anchor - w, anchor + w),
+    };
+    final maxScore = face.maxScore;
+    final a = lo.clamp(0.1, maxScore - 0.05).toStringAsFixed(1);
+    final b = hi.clamp(0.1, maxScore - 0.05).toStringAsFixed(1);
+    return tr('Область результата ботов: средний выстрел {a}–{b} · {src}', {
+      'a': a,
+      'b': b,
+      'src': analysis ? tr('по анализу тренировок') : tr('по нормативам разряда'),
+    });
+  }
+
   /// Средний результат спортсмена по точкам (в очках мишени).
   double _avgOf(List<(double, double)> pts, TargetFace face) {
     if (pts.isEmpty) return 0;
@@ -396,29 +428,34 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
                 ? _fallback
                 : (auto ? _normStats(store.db, face) : _fallback));
 
-    // Отзыв 22 (п.8): уровень бота — от среднего результата моих тренировок,
-    // внутренним алгоритмом (без ИИ): лёгкий = мой средний − 0.2 очка,
-    // средний = мой средний, сложный = мой средний + 0.2 очка.
+    // Отзыв 26 №18: сложность — это «область результата» (средний выстрел,
+    // который показывают боты), а не абстрактный множитель.
+    // 1) Нормативы разряда задают базовую область, если анализа тренировок
+    //    ещё нет (мало выстрелов на этой мишени/изготовке).
+    // 2) Анализ тренировок (≥20 зачётных выстрелов) сужает область вокруг
+    //    среднего результата спортсмена.
+    // 3) Уровни: лёгкие / нормальные / сложные — сдвиг и ширина области
+    //    относительно якоря; «Разные» — равномерно по всей области.
+    // 4) Ручная — отключает области (кольца на мишени, см. manual_rings_dialog).
     final myAvg = primary.length >= 20 ? _avgOf(primary, face) : 0.0;
-
-    const mixed = [
-      BotDifficulty.easy,
-      BotDifficulty.easy,
-      BotDifficulty.medium,
-      BotDifficulty.medium,
-      BotDifficulty.medium,
-      BotDifficulty.hard,
-      BotDifficulty.hard,
-    ];
-    final levels = _level == 'mixed'
-        ? ([...mixed]..shuffle(rng))
-        // Режим «Чемпионы» — не сложность бота: недостающих заменяют запасные
-        // боты среднего уровня (раньше здесь падал firstWhere по имени).
-        : List.filled(
-            7,
-            BotDifficulty.values
-                .where((d) => d.name == _level)
-                .firstOrNull ?? BotDifficulty.medium);
+    final analysis = primary.length >= 20;
+    final anchor = analysis
+        ? myAvg
+        : RankNorms.averageFor(face.code, UserProfile.rankOf(store.db));
+    final w = analysis ? 0.2 : 0.35;
+    List<double>? targets;
+    switch (_level) {
+      case 'easy':
+        targets = [for (var i = 0; i < 7; i++) anchor - 2 * w + 1.6 * w * i / 6];
+      case 'medium':
+        targets = [for (var i = 0; i < 7; i++) anchor - w + 2 * w * i / 6];
+      case 'hard':
+        targets = [for (var i = 0; i < 7; i++) anchor + 0.4 * w + 1.6 * w * i / 6];
+      case 'mixed':
+        targets = [for (var i = 0; i < 7; i++) anchor - 1.5 * w + 3 * w * i / 6];
+      default:
+        targets = null; // auto / ручная — без переопределения области
+    }
 
     // 3P: у каждой изготовки свой уровень (отзыв владельца 24.11).
     final Map<String, ShotStats> byStance = fmt.faceCode == 'rifle_50m'
@@ -449,12 +486,9 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
           'b$i': _makeBot(
             i,
             primaryStats,
-            levels[i],
+            targets == null ? null : targets[i],
             face,
             math.Random(rng.nextInt(1 << 30)),
-            auto,
-            myAvg,
-            byNorms,
             _sessionStatsOf(hist, stance: scopeStance),
             byStance,
           ),
@@ -467,21 +501,17 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     ));
   }
 
-  /// Создаёт бота с учётом отзыва 22 (п.8). Уровни «лёгкий / средний /
-  /// сложный» считаются от среднего результата тренировок спортсмена:
-  /// лёгкий = мой средний − 0.2 очка, средний = как я, сложный = +0.2.
-  /// Статистика калибруется под нужный средний выстрел (`BotShooter.calibrated`,
-  /// десятые доли — по СТП/разбросу), поэтому множители сложности не
-  /// применяются (эффективный уровень — medium/auto).
+  /// Создаёт бота с учётом отзыва 26 №18. [targetAvg] — точка в «области
+  /// результата» (средний выстрел бота) для уровней лёгкие/нормальные/
+  /// сложные/разные; `null` — «Авто»/ручная (статистика уже подобрана).
+  /// Статистика калибруется под нужный средний выстрел (`BotShooter.calibrated`),
+  /// поэтому множители сложности не применяются — бот стреляет в заданной области.
   BotShooter _makeBot(
     int i,
     ShotStats primaryStats,
-    BotDifficulty want,
+    double? targetAvg,
     TargetFace face,
     math.Random rng,
-    bool auto,
-    double myAvg,
-    bool byNorms,
     List<ShotStats> sessions,
     Map<String, ShotStats> byStance,
   ) {
@@ -489,21 +519,19 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
     if (champ != null) {
       return _createBotShooter(champ, BotDifficulty.medium, face, rng, null, sessions, byStance);
     }
-    final autoOverride = auto ? BotDifficulty.auto : null;
-    var stats = primaryStats;
-    var diff = want;
-    final delta = switch (want) {
-      BotDifficulty.easy => -0.2,
-      BotDifficulty.hard => 0.2,
-      BotDifficulty.medium => 0.0,
-      _ => null,
-    };
-    if (delta != null && myAvg > 0 && !byNorms) {
-      final target = (myAvg + delta).clamp(0.1, face.maxScore - 0.05).toDouble();
-      stats = BotShooter.calibrated(stats, target, face);
-      diff = autoOverride ?? BotDifficulty.medium;
+    if (_level == 'manual') {
+      return _createBotShooter(primaryStats, BotDifficulty.manual, face, rng, null, sessions, byStance);
     }
-    return _createBotShooter(stats, diff, face, rng, autoOverride, sessions, byStance);
+    if (targetAvg != null) {
+      final st = BotShooter.calibrated(
+          primaryStats, targetAvg.clamp(0.1, face.maxScore - 0.05).toDouble(), face);
+      return BotShooter(st, BotDifficulty.auto, face, rng,
+          sessions: sessions, byStance: byStance);
+    }
+    // «Авто»: статистика уже подобрана под спортсмена (анализ тренировок)
+    // или под разряд/норматив — бот стреляет по ней.
+    return BotShooter(primaryStats, BotDifficulty.auto, face, rng,
+        sessions: sessions, byStance: byStance);
   }
 
   BotShooter _createBotShooter(
@@ -875,13 +903,24 @@ stp — сколько выстрелов до пика формы (1–30), dis
                 ],
                 Text(switch (_level) {
                   'auto' => tr('Авто: по умолчанию. Боты стреляют по вашим тренировкам на этой мишени и изготовке, средний результат бота равен вашему среднему. Если тренировок мало — по разряду из профиля и нормативам.'),
-                  'easy' => tr('Лёгкие: стреляют чуть хуже вас — средняя точка дальше от центра, разброс больше.'),
-                  'medium' => tr('Средние: стреляют как вы — по вашей манере и разбросу.'),
-                  'hard' => tr('Сложные: стреляют чуть лучше вас — точка ближе к центру, разброс меньше.'),
+                  'easy' => tr('Лёгкие: область результата ниже вашей — все боты стреляют слабее вашего среднего.'),
+                  'medium' => tr('Нормальные: область результата вокруг вашего среднего — боты от чуть слабее до чуть сильнее вас.'),
+                  'hard' => tr('Сложные: область результата выше вашей — все боты стреляют сильнее вашего среднего.'),
                   'unpredictable' => tr('Непредсказуемые: в каждом финале у бота случайный «день» — то лучше, то хуже вас, с колебаниями по ходу.'),
                   'manual' => tr('Ручная: на мишени два кольца — кучности (кучные выстрелы ботов) и отрывов (докуда может уйти отрыв). Направление выстрела случайное; чем больше кольцо отрывов, тем дальше и чаще отрывы.'),
                   _ => tr('Боты разной силы: от чуть слабее вас до чуть сильнее.'),
                 }, style: theme.textTheme.bodySmall),
+                if (_level == 'easy' ||
+                    _level == 'medium' ||
+                    _level == 'hard' ||
+                    _level == 'mixed') ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _resultAreaLabel(store, f),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: cs.primary, fontWeight: FontWeight.w600),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 // Участники.
                 Text(tr('Участники'), style: theme.textTheme.titleSmall),
