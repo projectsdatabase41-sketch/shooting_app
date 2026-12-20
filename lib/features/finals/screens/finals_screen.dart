@@ -206,7 +206,8 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
   // Семь соперников: обычные боты или чемпионы (по их статистике).
   late final List<_Opp> _opps = [for (final n in _names) _Opp(n)];
 
-  static const _names = ['Бывалый', 'Татошка', 'Кость', 'Я в свое время тоже стрельбой занимался', 'Рыцарь', 'Сахарок', 'Усталый'];
+  // Нейтральные имена (отзыв 26) — общий список с сетевыми финалами и озвучкой.
+  static const _names = kDefaultBotNames;
 
   /// Тренировки на мишени этого финала по сессиям: точки зачётных выстрелов и
   /// изготовка. Отзыв владельца 24.11: вид оружия финала задаёт саму мишень
@@ -393,9 +394,9 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       BotDifficulty.easy,
       BotDifficulty.medium,
       BotDifficulty.medium,
+      BotDifficulty.medium,
       BotDifficulty.hard,
       BotDifficulty.hard,
-      BotDifficulty.unpredictable,
     ];
     final levels = _level == 'mixed'
         ? ([...mixed]..shuffle(rng))
@@ -740,17 +741,17 @@ stp — сколько выстрелов до пика формы (1–30), dis
                 const SizedBox(height: 8),
                 // «Авто» — по умолчанию (отзыв владельца 24.11):
                 // тренировки спортсмена, а без истории — разряд и нормативы.
+                // Отзыв 26: «анализ тренировок происходит всегда, это не
+                // отдельный уровень сложности», «непредсказуемый уровень
+                // убрать», «чемпионы как уровень сложности убрать (кнопку)»
+                // — остались только сами уровни силы ботов и ручной режим.
                 chips<String>([
                   ('auto', tr('Авто')),
-                  ('training', tr('По анализу тренировок')),
-                  ('norms', tr('По нормативам')),
                   ('mixed', tr('Разные')),
                   ('easy', tr('Лёгкие')),
                   ('medium', tr('Средние')),
                   ('hard', tr('Сложные')),
-                  ('unpredictable', tr('Непредсказуемые')),
                   ('manual', tr('Ручная')),
-                  ('champions', tr('Чемпионы (недостающих заменят боты)')),
                 ], _level, (v) => _level = v),
                 const SizedBox(height: 6),
                 if (!enough && _level != 'manual' && _level != 'champions' && _level != 'auto')

@@ -7,6 +7,7 @@ import 'ai_chat_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../logic/shot_analytics.dart';
+import '../logic/series_layout.dart';
 import '../models/exercise.dart';
 import '../models/shot.dart';
 import '../models/target_face.dart';
@@ -205,7 +206,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         final sessionsFiltered = _sessionsForExerciseFilter(sessions);
         final currentId = _currentSessionId(sessionsFiltered);
         final current = sessionsFiltered.firstWhere((s) => s.id == currentId);
-        final seriesNos = current.shots.map((s) => s.seriesNo).toSet().toList()..sort();
+        // Серии — по раскладке упражнения (описание серий + число выстрелов),
+        // а не по сохранённому seriesNo: пристрелка не серия, а после правки
+        // выстрелов сохранённый номер мог разойтись с раскладкой.
+        final canonical = _canonicalShots(store, current);
+        final seriesNos = canonical.map((s) => s.seriesNo).toSet().toList()..sort();
         return [
           if (exercisesForFilter.length > 1) ...[
             DropdownButtonFormField<String?>(
@@ -319,6 +324,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return filtered.isEmpty ? sessions : filtered;
   }
 
+  /// Зачётные выстрелы тренировки с номерами серий по раскладке упражнения
+  /// (описание серий + число выстрелов). Упражнение удалено — остаётся
+  /// прежняя группировка по сохранённому номеру серии.
+  List<Shot> _canonicalShots(AppDataStore store, TrainingSession s) {
+    final ex = store.exerciseFor(s);
+    return ex == null ? s.countingShots : shotsWithCountingSeries(ex, s.shots);
+  }
+
   /// Собирает выстрелы и подписи выбранного среза.
   StatisticsSelection _resolveSelection(AppDataStore store, List<TrainingSession> sessions) {
     switch (_scope) {
@@ -348,7 +361,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         final sessionsFiltered = _sessionsForExerciseFilter(sessions);
         final session = sessionsFiltered.firstWhere((s) => s.id == _currentSessionId(sessionsFiltered));
         final face = TargetFace.byCode(session.targetFaceCode);
-        final all = session.countingShots;
+        final all = _canonicalShots(store, session);
         final shots = _seriesNo == null ? all : all.where((s) => s.seriesNo == _seriesNo).toList();
         return StatisticsSelection(
           shots: shots,
@@ -433,7 +446,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 xLabels: dateLabels,
                 verticalXLabels: true,
               ),
-              ..._sessionModes(lastSessions, dateLabels),
+              ..._sessionModes(context.read<AppDataStore>(), lastSessions, dateLabels),
             ],
     );
   }
@@ -447,7 +460,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   /// Все точки — синтетические `Shot`: `ScoreGraphPainter` принимает
   /// список выстрелов, а координаты ему не нужны, он рисует только
   /// `score`.
-  List<AnalyticsDynamics> _sessionModes(List<TrainingSession> sessions, List<String> labels) {
+  List<AnalyticsDynamics> _sessionModes(
+      AppDataStore store, List<TrainingSession> sessions, List<String> labels) {
     Shot point(int i, double value, DateTime? when) => Shot(
           id: 'mode_$i',
           shotNumber: i + 1,
@@ -472,27 +486,46 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             p.shotNumber - 1 < labels.length ? labels[p.shotNumber - 1] : '—',
         ];
 
+    double avgOf(List<Shot> row) =>
+        row.isEmpty ? 0 : row.fold<double>(0, (a, sh) => a + sh.score) / row.length;
+
     for (var i = 0; i < sessions.length; i++) {
       final s = sessions[i];
       if (s.shots.isEmpty) continue;
-      averages.add(point(i, s.totalScore / s.shots.length, s.startedAt));
+      final ex = store.exerciseFor(s);
+      // Только зачётные выстрелы; у упражнения с описанием серий номера
+      // серий берутся из раскладки «описание + число выстрелов», а не из
+      // сохранённого seriesNo (пристрелка серией не считается).
+      final counting = _canonicalShots(store, s);
+      if (counting.isEmpty) continue;
+      averages.add(point(i, avgOf(counting), s.startedAt));
 
-      final stats = ShotAnalytics(s.shots, TargetFace.byCode(s.targetFaceCode)).seriesStats;
-      if (stats.isEmpty) continue;
-      for (final st in stats) {
-        seriesAverages.add(point(seriesAverages.length, st.average, s.startedAt));
+      final List<List<Shot>> groups;
+      if (ex != null) {
+        groups = countingSeriesOf(ex, s.shots);
+      } else {
+        final by = <int, List<Shot>>{};
+        for (final sh in s.countingShots) {
+          by.putIfAbsent(sh.seriesNo, () => []).add(sh);
+        }
+        groups = [for (final k in by.keys.toList()..sort()) by[k]!];
+      }
+      if (groups.isEmpty) continue;
+      for (final g in groups) {
+        seriesAverages.add(point(seriesAverages.length, avgOf(g), s.startedAt));
       }
       // Сравниваем серии по СУММЕ, но рисуем средний выстрел: серии
       // бывают неполными (тренировку прервали), и неполная серия по
       // сумме всегда «худшая», хотя стреляли в ней хорошо.
-      var lo = stats.first;
-      var hi = stats.first;
-      for (final st in stats) {
-        if (st.average < lo.average) lo = st;
-        if (st.average > hi.average) hi = st;
+      var lo = avgOf(groups.first);
+      var hi = lo;
+      for (final g in groups) {
+        final a = avgOf(g);
+        if (a < lo) lo = a;
+        if (a > hi) hi = a;
       }
-      worstSeries.add(point(i, lo.average, s.startedAt));
-      bestSeries.add(point(i, hi.average, s.startedAt));
+      worstSeries.add(point(i, lo, s.startedAt));
+      bestSeries.add(point(i, hi, s.startedAt));
     }
 
     return [

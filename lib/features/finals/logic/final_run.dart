@@ -329,10 +329,15 @@ class FinalRunController extends ChangeNotifier {
       case RunPhase.sighting:
         // Отзыв cc403ad2: на пристрелке боты НЕ работают — пристрелка только
         // для своего прицеливания, чужие пробоины на ней не нужны.
-        if (--secondsLeft <= 0 && !manual)
-          _beginLoading(pauseAfterSighting + 5);
+        // Ручной режим (тренер ведёт финал): секунды не вычитаются вовсе —
+        // раньше они уходили в минус, пока тренер не нажмёт «Далее».
+        if (manual) break;
+        if (secondsLeft > 0) secondsLeft--;
+        if (secondsLeft <= 0) _beginLoading(pauseAfterSighting + 5);
       case RunPhase.loading:
-        if (--secondsLeft <= 0 && !manual) _beginRound();
+        if (manual) break;
+        if (secondsLeft > 0) secondsLeft--;
+        if (secondsLeft <= 0) _beginRound();
       case RunPhase.shooting:
         clock++;
         roundSeconds++;

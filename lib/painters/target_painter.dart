@@ -191,14 +191,13 @@ class TargetPainter extends CustomPainter {
 
   /// Наименьший и наибольший катет сгиба, px.
   ///
-  /// Катет — доля бланка (13%, отзыв 23.11 №4: прежние 10% владелец просил
-  /// увеличить «на 30%»: 0.10 × 1.3 ≈ 0.13), но в этих пределах: при зуме
+  /// Катет — доля бланка (26%, отзыв 26: треугольник пристрелки сделать в
+  /// 2 раза больше — было 13%, отзыв 23.11 №4), но в этих пределах: при зуме
   /// 6,9× уголок иначе закрывал бы половину десятки, а на мишени, показанной
-  /// мелко, пропадал бы совсем. Границы 12…40 — прежние 8…30, растянутые
-  /// на те же 30%.
-  static const double _foldMinPx = 12;
-  static const double _foldMaxPx = 40;
-  static const double _foldFraction = 0.13;
+  /// мелко, пропадал бы совсем. Границы 24…80 — вдвое больше прежних 12…40.
+  static const double _foldMinPx = 24;
+  static const double _foldMaxPx = 80;
+  static const double _foldFraction = 0.26;
 
   /// Загнутый уголок пристрелки (отзыв 22.11, №7 — «уголок вообще не
   /// верный»). Геометрия — из [TargetProjection.sightingCorner], то есть из
@@ -372,9 +371,19 @@ class TargetPainter extends CustomPainter {
     }
   }
 
+  /// Прозрачность заливки пробоины (отзыв 26: «на всех пробоинах ...
+  /// прозрачность на 30% примерно, а то когда много выстрелов не очень видно
+  /// куда пробоину ставить»). Заливка 30 % непрозрачна — сквозь неё видно
+  /// мишень и соседние пробоины; контур и номер остаются читаемыми.
+  static const double shotFillAlpha = 0.3;
+
   void _drawShotCircle(
       Canvas canvas, Offset pos, double radiusPx, Color color, String number) {
-    canvas.drawCircle(pos, radiusPx, Paint()..color = color);
+    canvas.drawCircle(
+      pos,
+      radiusPx,
+      Paint()..color = color.withValues(alpha: shotFillAlpha),
+    );
 
     // Контур того же цвета, что и цифра внутри, — то есть контрастного
     // к самой пробоине.
@@ -401,7 +410,45 @@ class TargetPainter extends CustomPainter {
     // пипетке не делал ничего: пользователь выбирал цвет номера, а на
     // мишени он не менялся.
     final textColor = colors.shotNumberTextAuto ? contrast : colors.shotNumberText;
-    _drawText(canvas, number, pos, textColor, math.max(9, radiusPx * 0.7));
+    // Заливка стала полупрозрачной (30 %), поэтому номеру нужна обводка
+    // противоположного цвета: белая цифра на светлой бумаге сквозь пробоину
+    // иначе терялась бы.
+    _drawShotNumber(
+      canvas,
+      number,
+      pos,
+      textColor,
+      autoContrastTextColor(textColor),
+      math.max(9, radiusPx * 0.7),
+    );
+  }
+
+  void _drawShotNumber(Canvas canvas, String text, Offset pos, Color color,
+      Color halo, double fontSize) {
+    final style = TextStyle(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w600,
+      color: color,
+    );
+    final haloPainter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: style.copyWith(
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.5, fontSize * 0.16)
+            ..strokeJoin = StrokeJoin.round
+            ..color = halo.withValues(alpha: 0.9),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    haloPainter.paint(canvas, pos - Offset(haloPainter.width / 2, haloPainter.height / 2));
+    final fillPainter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    fillPainter.paint(canvas, pos - Offset(fillPainter.width / 2, fillPainter.height / 2));
   }
 
   @override
@@ -487,10 +534,11 @@ class TargetProjection {
   /// же размера. Так он виден при любом зуме (отзыв 19.11) и не улетает
   /// вслед за мишенью (отзыв 22.11).
   SightingCorner sightingCorner(Size canvas, {double? foldPx}) {
-    // Границы 12…40 — те же пределы, что в [_foldMinPx/_foldMaxPx]:
-    // дублируем значениями, потому что TargetProjection не знает про
-    // painter-константы, но рассинхронить их нельзя (тест «уголок виден»).
-    final fold = (foldPx ?? radiusPx * 0.13).clamp(12.0, 40.0).toDouble();
+    // Границы 24…80 — те же пределы, что в [_foldMinPx/_foldMaxPx] (отзыв 26:
+    // треугольник пристрелки вдвое больше): дублируем значениями, потому что
+    // TargetProjection не знает про painter-константы, но рассинхронить их
+    // нельзя (тест «уголок виден»).
+    final fold = (foldPx ?? radiusPx * 0.26).clamp(24.0, 80.0).toDouble();
     const margin = 2.0;
     final corner = blankRect.topRight;
     // Прямоугольник, в котором сгиб обязан поместиться целиком: катеты идут

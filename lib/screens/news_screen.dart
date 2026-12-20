@@ -2,6 +2,7 @@ import '../core/module/module_gate.dart';
 import '../services/modules_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n/i18n.dart';
@@ -249,6 +250,11 @@ class _NewsScreenState extends State<NewsScreen> {
                             ?.copyWith(color: cs.onSurfaceVariant),
                       ),
                     ),
+                    IconButton(
+                      tooltip: tr('Поделиться'),
+                      icon: const Icon(Icons.share_outlined, size: 18),
+                      onPressed: () => _share(n),
+                    ),
                     TextButton.icon(
                       onPressed: () {
                         Navigator.of(ctx).pop();
@@ -265,6 +271,17 @@ class _NewsScreenState extends State<NewsScreen> {
         ),
       ),
     );
+  }
+
+  /// Поделиться новостью в мессенджере или другом приложении (отзыв 26:
+  /// «хотелось бы делиться этими новостями в мессенджере»). Текст — заголовок
+  /// и ссылка на источник; системное окно «Поделиться» само предложит чаты.
+  Future<void> _share(NewsItem n) async {
+    final title = _translated[n.link] ?? n.title;
+    final text = [title, if (n.link.isNotEmpty) n.link].join('\n');
+    try {
+      await SharePlus.instance.share(ShareParams(text: text, subject: title));
+    } catch (_) {}
   }
 
   Future<void> _open(String url) async {
@@ -369,6 +386,15 @@ class _NewsScreenState extends State<NewsScreen> {
                     tr('Открыть источник →'),
                     style: theme.textTheme.labelSmall
                         ?.copyWith(color: cs.primary),
+                  ),
+                  IconButton(
+                    tooltip: tr('Поделиться'),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    onPressed: () => _share(n),
                   ),
                 ],
               ),

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shooting_app/models/shot.dart';
 import 'package:shooting_app/models/target_color_scheme.dart';
 import 'package:shooting_app/models/target_face.dart';
 import 'package:shooting_app/painters/target_painter.dart';
@@ -96,10 +97,9 @@ void main() {
         expect(bounds.right, lessThanOrEqualTo(canvas.right + 1e-9));
         expect(bounds.bottom, lessThanOrEqualTo(canvas.bottom + 1e-9));
         // Катет сгиба — в разумных пределах, а не во весь экран: при 6,9×
-        // уголок не должен закрывать десятку. Границы 12…40.px — новые
-        // значения после увеличения катета на 30% (отзыв 23.11 №4),
-        // прежние были 8…30.
-        expect(corner.fold, inInclusiveRange(12, 40));
+        // уголок не должен закрывать десятку. Границы 24…80 px — вдвое
+        // больше прежних 12…40 (отзыв 26: треугольник пристрелки ×2).
+        expect(corner.fold, inInclusiveRange(24, 80));
       }
     }
   });
@@ -114,9 +114,9 @@ void main() {
     expect(corner.hypotenuseStart, Offset(corner.anchor.dx - corner.fold, corner.anchor.dy));
     expect(corner.hypotenuseEnd, Offset(corner.anchor.dx, corner.anchor.dy + corner.fold));
 
-    // Без зума катет — ровно 13% радиуса бланка (после увеличения на 30%,
-    // отзыв 23.11 №4), и кламп 12…40 его не трогает: 200 × 0.13 = 26.
-    expect(corner.fold, closeTo(200 * 0.13, 1e-6));
+    // Без зума катет — ровно 26% радиуса бланка (отзыв 26: ×2 к прежним
+    // 13%), и кламп 24…80 его не трогает: 200 × 0.26 = 52.
+    expect(corner.fold, closeTo(200 * 0.26, 1e-6));
 
     final inside = corner.anchor + Offset(-corner.fold * 0.25, corner.fold * 0.25);
     final outside = corner.anchor + Offset(corner.fold * 0.25, -corner.fold * 0.25);
@@ -166,6 +166,61 @@ void main() {
     final mark = _pixelAt(withMarker!, canvasSize, probe);
     expect(mark, isNot(paper), reason: 'в точке сгиба должен появиться маркер');
   });
+
+  testWidgets('пробоина полупрозрачна (30 %): сквозь неё виден бланк', (tester) async {
+    const canvasSize = Size(400, 320);
+    final g = TargetProjection.forCanvas(canvasSize, faceRadiusMm: face.faceRadiusMm);
+    final shot = Shot(
+      id: 's1',
+      shotNumber: 1,
+      seriesNo: 1,
+      xMm: 25,
+      yMm: 0,
+      score: 0,
+      time: DateTime(2026, 12, 20),
+    );
+    final pos = g.mmToScreen(const Offset(25, 0));
+    final radiusPx = face.caliberRadiusMm * g.mmToPx;
+    // Точка внутри круга, но в стороне от цифры в центре.
+    final probe = pos + Offset(radiusPx * 0.72, 0);
+
+    final paperData = await tester.runAsync(() => _shootPixels(canvasSize, const []));
+    final shotData = await tester.runAsync(() => _shootPixels(canvasSize, [shot]));
+    expect(paperData, isNotNull);
+    expect(shotData, isNotNull);
+
+    final paper = _pixelAt(paperData!, canvasSize, probe);
+    final withShot = _pixelAt(shotData!, canvasSize, probe);
+    expect(withShot, isNot(paper), reason: 'пробоина должна быть видна на бланке');
+
+    int ch(int argb, int shift) => (argb >> shift) & 0xFF;
+    // Если бы заливка была непрозрачной, пиксель совпал бы с цветом
+    // пробоины (#8B0000). При 30 % он смешан с бумагой.
+    // getUint32(little) читает RGBA как 0xAABBGGRR.
+    for (final shift in [16, 8, 0]) {
+      final mixed = ch(withShot, shift);
+      final p = ch(paper, shift);
+      final solid = ch(0xFF00008B, shift);
+      expect(mixed, greaterThan(solid), reason: 'канал ${shift ~/ 8} светлее сплошной заливки');
+      expect(mixed, lessThan(p), reason: 'канал ${shift ~/ 8} темнее бумаги');
+    }
+  });
+}
+
+/// Растрирует мишень с заданными видимыми выстрелами.
+Future<ByteData> _shootPixels(Size size, List<Shot> shots) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder, Offset.zero & size);
+  TargetPainter(
+    face: TargetFace.rifle10m,
+    colors: TargetColorScheme.classic,
+    visibleShots: shots,
+    selectedShot: null,
+    currentSeriesNo: 1,
+  ).paint(canvas, size);
+  final image = await recorder.endRecording().toImage(size.width.round(), size.height.round());
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  return data!;
 }
 
 /// Сравнивает точки с допуском: произведение мм на «пикселей на мм» даёт

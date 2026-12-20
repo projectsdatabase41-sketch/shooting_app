@@ -124,6 +124,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       final text = _tracker.update(
         [for (final r in c.live) AnnounceRow(r.c.name, r.total, r.c.active, isMe: r.c.id == c.userId)],
         announcing: c.announcing,
+        // После пристрелки зачётных выстрелов ещё нет — объявляем участников,
+        // а не места (все с нулём).
+        lineup: c.shots.isEmpty,
       );
       if (text != null) FinalsAnnouncer.say(widget.store.db, text, refs: _tracker.lastRefs);
     }
@@ -180,7 +183,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     if (!_started) return '';
     final s = switch (c.phase) {
       RunPhase.shooting => (c.roundLimit - c.roundSeconds).clamp(0, 9999),
-      _ => c.secondsLeft,
+      _ => c.secondsLeft.clamp(0, 9999),
     };
     return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
@@ -630,8 +633,13 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     final side = _board ? _BoardView(c: c) : _FinalShotList(c: c);
     if (wide && _board) {
       // Табло в горизонтали — без личной мишени: все мишени участников
-      // должны умещаться на экране (отзыв 04.12).
-      return Column(children: [SizedBox(height: top), Expanded(child: side)]);
+      // должны умещаться на экране (отзыв 04.12). Кнопки — поверх табло,
+      // иначе с табло нельзя вернуться на личный монитор (отзыв 26: «на
+      // список всех перешёл, а обратно не могу»).
+      return Stack(children: [
+        Column(children: [SizedBox(height: top), Expanded(child: side)]),
+        Positioned(right: 8, bottom: 8, child: _wideRail(context)),
+      ]);
     }
     if (wide) {
       // Отзыв 23.11 №3: мишень слева, список выстрелов/табло справа.
@@ -654,9 +662,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                       ),
               ),
             ]),
-            // Отзывы 23fb17fd, 66ae8063, 26.11: управление — круглыми
-            // кнопками слева, как «Назад» в вертикальном режиме.
-            Positioned(left: 8, bottom: 8, child: _wideRail(context)),
+            // Отзыв 26: в горизонтали кнопки — справа (как оформлены кнопки
+            // в вертикальной тренировке), а не слева.
+            Positioned(right: 8, bottom: 8, child: _wideRail(context)),
           ]),
         ),
       ]);
@@ -1420,8 +1428,12 @@ class _MiniTarget extends StatelessWidget {
       // уменьшает зум, чтобы пробоина осталась видна.
       // Автозум: приближаем мишень к кучности, но не теряем крайние пробоины
       // (запрос 30.11 — «мишени ботов с автозумом для лучшей видимости»).
-      final zoom = math.min(4.0, c.face.faceRadiusMm * 0.62 / math.max(far, 1.0))
-          .clamp(1.0, 4.0)
+      // Отзыв 26: дальняя пробоина — в 10% от края рамки: зум до 0.9 радиуса
+      // бланка на самый дальний выстрел (было 0.62 и потолок 4×; из-за
+      // потолка хорошая кучность не приближалась). Потолок 12×, чтобы
+      // совсем кучная серия не превращалась в одну точку на весь экран.
+      final zoom = (c.face.faceRadiusMm * 0.9 / math.max(far, 1.0))
+          .clamp(1.0, 12.0)
           .toDouble();
       final k = box.biggest.shortestSide / 2 * zoom / c.face.faceRadiusMm;
       return ClipRect(

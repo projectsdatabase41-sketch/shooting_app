@@ -694,9 +694,24 @@ class _StatisticsBlockState extends State<_StatisticsBlock> {
   @override
   Widget build(BuildContext context) {
     final layout = layoutExercise(widget.exercise, widget.session.shots);
-    final counting = layout.countingShots.toList();
-    final sighting = layout.sighting;
-    final extra = layout.extra;
+    // Номера серий — из раскладки (номер учитывает только зачётные серии по
+    // описанию упражнения), а не из сохранённого seriesNo: пристрелка и
+    // «лишние» выстрелы не должны попадать в нумерацию зачётных серий.
+    final counting = <Shot>[
+      for (var i = 0; i < layout.series.length; i++)
+        for (final sh in layout.series[i]) sh.copyWith(seriesNo: i + 1),
+    ]..sort((a, b) => a.shotNumber.compareTo(b.shotNumber));
+    final sighting = [
+      for (final sh in layout.sighting) sh.copyWith(seriesNo: -1),
+    ];
+    final extra = [
+      for (var i = 0; i < layout.extra.length; i++)
+        layout.extra[i].copyWith(seriesNo: 100000 + i),
+    ];
+    final seriesGroups = [
+      for (final g in layout.series)
+        if (g.isNotEmpty) g,
+    ];
 
     final selected = <Shot>[
       if (_withSighting) ...sighting,
@@ -716,6 +731,7 @@ class _StatisticsBlockState extends State<_StatisticsBlock> {
         shots: selected,
         face: widget.face,
         showSeries: widget.showSeries,
+        seriesGroups: seriesGroups,
         dynamics: selected.isEmpty
             ? null
             : [
@@ -761,11 +777,15 @@ class _HistoryAnalyticsPanel extends StatefulWidget {
   /// Показывать ли блок «Результат по сериям».
   final bool showSeries;
 
+  /// Зачётные серии по раскладке упражнения (номер = индекс + 1).
+  final List<List<Shot>>? seriesGroups;
+
   const _HistoryAnalyticsPanel({
     required this.shots,
     required this.face,
     required this.showSeries,
     this.dynamics,
+    this.seriesGroups,
   });
 
   @override
@@ -834,7 +854,6 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
 
     final a = ShotAnalytics(shots, face);
     final modes = widget.dynamics ?? const <AnalyticsDynamics>[];
-    final series = a.seriesStats;
     final mode = modes.isEmpty ? 0 : _mode % modes.length;
 
     final blocks = <(String, Widget)>[
@@ -938,14 +957,15 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
           ),
         ),
       )),
-      if (widget.showSeries && series.length > 1)
+      if (widget.showSeries &&
+          (widget.seriesGroups?.length ?? a.seriesStats.length) > 1)
         ('series', _block(
           // Отзыв владельца 23.11, п. 4: подсказку «Нажмите на серию —
           // откроются её выстрелы» убрали — серия и так открывается по
           // нажатию, лишняя строка только удлиняла блок.
           title: tr('Результат по сериям'),
           subtitle: '',
-          child: _SeriesButtons(shots: shots, openSeries: _openSeries, onToggle: _toggleSeries),
+          child: _SeriesButtons(shots: shots, groups: widget.seriesGroups, openSeries: _openSeries, onToggle: _toggleSeries),
         )),
     ];
     final ordered = _ordered(blocks);
@@ -1151,6 +1171,10 @@ class _DirectionArrow extends StatelessWidget {
 class _SeriesButtons extends StatelessWidget {
   final List<Shot> shots;
 
+  /// Зачётные серии по раскладке упражнения (номер = индекс + 1). Если
+  /// заданы — используются они, а не группировка по сохранённому seriesNo.
+  final List<List<Shot>>? groups;
+
   /// Номер открытой серии; `null` — список выстрелов не показан.
   final int? openSeries;
 
@@ -1160,6 +1184,7 @@ class _SeriesButtons extends StatelessWidget {
 
   const _SeriesButtons({
     required this.shots,
+    this.groups,
     required this.openSeries,
     required this.onToggle,
   });
@@ -1169,11 +1194,18 @@ class _SeriesButtons extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    // Группировка та же, что в `ShotAnalytics.seriesStats`, но здесь нужны
-    // сами выстрелы: серия выводится списком по номеру выстрела.
+    // Серии — по раскладке упражнения (переданы готовыми groups), иначе
+    // прежняя группировка по сохранённому seriesNo.
     final bySeries = <int, List<Shot>>{};
-    for (final s in shots) {
-      bySeries.putIfAbsent(s.seriesNo, () => []).add(s);
+    final g = groups;
+    if (g != null) {
+      for (var i = 0; i < g.length; i++) {
+        bySeries[i + 1] = g[i];
+      }
+    } else {
+      for (final s in shots) {
+        bySeries.putIfAbsent(s.seriesNo, () => []).add(s);
+      }
     }
     final nos = bySeries.keys.toList()..sort();
     if (nos.isEmpty) return const SizedBox.shrink();

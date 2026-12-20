@@ -68,6 +68,15 @@ List<String>? standingsRefs(List<AnnounceRow> rows, {List<String> eliminated = c
   return out.isEmpty ? null : out;
 }
 
+/// Представление участников финала перед первой зачётной серией (отзыв 26:
+/// «после пристрелки не надо объявлять места — там идёт объявление всех
+/// участников финала; результат не объявляется, так как он 0 будет у всех»).
+String lineupSpeech(List<AnnounceRow> rows) {
+  final names = [for (final r in rows) VoiceTexts.spokenName(r.name)];
+  if (names.isEmpty) return '';
+  return 'Участники финала: ${names.join(', ')}.';
+}
+
 /// Следит за состоянием и выдаёт текст диктора по фронту «началась пауза
 /// диктора» (после «Стоп»): учитывает, кто выбыл с прошлого раза.
 class AnnounceTracker {
@@ -78,16 +87,24 @@ class AnnounceTracker {
   List<String>? lastRefs;
 
   /// [rows] — таблица по местам; [announcing] — идёт комментарий диктора.
+  /// [lineup] — это первая пауза после пристрелки, зачётных выстрелов ещё
+  /// нет: вместо мест объявляются все участники финала.
   /// Возвращает текст или `null`, если говорить нечего.
-  String? update(List<AnnounceRow> rows, {required bool announcing}) {
+  String? update(List<AnnounceRow> rows, {required bool announcing, bool lineup = false}) {
     final active = {for (final r in rows) if (r.active) r.name};
     String? text;
     if (announcing && !_was) {
-      final prev = _prevActive;
-      final out = prev == null ? <String>[] : [for (final n in prev) if (!active.contains(n)) n];
-      text = standingsSpeech(rows, eliminated: out);
-      lastRefs = standingsRefs(rows, eliminated: out);
-      _prevActive = active;
+      if (lineup) {
+        text = lineupSpeech(rows);
+        lastRefs = null;
+        _prevActive = active;
+      } else {
+        final prev = _prevActive;
+        final out = prev == null ? <String>[] : [for (final n in prev) if (!active.contains(n)) n];
+        text = standingsSpeech(rows, eliminated: out);
+        lastRefs = standingsRefs(rows, eliminated: out);
+        _prevActive = active;
+      }
     }
     _prevActive ??= active;
     _was = announcing;

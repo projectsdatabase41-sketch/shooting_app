@@ -272,6 +272,41 @@ class _TargetCanvasState extends State<TargetCanvas> {
     // Точка выстрела — в центре лупы. Знак по Y: в мм ось вверх, на экране
     // вниз, поэтому pan.dy = +mm.dy.
     final pan = Offset(-mm.dx * kz, mm.dy * kz);
+
+    // Значение выстрела — динамично вокруг лупы (отзыв 26: «нужно сделать
+    // динамичное перемещение результата выстрела ... сейчас только над лупой —
+    // 12 часов, но не в диапазоне 5–7 часов»). У верхнего края экрана
+    // надпись над лупой уходила за край — выбираем ту сторону, где она
+    // целиком видна. Направления 5–7 часов (низ, там палец) запрещены.
+    const badgeStyle = TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800);
+    final tp = TextPainter(
+      text: TextSpan(text: score, style: badgeStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final badgeW = tp.width + 20;
+    const badgeH = 28.0;
+    const badgeHours = [12, 1, 11, 2, 10, 3, 9, 4, 8];
+    final loupeCenter = Offset(cx, cy);
+    // Центр плашки на таком расстоянии, чтобы её край касался обода лупы.
+    final ringR = _loupeSize / 2 + badgeH / 2 + 2;
+    Offset badgeCenter = loupeCenter + Offset(0, -ringR);
+    var bestVisible = -1.0;
+    for (final h in badgeHours) {
+      final a = (h % 12) * math.pi / 6;
+      final c = loupeCenter + Offset(math.sin(a), -math.cos(a)) * ringR;
+      final l = c.dx - badgeW / 2, t = c.dy - badgeH / 2;
+      final visW = math.min(l + badgeW, screen.width) - math.max(l, 0);
+      final visH = math.min(t + badgeH, screen.height) - math.max(t, safeTop);
+      final vis = (visW <= 0 || visH <= 0) ? 0.0 : visW * visH;
+      if (vis > bestVisible) {
+        bestVisible = vis;
+        badgeCenter = c;
+      }
+      if (vis >= badgeW * badgeH - 0.01) break; // первый полностью видимый
+    }
+    final badgeLeft = badgeCenter.dx - badgeW / 2 - (cx - _loupeSize / 2);
+    final badgeTop = badgeCenter.dy - badgeH / 2 - (cy - _loupeSize / 2);
+
     return Positioned(
       left: cx - _loupeSize / 2,
       top: cy - _loupeSize / 2,
@@ -345,20 +380,16 @@ class _TargetCanvasState extends State<TargetCanvas> {
               ),
             ),
           ),
-          // Значение выстрела над лупой — как в финале.
+          // Значение выстрела — выбранная динамично сторона лупы.
           Positioned(
-            left: 0,
-            right: 0,
-            top: -30,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                decoration: BoxDecoration(
-                    color: Colors.black87, borderRadius: BorderRadius.circular(12)),
-                child: Text(score,
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-              ),
+            left: badgeLeft,
+            top: badgeTop,
+            width: badgeW,
+            height: badgeH,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  color: Colors.black87, borderRadius: BorderRadius.circular(12)),
+              child: Center(child: Text(score, style: badgeStyle)),
             ),
           ),
         ]),

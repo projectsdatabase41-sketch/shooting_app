@@ -114,6 +114,10 @@ class FinalsSnapshot {
   int get roundSeconds => data['rs'] as int;
   int get roundLimit => data['rl'] as int;
   bool get paused => data['paused'] == true;
+
+  /// Сколько зачётных выстрелов уже записано (0 — первая пауза после
+  /// пристрелки). `null` — снимок старого ведущего, поля нет.
+  int? get shotsPlayed => data['ns'] as int?;
   int get shotsPerShooter => data['spp'] as int;
   String get face => data['face'] as String;
   String get format => data['fmt'] as String;
@@ -159,6 +163,7 @@ class FinalsSnapshot {
       'ch': c.chiefHint,
       'pub': c.isPublic,
       'rid': c.roundId,
+      'ns': c.shots.length,
       'sites': c.siteStatus,
       'pb': c.pausedBy,
       // Сообщение о лимите пауз (ISSF 2026: не больше двух, не дольше 120 с) —

@@ -5,11 +5,13 @@ class _StatisticsPage extends StatefulWidget {
   final TrainingSession session;
   final TargetFace face;
   final String exerciseName;
+  final Exercise exercise;
 
   const _StatisticsPage({
     required this.session,
     required this.face,
     required this.exerciseName,
+    required this.exercise,
   });
 
   @override
@@ -21,8 +23,10 @@ class _StatisticsPageState extends State<_StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Пристрелка в разбор не идёт — только зачётные выстрелы.
-    final all = widget.session.countingShots;
+    // Пристрелка в разбор не идёт — только зачётные выстрелы. Номера серий —
+    // из раскладки «описание серий + число выстрелов» (отзыв 26), а не из
+    // сохранённого seriesNo: он мог устареть после правки выстрелов.
+    final all = shotsWithCountingSeries(widget.exercise, widget.session.shots);
     final seriesNos = all.map((s) => s.seriesNo).toSet().toList()..sort();
     final shots = _seriesNo == null
         ? all

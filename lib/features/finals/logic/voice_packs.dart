@@ -14,6 +14,7 @@ import '../../../i18n/i18n.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/ai_settings.dart';
 import '../../../services/user_profile.dart';
+import 'bot.dart';
 import 'voice_texts.dart';
 
 /// Настройки сервиса озвучки (формат запроса — как у OpenAI `/v1/audio/speech`; его же понимают
@@ -53,7 +54,7 @@ class VoicePacks {
   static const _kKey = 'finals_voice_key';
 
   /// Имена соперников-ботов по умолчанию (экран финалов); их записи готовятся вместе с общими.
-  static const defaultBotNames = ['Бывалый', 'Татошка', 'Кость', 'Я в свое время тоже стрельбой занимался', 'Рыцарь', 'Сахарок', 'Усталый'];
+  static const defaultBotNames = kDefaultBotNames;
 
   static String? _get(LocalDbService db, String key) {
     final r = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [key]);

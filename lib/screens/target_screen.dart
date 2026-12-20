@@ -582,7 +582,8 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// Горизонтальная раскладка тренировки (отзыв владельца 26.11): мишень
   /// слева, вертикальное колесо выстрелов между мишенью и списком, выстрелы
   /// справа, серии — снизу. Управление — круглыми кнопками слева.
-  /// Обратный отсчёт упражнения (после нуля — в минус).
+  /// Обратный отсчёт упражнения. После нуля останавливается на 0:00
+  /// (раньше уходил в минус: отзыв 26 «Время уходит в минус»).
   String _landscapeTimeLabel(TargetViewModel vm) {
     Duration? total;
     for (final spec in vm.exercise.series) {
@@ -596,7 +597,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     }
     if (total == null) return fmt(vm.elapsed);
     final left = total - vm.elapsed;
-    return left.isNegative ? '-${fmt(left.abs())}' : fmt(left);
+    return fmt(left.isNegative ? Duration.zero : left);
   }
 
   Widget _wideTraining(BuildContext context, TargetViewModel vm, BoxConstraints box) {
@@ -616,15 +617,15 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         Expanded(
           flex: 46,
           child: Align(
-            alignment: Alignment.topCenter,
-            // Отзыв 03.12: на Windows-горизонте мишень была огромной —
-            // ограничиваем квадрат долей высоты окна и держим у верха.
+            // Отзыв 26: мишень всегда по центру по вертикали горизонтали,
+            // без рамки-панели — она кажется безграничной, но не залезает
+            // на соседние части интерфейса (ограничена своей колонкой).
+            alignment: Alignment.center,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: box.maxHeight * 0.82),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: _panel(context,
-                    radius: 14, child: _TargetPage(height: wheelH, compact: true)),
+                child: _TargetPage(height: wheelH, compact: true),
               ),
             ),
           ),
@@ -1195,6 +1196,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
             session: vm.session,
             face: vm.face,
             exerciseName: vm.exercise.shownName,
+            exercise: vm.exercise,
           ),
         );
       case WorkspacePage.shots:

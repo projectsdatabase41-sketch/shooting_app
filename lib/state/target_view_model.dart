@@ -439,6 +439,14 @@ class TargetViewModel extends ChangeNotifier {
   String? get draftShotLabel {
     if (!isEditing) return null;
     if (isAddingNew) {
+      // Отзыв 26: черновик в пристрелочной серии показывал «1» (как первый
+      // зачётный), а после постановки выстрел становился «P4». Подпись
+      // черновика должна сразу совпадать с той, что получит выстрел.
+      if (isSightingSeries) {
+        final nextSighting =
+            session.shots.where((s) => !s.counts).length + 1;
+        return 'P$nextSighting';
+      }
       final next = session.shots.where((s) => s.counts).length + 1;
       return '$next';
     }

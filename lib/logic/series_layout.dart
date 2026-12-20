@@ -84,3 +84,29 @@ SeriesLayout layoutExercise(Exercise exercise, List<Shot> shots) => layoutSeries
       seriesSize: exercise.seriesSize,
       totalShots: exercise.totalShots,
     );
+
+/// Зачётные серии тренировки по раскладке «описание серий + число выстрелов»:
+/// только непустые, по порядку. Это единственный источник для подсчёта серий
+/// в статистике и на экранах истории (отзыв 26: «подсчёт серий должен быть
+/// везде из кол-ва выстрелов серий и самих серий»).
+List<List<Shot>> countingSeriesOf(Exercise exercise, List<Shot> shots) => [
+      for (final s in layoutExercise(exercise, shots).series)
+        if (s.isNotEmpty) s,
+    ];
+
+/// Те же зачётные выстрелы, но с номером серии по раскладке (1..N).
+///
+/// Пристрелка и «лишние» выстрелы сверх задания сюда не попадают — они не
+/// серии и в подсчёте серий участвовать не должны. Нужен там, где дальше
+/// группируют по `shot.seriesNo` (панели аналитики, графики, списки серий):
+/// сохранённый в базе номер мог устареть после правки/удаления выстрелов.
+List<Shot> shotsWithCountingSeries(Exercise exercise, List<Shot> shots) {
+  final layout = layoutExercise(exercise, shots);
+  final out = <Shot>[];
+  for (var i = 0; i < layout.series.length; i++) {
+    for (final s in layout.series[i]) {
+      out.add(s.copyWith(seriesNo: i + 1));
+    }
+  }
+  return out..sort((a, b) => a.shotNumber.compareTo(b.shotNumber));
+}

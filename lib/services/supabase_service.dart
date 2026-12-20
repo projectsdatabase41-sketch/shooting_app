@@ -375,7 +375,11 @@ class SupabaseSyncService {
         'ammo_type': face.caliberMm <= 4.5 ? 'air' : 'smallbore',
         'distance_m': face.distanceM,
         'shots_count': ex.totalShots,
-        'series_count': (ex.totalShots / ex.seriesSize).ceil(),
+        // Отзыв 26: число серий — из описания серий (только зачётные), а
+        // для упражнений старого вида — из числа выстрелов и размера серии.
+        'series_count': ex.series.isNotEmpty
+            ? ex.series.where((s) => s.counts).length
+            : (ex.seriesSize > 0 ? (ex.totalShots / ex.seriesSize).ceil() : 0),
         'shots_per_series': ex.seriesSize,
         'target_face_id': faceId,
         'is_custom': true,

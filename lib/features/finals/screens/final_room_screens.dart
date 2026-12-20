@@ -65,7 +65,7 @@ String _bannerOf(FinalsSnapshot s) {
 String _timeOf(FinalsSnapshot s) {
   final v = s.phase == 'shooting'
       ? (s.roundLimit - s.roundSeconds).clamp(0, 9999)
-      : s.secondsLeft;
+      : s.secondsLeft.clamp(0, 9999);
   return '${v ~/ 60}:${(v % 60).toString().padLeft(2, '0')}';
 }
 
@@ -413,7 +413,9 @@ class _FinalRoomViewState extends State<FinalRoomView> {
         if (d > far) far = d;
       }
     }
-    return (face.faceRadiusMm * 0.85 / math.max(far, 1.0)).clamp(1.0, 2.5).toDouble();
+    // Отзыв 26: дальняя пробоина — в 10% от края рамки (0.9 радиуса бланка),
+    // потолок поднят с 2.5× до 12×, чтобы кучные серии приближались.
+    return (face.faceRadiusMm * 0.9 / math.max(far, 1.0)).clamp(1.0, 12.0).toDouble();
   }
 
   Widget _cardsRow(TargetFace face, List<Map<String, dynamic>> list, double height) {
@@ -665,8 +667,8 @@ class _RoomCard extends StatelessWidget {
               far = math.max(far, math.sqrt(p.dx * p.dx + p.dy * p.dy));
             }
             final zoom = zoomOverride ??
-                math.min(2.5, face.faceRadiusMm * 0.85 / math.max(far, 1.0))
-                    .clamp(1.0, 2.5)
+                (face.faceRadiusMm * 0.9 / math.max(far, 1.0))
+                    .clamp(1.0, 12.0)
                     .toDouble();
             final k = box.biggest.shortestSide / 2 * zoom / face.faceRadiusMm;
             return ClipRect(
@@ -915,15 +917,8 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
       'rifle_50m' => const ShotStats(0, 0, 6.0, 6.0, 0),
       _ => const ShotStats(0, 0, 3.5, 3.5, 0),
     };
-    const names = [
-      'Бывалый',
-      'Татошка',
-      'Кость',
-      'Я в свое время тоже стрельбой занимался',
-      'Рыцарь',
-      'Сахарок',
-      'Усталый'
-    ];
+    // Нейтральные имена ботов (отзыв 26) — тот же список, что в одиночном финале.
+    const names = kDefaultBotNames;
     final rng = math.Random();
     final competitors = [
       for (final a in athletes) FinalCompetitor(a.targetId!, a.name),
@@ -937,7 +932,7 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
       BotDifficulty.medium,
       BotDifficulty.hard,
       BotDifficulty.hard,
-      BotDifficulty.unpredictable,
+      BotDifficulty.medium,
       BotDifficulty.easy
     ];
     // Соло-финал: участников нет, ведущий стреляет сам — фазы идут по
@@ -1423,6 +1418,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
       final text = _tracker.update(
         [for (final r in c.live) AnnounceRow(r.c.name, r.total, r.c.active)],
         announcing: c.announcing,
+        lineup: c.shots.isEmpty,
       );
       if (text != null)
         FinalsAnnouncer.say(widget.store.db, text, refs: _tracker.lastRefs);
@@ -1867,6 +1863,7 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
           final text = _tracker.update(
             [for (final r in snap.rows) AnnounceRow('${r['name']}', (r['total'] as num).toDouble(), r['active'] == true, isMe: r['id'] == widget.member.targetId)],
             announcing: announcing,
+            lineup: snap.shotsPlayed == 0,
           );
           if (speak) {
             if (cmd != null) FinalsAnnouncer.say(db, cmd, refs: _phaseVoice.lastRef == null ? null : [_phaseVoice.lastRef!]);
