@@ -16,6 +16,7 @@ import '../widgets/analytics_panel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/finals_stats_card.dart';
+import '../widgets/sql_metrics_card.dart';
 import '../i18n/i18n.dart';
 
 /// Вкладка "Статистика" — разбор стрельбы на четырёх срезах
@@ -116,6 +117,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const SizedBox(height: 12),
           ..._scopePickers(store, sessions),
           const SizedBox(height: 4),
+          SqlMetricsCard(db: store.db),
           if (!finals)
             AnalyticsPanel(
             shots: selection.shots,
@@ -578,4 +580,3 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 }
-
