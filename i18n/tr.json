@@ -72,7 +72,6 @@
   "SQL скопирован — вставьте в SQL Editor Supabase и нажмите Run": "SQL kopyalandı — SQL Editor Supabase'ya yapıştırın ve Run'a basın",
   "SQL-метрики (облако)": "SQL metrikleri (bulut)",
   "SQL-метрики из личной базы (VIEW/RPC)": "SQL metrikleri kişisel veritabanı (VIEW/RPC)",
-  "STP (выстрелов к пику)": "STP (hedef patlamaları)",
   "Supabase ответил кодом {s}": "Supabase kod {s} ile yanıtladı",
   "TTS телефона": "Telefon TTS",
   "URL веб-приложения (…/exec)": "Web uygulama URL'si (…/exec)",
