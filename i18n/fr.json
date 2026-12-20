@@ -1688,7 +1688,7 @@
   "Попал": "Ciblé",
   "Поперечник": "Cible transversale",
   "Попробуйте перезагрузить страницу. Если не поможет — очистите данные сайта в настройках браузера.": "Essayez de recharger la page. Si cela ne fonctionne pas — videz les données du site dans les paramètres du navigateur.",
-  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз.": "Demandez à l'IA de créer une ligne dans le tableau miniapps de votre base personnelle (description du tableau — dans table_docs) et mettez à jour la liste en faisant glisser vers le bas.",
+  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз. Если строки уже есть, но список пуст — проверьте, что у них owner_id равен вашему id из auth.users: чужие owner_id RLS скрывает.": "Demandez à l'IA de créer une ligne dans miniapps de votre base personnelle (la description de la table est dans table_docs) et mettez à jour la liste en glissant vers le bas. Si la ligne existe déjà mais la liste est vide — vérifiez que son owner_id correspond à votre id dans auth.users : les owner_id étrangers sont masqués par RLS.",
   "Попросить у собеседника копию вашей переписки (оба должны быть в ней)": "Demandez à votre interlocuteur une copie de votre conversation (les deux doivent y être).",
   "Пора есть, утренняя зарядка": "Heure de manger, échauffement matinal",
   "Порция по умолчанию, г": "Portion par défaut, g",
