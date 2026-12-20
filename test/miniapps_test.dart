@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/features/miniapps/mini_app_bridge.dart';
 import 'package:shooting_app/features/miniapps/mini_app_package.dart';
@@ -147,6 +149,16 @@ void main() {
     // Фрагмент без <head> тоже превращается в документ.
     final frag = buildMiniAppDocument('<b>x</b>', const {'--nexus-bg': '#000'});
     expect(frag, startsWith('<!DOCTYPE html><html><head>'));
+  });
+
+  test('схема для новых пользователей содержит miniapps_installed и miniapps', () {
+    // Локальная схема, которую реально грузит приложение (asset), и полный
+    // установщик личной базы для нового пользователя.
+    final local = File('lib/db/local_schema.sql').readAsStringSync();
+    expect(local, contains('CREATE TABLE IF NOT EXISTS miniapps_installed'));
+    final install = File('lib/db/nexus_personal_db.sql').readAsStringSync();
+    expect(install.toLowerCase(),
+        contains('create table if not exists public.miniapps '));
   });
 
   test('мост: своя ячейка data, права на таблицы и RPC', () async {
