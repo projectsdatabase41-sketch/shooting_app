@@ -51,6 +51,11 @@ const coachTabSet = {'athletes'};
 /// домешиваются к ним по этому префиксу (см. `HomeShell._onServicesChanged`).
 const serviceTabPrefix = 'service_';
 
+/// Префикс id вкладки мини-приложения (HTML-строка `miniapps`) на главном
+/// экране: плитки появляются, когда мини-приложение установлено из
+/// «Настроек мини-приложений», и исчезают при удалении с устройства.
+const miniAppTabPrefix = 'miniapp_';
+
 const Map<String, HomeTabSpec> homeTabSpecs = {
   'exercises':
       HomeTabSpec(icon: Icons.gps_fixed, label: /*tr*/ 'Стрельба'),

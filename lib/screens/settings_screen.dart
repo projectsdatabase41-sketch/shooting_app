@@ -21,6 +21,8 @@ import '../models/home_tab_specs.dart';
 import '../services/ai_service.dart';
 import '../services/ai_settings.dart';
 import '../services/custom_services_repository.dart';
+import '../features/miniapps/mini_apps_installed_store.dart';
+import '../features/miniapps/mini_apps_center_screen.dart';
 import '../logic/copy_text.dart';
 import '../services/app_update_service.dart';
 import 'package:shooting_app/features/knowledge/services/knowledge_column_discovery.dart';
@@ -60,19 +62,31 @@ class SettingsScreen extends StatelessWidget {
   /// `HomeShell._pageFor`).
   final HomeTabsViewModel homeTabs;
   final CustomServicesRepository services;
+  final MiniAppsInstalledStore miniApps;
 
   const SettingsScreen(
-      {super.key, required this.homeTabs, required this.services});
+      {super.key, required this.homeTabs, required this.services, required this.miniApps});
+
+  /// Значки/подписи плиток: штатные вкладки + сервисы + установленные
+  /// мини-приложения. Считается заново в момент открытия «Пространств»,
+  /// чтобы только что установленное мини-приложение уже имело описание.
+  Map<String, HomeTabSpec> _specs() => {
+        ...homeTabSpecs,
+        for (final s in services.list())
+          '$serviceTabPrefix${s.id}':
+              HomeTabSpec(icon: iconForService(s.iconName), label: s.name),
+        for (final a in miniApps.list())
+          '$miniAppTabPrefix${a.id}': HomeTabSpec(
+            icon: a.icon.isEmpty
+                ? Icons.widgets_outlined
+                : iconForService(a.icon),
+            label: a.title,
+          ),
+      };
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppDataStore>();
-    final specs = <String, HomeTabSpec>{
-      ...homeTabSpecs,
-      for (final s in services.list())
-        '$serviceTabPrefix${s.id}':
-            HomeTabSpec(icon: iconForService(s.iconName), label: s.name),
-    };
 
     final topInset = MediaQuery.paddingOf(context).top;
     return Scaffold(
@@ -176,7 +190,7 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(tr('Стрельба, общение, ИИ, знания — включайте нужное')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => SpacesScreen(tabs: homeTabs, specs: specs)),
+              MaterialPageRoute(builder: (_) => SpacesScreen(tabs: homeTabs, specs: _specs())),
             ),
           ),
           if (ModulesSettings.isOn(store.db, AppModule.services))
@@ -191,6 +205,17 @@ class SettingsScreen extends StatelessWidget {
                     builder: (_) => SettingsServicesScreen(repo: services)),
               ),
             ),
+          ListTile(
+            leading: const Icon(Icons.widgets_outlined),
+            title: Text(tr('Настройки мини-приложений')),
+            subtitle: Text(tr('Загрузка и обновление мини-приложений из вашей базы')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                  builder: (_) => MiniAppsCenterScreen(
+                      store: miniApps, db: store.db)),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.apps),
             title: Text(tr('Кнопки на экране')),

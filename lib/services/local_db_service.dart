@@ -740,6 +740,24 @@ CREATE TABLE IF NOT EXISTS color_prefs (
   hex  TEXT NOT NULL -- формат #RRGGBB или #AARRGGBB
 );
 
+-- Мини-приложения (HTML из строки `miniapps` личной базы Supabase):
+-- локальная установленная копия — код для офлайна + последняя известная
+-- ячейка data её же строки. Обновление кода не трогает data/rev.
+CREATE TABLE IF NOT EXISTS miniapps_installed (
+  id           TEXT PRIMARY KEY,
+  title        TEXT NOT NULL DEFAULT '',
+  icon         TEXT NOT NULL DEFAULT '',
+  version      INTEGER NOT NULL DEFAULT 1,
+  updated_at   TEXT NOT NULL DEFAULT '',
+  code_hash    TEXT NOT NULL DEFAULT '',
+  code         TEXT NOT NULL DEFAULT '',
+  permissions  TEXT NOT NULL DEFAULT '{}',
+  data         TEXT NOT NULL DEFAULT '{}',
+  rev          INTEGER NOT NULL DEFAULT 1,
+  pending      INTEGER NOT NULL DEFAULT 0,
+  installed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Отзыв 21: шаблоны отзывов к выстрелам (то же, что в local_schema.sql).
 CREATE TABLE IF NOT EXISTS shot_note_templates (
   id          TEXT PRIMARY KEY,

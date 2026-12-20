@@ -46,6 +46,7 @@ class DbSetupCheck {
     'health_inbox',
     'shot_note_templates',
     'task_drafts',
+    'miniapps',
   ];
 
   static const functions = <String>[

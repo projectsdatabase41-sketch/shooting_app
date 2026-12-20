@@ -25,6 +25,8 @@ import '../logic/ai_context.dart';
 import '../models/home_tab_specs.dart';
 import '../models/training_session.dart';
 import '../services/custom_services_repository.dart';
+import '../features/miniapps/mini_app_screen.dart';
+import '../features/miniapps/mini_apps_installed_store.dart';
 import '../services/chat_auth_service.dart';
 import '../services/chat_background_poll.dart';
 import '../services/coach_access_service.dart';
@@ -74,6 +76,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late final HomeTabsViewModel _tabs;
   late final CustomServicesRepository _services;
+  late final MiniAppsInstalledStore _miniApps;
   late final PersonalizationViewModel _personalization;
   ChatBackgroundPoll? _chatPoll;
   Timer? _inviteTimer;
@@ -86,8 +89,10 @@ class _HomeShellState extends State<HomeShell> {
     // к общему списку, порядок плитки пользователь расставит сам.
     _tabs = HomeTabsViewModel(db, mode: 'all', allIds: [...allTabIds, voiceTabId], unhidable: unhidableTabs);
     _services = CustomServicesRepository(db);
+    _miniApps = MiniAppsInstalledStore(db);
     _personalization = context.read<PersonalizationViewModel>();
     _services.addListener(_onServicesChanged);
+    _miniApps.addListener(_onServicesChanged);
     _personalization.addListener(_onServicesChanged);
     _onServicesChanged(); // сервисы, добавленные в прошлой сессии
     // Отзыв 17: напоминания не звенели — будильники терялись после
@@ -156,6 +161,7 @@ class _HomeShellState extends State<HomeShell> {
     _chatPoll?.stop();
     _inviteTimer?.cancel();
     _services.removeListener(_onServicesChanged);
+    _miniApps.removeListener(_onServicesChanged);
     _personalization.removeListener(_onServicesChanged);
     super.dispose();
   }
@@ -166,7 +172,10 @@ class _HomeShellState extends State<HomeShell> {
     final serviceIds = [
       for (final s in _services.list()) '$serviceTabPrefix${s.id}'
     ];
-    _tabs.setAllIds([...allTabIds, ...serviceIds]);
+    final miniAppIds = [
+      for (final a in _miniApps.list()) '$miniAppTabPrefix${a.id}'
+    ];
+    _tabs.setAllIds([...allTabIds, ...serviceIds, ...miniAppIds]);
   }
 
   Map<String, HomeTabSpec> _specsWithServices() => {
@@ -178,6 +187,13 @@ class _HomeShellState extends State<HomeShell> {
         for (final s in _services.list())
           '$serviceTabPrefix${s.id}':
               HomeTabSpec(icon: iconForService(s.iconName), label: s.name),
+        for (final a in _miniApps.list())
+          '$miniAppTabPrefix${a.id}': HomeTabSpec(
+            icon: a.icon.isEmpty
+                ? Icons.widgets_outlined
+                : iconForService(a.icon),
+            label: a.title,
+          ),
       };
 
   /// Какие вкладки сейчас убраны из показа без изменения сохранённых
@@ -256,7 +272,7 @@ class _HomeShellState extends State<HomeShell> {
     return AnimatedBuilder(
       // И сервисы тоже: переименование не меняет набор вкладок (id те же),
       // а подпись плитки должна обновиться сразу.
-      animation: Listenable.merge([tabs, _services, ModulesSettings.revision, SpaceSettings.revision]),
+      animation: Listenable.merge([tabs, _services, _miniApps, ModulesSettings.revision, SpaceSettings.revision]),
       builder: (context, _) {
         tabs.suppressed = _suppressedTabs(store);
         // Главный экран — один рабочий стол из плиток (страничного режима с
@@ -365,6 +381,13 @@ class _HomeShellState extends State<HomeShell> {
       if (service != null)
         return ServiceTileScreen(service: service, repo: _services);
     }
+    if (id.startsWith(miniAppTabPrefix)) {
+      return MiniAppScreen(
+        appId: id.substring(miniAppTabPrefix.length),
+        store: _miniApps,
+        db: store.db,
+      );
+    }
     return switch (id) {
       // Запущена тренировка — плитка открывает её (мишень), иначе список
       // упражнений (решение пользователя: отдельная «Мишень» без
@@ -401,7 +424,7 @@ class _HomeShellState extends State<HomeShell> {
       voiceTabId => VoiceModuleScreen(db: store.db),
       'messenger' => ChatHomeScreen(
           onClose: null),
-      _ => SettingsScreen(homeTabs: tabs, services: _services),
+      _ => SettingsScreen(homeTabs: tabs, services: _services, miniApps: _miniApps),
     };
   }
 
