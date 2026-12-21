@@ -335,6 +335,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _DailyLoadBars(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _ActivityHeatmap(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _ExerciseProgressCard(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -937,4 +939,232 @@ class _ActivityHeatmap extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Точка графика прогресса: дата и значение метрики за день.
+class _ProgressPoint {
+  final DateTime date;
+  final double value;
+  const _ProgressPoint({required this.date, required this.value});
+}
+
+/// План Синего (фаза 3): прогресс по упражнению — выпадающий список уникальных
+/// названий и график по датам. Метрика: 1ПМ по Эпли (если есть вес), иначе
+/// максимум повторов за подход, иначе минуты. Максимум значения за день.
+class _ExerciseProgressCard extends StatefulWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _ExerciseProgressCard(
+      {required this.items, required this.theme, required this.cs});
+
+  @override
+  State<_ExerciseProgressCard> createState() => _ExerciseProgressCardState();
+}
+
+class _ExerciseProgressCardState extends State<_ExerciseProgressCard> {
+  String? _selected;
+
+  List<String> get _titles {
+    final set = <String>{};
+    for (final w in widget.items) {
+      set.add(w.title);
+    }
+    final list = set.toList()..sort();
+    return list;
+  }
+
+  String _metricOf(List<FitnessWorkout> rows) {
+    if (rows.any((w) => w.weightKg > 0)) return 'e1rm';
+    if (rows.any((w) => w.reps > 0)) return 'reps';
+    return 'min';
+  }
+
+  String _metricLabel(String m) => switch (m) {
+        'e1rm' => tr('1ПМ, кг'),
+        'reps' => tr('Повторы'),
+        _ => tr('Минуты'),
+      };
+
+  double _valueOf(FitnessWorkout w, String m) => switch (m) {
+        'e1rm' => w.weightKg * (1 + w.reps / 30),
+        'reps' => w.reps.toDouble(),
+        _ => (w.durationMin ?? 0).toDouble(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final cs = widget.cs;
+    final titles = _titles;
+    if (titles.isEmpty) return const SizedBox.shrink();
+    final selected = _selected != null && titles.contains(_selected)
+        ? _selected!
+        : titles.first;
+    final rows = widget.items.where((w) => w.title == selected).toList();
+    final metric = _metricOf(rows);
+
+    // Максимум за день, точки по возрастанию даты.
+    final byDay = <DateTime, double>{};
+    for (final w in rows) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      final v = _valueOf(w, metric);
+      byDay.update(d, (old) => v > old ? v : old, ifAbsent: () => v);
+    }
+    final days = byDay.keys.toList()..sort();
+    final points = [
+      for (final d in days) _ProgressPoint(date: d, value: byDay[d]!),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Прогресс по упражнению'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        DropdownButton<String>(
+          value: selected,
+          isExpanded: true,
+          items: [
+            for (final t in titles)
+              DropdownMenuItem(value: t, child: Text(t)),
+          ],
+          onChanged: (v) => setState(() => _selected = v),
+        ),
+        const SizedBox(height: 4),
+        Text(_metricLabel(metric),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        if (points.length < 2)
+          Text(
+            tr('По этому упражнению пока мало данных — нужно ≥2 записей'),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
+          )
+        else
+          SizedBox(
+            height: 140,
+            child: CustomPaint(
+              painter: _ExerciseProgressPainter(
+                points: points,
+                color: cs.primary,
+                labelColor: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Простая ломаная с кружками: точки по датам (по X, равные шаги),
+/// значение метрики по Y. Подписи min/max на оси Y, даты первого и
+/// последнего пункта на оси X.
+class _ExerciseProgressPainter extends CustomPainter {
+  final List<_ProgressPoint> points;
+  final Color color;
+  final Color labelColor;
+
+  const _ExerciseProgressPainter({
+    required this.points,
+    required this.color,
+    required this.labelColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final values = points.map((p) => p.value).toList();
+    final maxV = values.reduce((a, b) => b > a ? b : a);
+    final minV = values.reduce((a, b) => b < a ? b : a);
+    final range = (maxV - minV).abs() < 0.001 ? 1.0 : maxV - minV;
+
+    const leftPad = 36.0;
+    const rightPad = 8.0;
+    const topPad = 8.0;
+    const bottomPad = 18.0;
+    final w = size.width - leftPad - rightPad;
+    final h = size.height - topPad - bottomPad;
+    final n = points.length;
+    final xStep = w / (n - 1);
+
+    double xOf(int i) => leftPad + xStep * i;
+    double yOf(double v) => topPad + h * (1 - (v - minV) / range);
+
+    // Горизонтальная сетка.
+    final gridPaint = Paint()
+      ..color = labelColor.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 2; i++) {
+      final y = topPad + h * i / 2;
+      canvas.drawLine(
+          Offset(leftPad, y), Offset(size.width - rightPad, y), gridPaint);
+    }
+
+    // Подписи min/max на оси Y.
+    final labelStyle = TextStyle(fontSize: 9, color: labelColor);
+    final maxTp = TextPainter(
+      text: TextSpan(
+          text: maxV.toStringAsFixed(maxV >= 100 ? 0 : 1), style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    maxTp.paint(canvas, Offset(0, topPad - maxTp.height / 2));
+
+    final minTp = TextPainter(
+      text: TextSpan(
+          text: minV.toStringAsFixed(minV >= 100 ? 0 : 1), style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    minTp.paint(canvas, Offset(0, topPad + h - minTp.height / 2));
+
+    // Ломаная линия.
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+    for (var i = 0; i < n; i++) {
+      final x = xOf(i);
+      final y = yOf(points[i].value);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, linePaint);
+
+    // Кружки в точках.
+    final dotPaint = Paint()..color = color;
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(xOf(i), yOf(points[i].value)), 3, dotPaint);
+    }
+
+    // Даты первого и последнего пункта на оси X.
+    final first = points.first.date;
+    final last = points.last.date;
+    final firstTp = TextPainter(
+      text: TextSpan(text: '${first.day}.${first.month}', style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(leftPad, size.height - bottomPad + 4));
+
+    final lastTp = TextPainter(
+      text: TextSpan(text: '${last.day}.${last.month}', style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas,
+        Offset(size.width - rightPad - lastTp.width, size.height - bottomPad + 4));
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExerciseProgressPainter oldDelegate) =>
+      oldDelegate.points.length != points.length ||
+      oldDelegate.color != color ||
+      oldDelegate.labelColor != labelColor;
 }
