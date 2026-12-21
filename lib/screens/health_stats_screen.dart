@@ -74,7 +74,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
   String _scaleLabel(String key) => switch (key) {
         'stress' => tr('Спокойствие'),
         'pain' => tr('Без боли'),
-        _ => SelfReport.scaleTitles[key] ?? key,
+        // Отзыв 30: названия шкал («Стресс», «Настроение»…) переводим.
+        _ => tr(SelfReport.scaleTitles[key] ?? key),
       };
 
   @override

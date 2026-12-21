@@ -471,11 +471,12 @@ class _SelfReportDialogState extends State<_SelfReportDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
+                        // Отзыв 30: «Стресс и др. показатели» переводим.
                         Expanded(
-                            child: Text(SelfReport.scaleTitles[k] ?? k,
+                            child: Text(tr(SelfReport.scaleTitles[k] ?? k),
                                 style: theme.textTheme.bodyMedium)),
                         Text(
-                          SelfReport.scaleHints[k]?[_v[k]! - 1] ?? '${_v[k]}',
+                          tr(SelfReport.scaleHints[k]?[_v[k]! - 1] ?? '${_v[k]}'),
                           style: theme.textTheme.labelMedium?.copyWith(
                               color: cs.primary, fontWeight: FontWeight.w700),
                         ),
