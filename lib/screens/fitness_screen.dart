@@ -337,6 +337,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _ActivityHeatmap(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _ExerciseProgressCard(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _ActivityTypeBars(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -1167,4 +1169,162 @@ class _ExerciseProgressPainter extends CustomPainter {
       oldDelegate.points.length != points.length ||
       oldDelegate.color != color ||
       oldDelegate.labelColor != labelColor;
+}
+
+/// План Синего (фаза 2): stacked-столбцы типов активности за 7 дней —
+/// минуты по дням, стек по activityType (силовая/кардио/растяжка).
+/// День без записей — серая заглушка 2px; записи без durationMin — серый.
+class _ActivityTypeBars extends StatelessWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _ActivityTypeBars(
+      {required this.items, required this.theme, required this.cs});
+
+  Color _colorOf(FitnessActivityType t) => switch (t) {
+        FitnessActivityType.strength => cs.primary,
+        FitnessActivityType.cardio => cs.tertiary,
+        FitnessActivityType.stretch => cs.secondary,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final now = DateTime.now();
+    final days = <DateTime>[
+      for (var i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i),
+    ];
+
+    // Минуты по типам для каждого дня и факт наличия записей.
+    final perDay = <DateTime, Map<FitnessActivityType, int>>{
+      for (final d in days) d: {},
+    };
+    final hasRecords = <DateTime, bool>{for (final d in days) d: false};
+    for (final w in items) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (!perDay.containsKey(d)) continue;
+      hasRecords[d] = true;
+      final m = perDay[d]!;
+      m[w.activityType] = (m[w.activityType] ?? 0) + (w.durationMin ?? 0);
+    }
+
+    var maxTotal = 0;
+    for (final d in days) {
+      final total = perDay[d]!.values.fold<int>(0, (a, b) => a + b);
+      if (total > maxTotal) maxTotal = total;
+    }
+
+    // Типы, которые реально встречаются в items — для легенды.
+    final present = <FitnessActivityType>{for (final w in items) w.activityType};
+    final legendTypes = FitnessActivityType.values
+        .where((t) => present.contains(t))
+        .toList();
+
+    const names = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+    const barAreaHeight = 62.0;
+
+    int totalOf(DateTime d) => perDay[d]!.values.fold<int>(0, (a, b) => a + b);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Типы активности за 7 дней, мин'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: barAreaHeight + 18,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final d in days)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
+                          totalOf(d) > 0 ? '${totalOf(d)}' : '',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 9, color: cs.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 2),
+                        if (totalOf(d) > 0 && maxTotal > 0)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final t in FitnessActivityType.values)
+                                if ((perDay[d]![t] ?? 0) > 0)
+                                  Container(
+                                    height: (barAreaHeight *
+                                            (perDay[d]![t] ?? 0) /
+                                            maxTotal)
+                                        .clamp(2.0, barAreaHeight),
+                                    color: _colorOf(t),
+                                  ),
+                            ],
+                          )
+                        else
+                          Container(
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: hasRecords[d] == true
+                                  ? cs.outlineVariant.withValues(alpha: 0.6)
+                                  : cs.outlineVariant.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final d in days)
+              Expanded(
+                child: Center(
+                  child: Text(names[d.weekday - 1],
+                      style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 9, color: cs.onSurfaceVariant)),
+                ),
+              ),
+          ],
+        ),
+        if (legendTypes.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              for (final t in legendTypes)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: _colorOf(t),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(tr(t.title),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 9, color: cs.onSurfaceVariant)),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 }
