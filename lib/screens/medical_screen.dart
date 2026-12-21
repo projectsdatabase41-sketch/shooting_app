@@ -200,6 +200,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _IcdFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _DisciplineTimelineCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -1949,4 +1951,239 @@ class _MedicationGanttPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MedicationGanttPainter old) => true;
+}
+
+/// План Синего (медкарта, фаза 2, п. 3.3): «Таймлайн событий по
+/// дисциплинам» — горизонтальные дорожки по дисциплинам (только те, у
+/// кого есть события), X — дата. Точки: жалобы — cs.tertiary,
+/// заключения/диагнозы — cs.primary. Дорожки отсортированы по числу
+/// событий (при равенстве — по алфавиту). Нет событий — карточка
+/// скрыта; меньше 3 событий — заглушка «Мало данных». Только
+/// самонаблюдение, не диагноз.
+class _DisciplineTimelineCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _DisciplineTimelineCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final events = items
+        .where((r) =>
+            r.kind == MedicalKind.complaint ||
+            r.kind == MedicalKind.diagnosis)
+        .toList();
+    if (events.isEmpty) return const SizedBox.shrink();
+
+    final byDiscipline = <MedicalDiscipline, List<HealthRecord>>{};
+    for (final r in events) {
+      byDiscipline.putIfAbsent(r.discipline, () => []).add(r);
+    }
+    // Дорожки: по убыванию числа событий, при равенстве — по алфавиту.
+    final disciplines = byDiscipline.keys.toList()
+      ..sort((a, b) {
+        final byCount =
+            byDiscipline[b]!.length.compareTo(byDiscipline[a]!.length);
+        if (byCount != 0) return byCount;
+        return tr(a.title).compareTo(tr(b.title));
+      });
+
+    var minMs = events.first.occurredAt.millisecondsSinceEpoch;
+    var maxMs = minMs;
+    for (final r in events) {
+      final ms = r.occurredAt.millisecondsSinceEpoch;
+      if (ms < minMs) minMs = ms;
+      if (ms > maxMs) maxMs = ms;
+    }
+    final minDate = DateTime.fromMillisecondsSinceEpoch(minMs);
+    final maxDate = DateTime.fromMillisecondsSinceEpoch(maxMs);
+    // Ось X: от самой ранней до самой поздней даты + небольшой запас.
+    final startDate =
+        DateTime(minDate.year, minDate.month, minDate.day)
+            .subtract(const Duration(days: 1));
+    final endDate = DateTime(maxDate.year, maxDate.month, maxDate.day)
+        .add(const Duration(days: 2));
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    const rowHeight = 26.0;
+    const topPad = 6.0;
+    const bottomPad = 20.0; // подписи дат dd.MM под осью
+    final chartHeight = topPad + disciplines.length * rowHeight + bottomPad;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Таймлайн событий по дисциплинам'), style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Справочно, не диагноз.'), style: dimStyle),
+            const SizedBox(height: 10),
+            if (events.length < 3)
+              Text(
+                tr('Мало данных ({n}).', {'n': events.length}),
+                style: bodyDim,
+              )
+            else ...[
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  _legendDot(cs.tertiary, tr('Жалоба')),
+                  _legendDot(cs.primary, tr('Заключение')),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: chartHeight,
+                child: CustomPaint(
+                  painter: _DisciplineTimelinePainter(
+                    disciplines: disciplines,
+                    byDiscipline: byDiscipline,
+                    cs: cs,
+                    startDate: startDate,
+                    endDate: endDate,
+                    rowHeight: rowHeight,
+                    topPad: topPad,
+                    bottomPad: bottomPad,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(label, style: theme.textTheme.labelSmall),
+        ],
+      );
+}
+
+/// Painter для таймлайна событий по дисциплинам: Y — дорожки дисциплин
+/// (подпись слева через tr, ellipsis), X — дата. Точки: жалобы —
+/// cs.tertiary, заключения/диагнозы — cs.primary, радиус 4.5 px.
+/// Вертикальные тонкие линии сетки — по первому дню каждого месяца;
+/// под осью — первая и последняя даты (dd.MM).
+class _DisciplineTimelinePainter extends CustomPainter {
+  final List<MedicalDiscipline> disciplines;
+  final Map<MedicalDiscipline, List<HealthRecord>> byDiscipline;
+  final ColorScheme cs;
+  final DateTime startDate;
+  final DateTime endDate;
+  final double rowHeight;
+  final double topPad;
+  final double bottomPad;
+
+  const _DisciplineTimelinePainter({
+    required this.disciplines,
+    required this.byDiscipline,
+    required this.cs,
+    required this.startDate,
+    required this.endDate,
+    required this.rowHeight,
+    required this.topPad,
+    required this.bottomPad,
+  });
+
+  static const double labelWidth = 116;
+  static const double rightPad = 8;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final chartW = size.width - labelWidth - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0 || disciplines.isEmpty) return;
+    final rect = Rect.fromLTWH(labelWidth, topPad, chartW, chartH);
+
+    final firstMs = startDate.millisecondsSinceEpoch;
+    final lastMs = endDate.millisecondsSinceEpoch;
+    final spanMs = lastMs - firstMs;
+    final effectiveSpan = spanMs == 0 ? 1 : spanMs;
+    double xFor(DateTime t) {
+      final dt = t.millisecondsSinceEpoch - firstMs;
+      return rect.left + (dt / effectiveSpan) * rect.width;
+    }
+
+    // Вертикальные линии сетки — по первому дню каждого месяца.
+    final gridPaint = Paint()
+      ..color = cs.onSurfaceVariant.withValues(alpha: 0.15)
+      ..strokeWidth = 1;
+    var cursor = DateTime(startDate.year, startDate.month, 1);
+    while (!cursor.isAfter(endDate)) {
+      if (!cursor.isBefore(startDate)) {
+        final x = xFor(cursor);
+        canvas.drawLine(
+            Offset(x, rect.top), Offset(x, rect.bottom), gridPaint);
+      }
+      cursor = DateTime(cursor.year, cursor.month + 1, 1);
+    }
+
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 10, height: 1);
+    final complaintPaint = Paint()..color = cs.tertiary;
+    final diagnosisPaint = Paint()..color = cs.primary;
+
+    for (var i = 0; i < disciplines.length; i++) {
+      final d = disciplines[i];
+      final rowCenterY = rect.top + rowHeight * i + rowHeight / 2;
+
+      // Подпись дорожки слева (ellipsis).
+      final tp = TextPainter(
+        text: TextSpan(text: tr(d.title), style: labelStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: labelWidth - 8);
+      tp.paint(canvas, Offset(0, rowCenterY - tp.height / 2));
+
+      // Точки событий на дорожке.
+      for (final r in byDiscipline[d]!) {
+        final x = xFor(r.occurredAt);
+        final paint = r.kind == MedicalKind.complaint
+            ? complaintPaint
+            : diagnosisPaint;
+        canvas.drawCircle(Offset(x, rowCenterY), 4.5, paint);
+      }
+    }
+
+    // Подписи дат под осью: первая и последняя (dd.MM).
+    final dateStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final firstTp = TextPainter(
+      text: TextSpan(text: _fmtDayMonth(startDate), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(rect.left, rect.bottom + 4));
+    final lastTp = TextPainter(
+      text: TextSpan(text: _fmtDayMonth(endDate), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas, Offset(rect.right - lastTp.width, rect.bottom + 4));
+  }
+
+  @override
+  bool shouldRepaint(covariant _DisciplineTimelinePainter old) => true;
 }
