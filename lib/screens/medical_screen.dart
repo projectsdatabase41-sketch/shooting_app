@@ -202,6 +202,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _DisciplineTimelineCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _MedicationDisciplineCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -698,6 +700,123 @@ class _DisciplineFrequencyCard extends StatelessWidget {
 
   /// Строка дисциплины: название (ellipsis), полоса пропорциональной
   /// ширины на треке и число записей справа.
+  Widget _barRow(String name, int count, int max) => Row(
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              height: 20,
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: FractionallySizedBox(
+                widthFactor: count / max,
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+}
+
+/// План Синего (медкарта, фаза 2, п. 2.5): «Назначения по дисциплинам» —
+/// горизонтальные полосы по дисциплинам только для назначений (kind ==
+/// medication), топ-13 + «прочее». Меньше 5 назначений — заглушка
+/// «Мало данных»; когда назначений нет вообще — карточка скрыта.
+/// Только самонаблюдение, не диагноз.
+class _MedicationDisciplineCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _MedicationDisciplineCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = <MedicalDiscipline, int>{};
+    for (final r in items) {
+      if (r.kind != MedicalKind.medication) continue;
+      counts.update(r.discipline, (v) => v + 1, ifAbsent: () => 1);
+    }
+    final total = counts.values.fold<int>(0, (a, b) => a + b);
+    if (total == 0) return const SizedBox.shrink();
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    // Топ-13 по убыванию + «прочее» за остаток (в enum ровно 13
+    // дисциплин, но код остаётся корректным при расширении списка).
+    final sorted = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top = sorted.take(13).toList();
+    final rest = sorted.skip(13).fold<int>(0, (a, e) => a + e.value);
+    final max = top.first.value;
+
+    // Карточка без переопределения color: стандартный тон Card
+    // (surfaceContainerLowest/Low) контрастирует с треком полосы
+    // surfaceContainerHighest, иначе фон полосы был бы невидим.
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Назначения по дисциплинам'), style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Куда уходит лечение'), style: dimStyle),
+            const SizedBox(height: 10),
+            if (total < 5)
+              Text(
+                tr('Мало данных ({n}). Нужно минимум 5 назначений.',
+                    {'n': total}),
+                style: bodyDim,
+              )
+            else ...[
+              for (var i = 0; i < top.length; i++) ...[
+                _barRow(tr(top[i].key.title), top[i].value, max),
+                if (i < top.length - 1 || rest > 0) const SizedBox(height: 6),
+              ],
+              if (rest > 0) _barRow(tr('Прочее'), rest, max),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Строка дисциплины: название (ellipsis), полоса пропорциональной
+  /// ширины на треке и число назначений справа — как в
+  /// _DisciplineFrequencyCard.
   Widget _barRow(String name, int count, int max) => Row(
         children: [
           SizedBox(
