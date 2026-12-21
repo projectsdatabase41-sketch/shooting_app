@@ -432,6 +432,28 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     }
   }
 
+  /// Отзыв 30: «назад» сохраняет финал с возможностью вернуться, а КРЕСТИК —
+  /// завершает финал (закрывает без сохранения и без «Продолжить финал»).
+  Future<void> _finish() async {
+    final ok = await showGlassDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Завершить финал?')),
+        content: Text(tr(
+            'Финал закроется. Незавершённый результат не сохранится, и продолжить его будет нельзя.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Остаться'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Завершить'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    suspendedFinals.remove(c.format.id);
+    _saved = true;
+    _timer?.cancel();
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -491,9 +513,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
               ),
             ),
             IconButton(
-              tooltip: tr('Покинуть финал'),
-              icon: const Icon(Icons.logout),
-              onPressed: _leave,
+              tooltip: tr('Завершить финал'),
+              icon: const Icon(Icons.close),
+              onPressed: _finish,
             ),
           ],
         ),
@@ -649,9 +671,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           ),
         ),
         IconButton(
-          tooltip: tr('Покинуть финал'),
-          icon: const Icon(Icons.logout),
-          onPressed: _leave,
+          tooltip: tr('Завершить финал'),
+          icon: const Icon(Icons.close),
+          onPressed: _finish,
         ),
       ],
     ];
@@ -735,9 +757,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           onTap: c.paused ? c.resume : c.pause,
         ),
         GlassCircleButton(
-          icon: const BoldIcon(Icons.logout),
-          tooltip: tr('Покинуть финал'),
-          onTap: _leave,
+          icon: const BoldIcon(Icons.close),
+          tooltip: tr('Завершить финал'),
+          onTap: _finish,
         ),
       ],
     );
