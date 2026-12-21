@@ -222,6 +222,10 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
         'pinned': note.pinned ? 1 : 0,
         'audio_ms': note.audioMs,
         'wave': note.wave,
+        // Отзыв 26 №14: в облако уходит не только первый файл (file_path),
+        // но и все остальные вложения (фото) — колонка files_json jsonb в
+        // health_inbox (миграция: ALTER TABLE ... ADD COLUMN files_json jsonb).
+        if (note.extraFiles.isNotEmpty) 'files_json': note.extraFiles,
       };
       // Upsert по id: и новая запись, и смена статуса после разбора, и
       // повторная догрузка старых локальных заметок — одним запросом. Без
