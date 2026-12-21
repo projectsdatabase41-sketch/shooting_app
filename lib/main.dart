@@ -307,6 +307,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     super.initState();
     try {
     WidgetsBinding.instance.addObserver(this);
+    // Отзыв 30: при фокусе на текстовом поле заранее уходим в edgeToEdge —
+    // иначе при выезде клавиатуры на мгновение мелькает белая полоса, пока
+    // didChangeMetrics ещё не переключил режим.
+    FocusManager.instance.addListener(_onFocusChange);
     DemoMode.load(widget.db);
     VoiceSettings.load(widget.db);
     ScreenButtons.load(widget.db);
@@ -448,6 +452,7 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_onFocusChange);
     _aiChat.dispose();
     super.dispose();
   }
@@ -582,6 +587,32 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   /// FullscreenMode.apply(false) из настроек.
   /// Видна ли сейчас клавиатура (последнее известное состояние по метрикам).
   bool _imeVisible = false;
+
+  /// Фокус на текстовом поле (значит клавиатура вот-вот выедет).
+  bool _focusEditing = false;
+
+  /// Отзыв 30: фокус на EditableText в полноэкранном режиме — сразу edgeToEdge,
+  /// не дожидаясь смены viewInsets (убирает мгновенную белую полосу при
+  /// открытии клавиатуры). Возврат в immersiveSticky — по закрытию клавиатуры
+  /// в didChangeMetrics.
+  void _onFocusChange() {
+    if (kIsWeb || !FullscreenMode.active.value) return;
+    final f = FocusManager.instance.primaryFocus;
+    var editing = false;
+    if (f != null) {
+      try {
+        final c = f.context;
+        editing = c != null &&
+            (c.widget is EditableText ||
+                c.findAncestorWidgetOfExactType<EditableText>() != null);
+      } catch (_) {}
+    }
+    if (editing == _focusEditing) return;
+    _focusEditing = editing;
+    if (editing) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+  }
 
   @override
   void didChangeMetrics() {
