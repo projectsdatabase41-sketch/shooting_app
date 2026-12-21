@@ -937,7 +937,12 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
     ];
     // Соло-финал: участников нет, ведущий стреляет сам — фазы идут по
     // таймеру (авто-команды), иначе разговор с самим собой и ручные паузы.
-    final solo = athletes.isEmpty;
+    // Отзыв 30: «я тоже стреляю» + «Стреляю один» — это обычный одиночный
+    // финал (ведущий = единственный спортсмен): фазы идут по таймеру, без
+    // ручных команд. Раньше solo считался только при пустом athletes, но
+    // ведущий-спортсмен уже в списке → включался ручной режим и «Начать
+    // серию» вёл в тупик. Теперь solo — когда спортсмен один.
+    final solo = athletes.isEmpty || (athletes.length == 1 && hostId != null);
     final controller = FinalRunController(
       startWithTest: true,
       format: f,
