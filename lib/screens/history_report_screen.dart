@@ -197,7 +197,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     visibleShots: widget.session.shots,
                     selectedShot: null,
                     currentSeriesNo: 1,
-                    zoom: _fitZoom(counting),
+                    // Отзыв 30 №15: зум по ВСЕМ выстрелам, а не только зачётным —
+          // иначе пристрелочные/дальние выходили за кадр и была видна лишь
+          // часть (например P11). Показываем все выстрелы, общую кучу.
+          zoom: _fitZoom(widget.session.shots),
                   ),
                 ),
               ),
