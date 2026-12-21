@@ -206,6 +206,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _PulsePressureCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _VitalMovingAvgCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -2501,4 +2503,408 @@ class _PulsePressurePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PulsePressurePainter old) => true;
+}
+
+/// Дневные средние по замерам одного календарного дня: среднее только
+/// ненулевых значений сист/диаст/пульса (null — показателя в день не было).
+class _VitalDayAvg {
+  final DateTime day;
+  final double? systolic;
+  final double? diastolic;
+  final double? pulse;
+
+  _VitalDayAvg(this.day, List<HealthRecord> records)
+      : systolic = _avg(records, (r) => r.systolic),
+        diastolic = _avg(records, (r) => r.diastolic),
+        pulse = _avg(records, (r) => r.pulse);
+
+  static double? _avg(
+      List<HealthRecord> records, int? Function(HealthRecord) get) {
+    var sum = 0.0;
+    var n = 0;
+    for (final r in records) {
+      final v = get(r);
+      if (v == null || v == 0) continue;
+      sum += v;
+      n++;
+    }
+    return n == 0 ? null : sum / n;
+  }
+
+  /// День «с данными», если есть хотя бы один показатель.
+  bool get hasData => systolic != null || diastolic != null || pulse != null;
+}
+
+/// Один ряд скользящего среднего: значения параллельно списку дней
+/// (null — дырка, точку не рисуем и линию в этом месте разрываем).
+class _MaSeries {
+  final List<double?> values;
+  final Color color;
+  final double width;
+  final double alpha;
+  final bool points;
+
+  const _MaSeries(
+      this.values, this.color, this.width, this.alpha, this.points);
+}
+
+/// План Синего (медкарта, фаза 2, п. 1.3): «Скользящие средние АД и пульса
+/// (7 и 30 дней)». Сначала усреднение по календарным дням, затем скользящие
+/// средние по окнам d−6..d и d−29..d только по дням с данными; в окне < 3
+/// дней с данными — точка не рисуется (дырка в линии, без интерполяции).
+/// Меньше 3 дней с замерами — заглушка «Мало данных»; 0 — карточка скрыта.
+/// Справочно, не диагноз.
+class _VitalMovingAvgCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _VitalMovingAvgCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Группировка замеров по календарным дням.
+    final byDay = <DateTime, List<HealthRecord>>{};
+    for (final r in items) {
+      if (r.kind != MedicalKind.vital) continue;
+      final d = DateTime(
+          r.occurredAt.year, r.occurredAt.month, r.occurredAt.day);
+      byDay.putIfAbsent(d, () => []).add(r);
+    }
+    final days = byDay.entries
+        .map((e) => _VitalDayAvg(e.key, e.value))
+        .where((d) => d.hasData)
+        .toList()
+      ..sort((a, b) => a.day.compareTo(b.day));
+    if (days.isEmpty) return const SizedBox.shrink();
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    final charts = days.length < 3 ? const <Widget>[] : _charts(days);
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Скользящие средние АД и пульса (7 и 30 дней)'),
+                style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Справочно, не диагноз.'), style: dimStyle),
+            const SizedBox(height: 10),
+            if (days.length < 3 || charts.isEmpty) ...[
+              Text(
+                tr('Мало данных ({n}). Нужно минимум 3 дня с замерами.',
+                    {'n': days.length}),
+                style: bodyDim,
+              ),
+            ] else ...[
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  _legendLine(cs.primary, 2, 1, tr('7 дней')),
+                  _legendLine(cs.primary, 1, 0.45, tr('30 дней')),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (var i = 0; i < charts.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                charts[i],
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Легенда окна: толстая линия — 7 дней, тонкая полупрозрачная — 30 дней.
+  Widget _legendLine(Color color, double width, double alpha, String label) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 16,
+            height: width,
+            color: color.withValues(alpha: alpha),
+          ),
+          const SizedBox(width: 4),
+          Text(label, style: theme.textTheme.labelSmall),
+        ],
+      );
+
+  static bool _anyNonNull(List<List<double?>> series) =>
+      series.any((s) => s.any((v) => v != null));
+
+  /// Скользящее среднее показателя для окна `window` календарных дней.
+  /// Результат параллельно `days`: null — дырка (в окне < 3 дней с данными
+  /// либо показателя не было ни в один из них). Усреднение — по дням окна,
+  /// где показатель есть. Если `nOut` передан, туда пишется число дней с
+  /// данными в окне (для подписи n=N).
+  List<double?> _movingAvg(
+    List<_VitalDayAvg> days,
+    double? Function(_VitalDayAvg) value,
+    int window, {
+    List<int>? nOut,
+  }) {
+    final result = List<double?>.filled(days.length, null);
+    for (var i = 0; i < days.length; i++) {
+      final d = days[i].day;
+      final from = d.subtract(Duration(days: window - 1));
+      var sum = 0.0;
+      var cnt = 0;
+      var n = 0;
+      for (final w in days) {
+        if (w.day.isBefore(from) || w.day.isAfter(d)) continue;
+        n++; // день с данными в окне
+        final v = value(w);
+        if (v == null) continue;
+        sum += v;
+        cnt++;
+      }
+      if (nOut != null) nOut[i] = n;
+      if (n < 3 || cnt == 0) continue; // дырка, без интерполяции
+      result[i] = sum / cnt;
+    }
+    return result;
+  }
+
+  /// Y-диапазон по всем значениям рядов с запасом 10 и минимальным
+  /// размахом 20, чтобы линия не была плоской (как в _PulsePressureCard).
+  ({double min, double max, List<double> labels}) _yRange(
+      List<List<double?>> series) {
+    var minV = double.infinity;
+    var maxV = double.negativeInfinity;
+    for (final s in series) {
+      for (final v in s) {
+        if (v == null) continue;
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+    }
+    if (minV == double.infinity) {
+      minV = 0;
+      maxV = 1;
+    }
+    var minY = minV - 10;
+    if (minY < 0) minY = 0;
+    var maxY = maxV + 10;
+    if (maxY - minY < 20) maxY = minY + 20;
+    return (min: minY, max: maxY, labels: [minY, maxY]);
+  }
+
+  /// Графики: 1 — давление (сист/диаст, ~150 px), 2 — пульс (~70 px).
+  /// Каждый график показывается только если в его рядах есть точки.
+  List<Widget> _charts(List<_VitalDayAvg> days) {
+    final n7 = List<int>.filled(days.length, 0);
+    final sys7 = _movingAvg(days, (d) => d.systolic, 7, nOut: n7);
+    final sys30 = _movingAvg(days, (d) => d.systolic, 30);
+    final dia7 = _movingAvg(days, (d) => d.diastolic, 7);
+    final dia30 = _movingAvg(days, (d) => d.diastolic, 30);
+    final pulse7 = _movingAvg(days, (d) => d.pulse, 7);
+    final pulse30 = _movingAvg(days, (d) => d.pulse, 30);
+    final dayList = days.map((d) => d.day).toList();
+
+    final charts = <Widget>[];
+
+    // График 1: давление. 7-дневные — линии+точки, 30-дневные — те же
+    // цвета тоньше и с alpha 0.45.
+    if (_anyNonNull([sys7, sys30, dia7, dia30])) {
+      final range = _yRange([sys7, sys30, dia7, dia30]);
+      charts.add(SizedBox(
+        height: 150,
+        child: CustomPaint(
+          painter: _VitalMovingAvgPainter(
+            days: dayList,
+            series: [
+              _MaSeries(sys7, cs.primary, 2, 1, true),
+              _MaSeries(sys30, cs.primary, 1, 0.45, false),
+              _MaSeries(dia7, cs.tertiary, 2, 1, true),
+              _MaSeries(dia30, cs.tertiary, 1, 0.45, false),
+            ],
+            n7: n7,
+            labelSeries: 0, // подпись n=N у последней точки сист. 7 дней
+            cs: cs,
+            minY: range.min,
+            maxY: range.max,
+            yLabels: range.labels,
+          ),
+        ),
+      ));
+    }
+
+    // График 2: пульс. 7-дневное — cs.secondary, 30-дневное — alpha 0.45.
+    if (_anyNonNull([pulse7, pulse30])) {
+      final range = _yRange([pulse7, pulse30]);
+      charts.add(SizedBox(
+        height: 70,
+        child: CustomPaint(
+          painter: _VitalMovingAvgPainter(
+            days: dayList,
+            series: [
+              _MaSeries(pulse7, cs.secondary, 2, 1, true),
+              _MaSeries(pulse30, cs.secondary, 1, 0.45, false),
+            ],
+            n7: n7,
+            labelSeries: 0, // подпись n=N у последней точки пульса 7 дней
+            cs: cs,
+            minY: range.min,
+            maxY: range.max,
+            yLabels: range.labels,
+          ),
+        ),
+      ));
+    }
+
+    return charts;
+  }
+}
+
+/// Painter для скользящих средних: X — календарный день с данными,
+/// Y — среднее значение. Ломаная разрывается в дырках (окно < 3 дней с
+/// данными), точки только у 7-дневных рядов. Подписи Y — min/max диапазона,
+/// подписи X — первая и последняя даты (dd.MM), подпись n=N у последней
+/// точки указанного 7-дневного ряда.
+class _VitalMovingAvgPainter extends CustomPainter {
+  final List<DateTime> days;
+  final List<_MaSeries> series;
+  final List<int> n7;
+  final int labelSeries;
+  final ColorScheme cs;
+  final double minY;
+  final double maxY;
+  final List<double> yLabels;
+
+  const _VitalMovingAvgPainter({
+    required this.days,
+    required this.series,
+    required this.n7,
+    required this.labelSeries,
+    required this.cs,
+    required this.minY,
+    required this.maxY,
+    required this.yLabels,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const leftPad = 34.0;
+    const rightPad = 8.0;
+    const topPad = 6.0;
+    const bottomPad = 18.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0 || days.isEmpty) return;
+    final rect = Rect.fromLTWH(leftPad, topPad, chartW, chartH);
+
+    double yFor(double v) {
+      final t = ((v - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      return rect.bottom - t * rect.height;
+    }
+
+    final firstMs = days.first.millisecondsSinceEpoch;
+    final lastMs = days.last.millisecondsSinceEpoch;
+    final spanMs = lastMs - firstMs;
+    final effectiveSpan = spanMs == 0 ? 1 : spanMs;
+    double xFor(DateTime t) {
+      final dt = t.millisecondsSinceEpoch - firstMs;
+      return rect.left + (dt / effectiveSpan) * rect.width;
+    }
+
+    // Подписи оси Y (min/max диапазона).
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    for (final v in yLabels) {
+      final y = yFor(v);
+      if (y < rect.top - 2 || y > rect.bottom + 2) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: '${v.round()}', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(rect.left - tp.width - 4, y - tp.height / 2));
+    }
+
+    // Подписи дат внизу: первая и последняя (dd.MM).
+    final dateStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final firstTp = TextPainter(
+      text:
+          TextSpan(text: _fmtDayMonth(days.first), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(rect.left, rect.bottom + 4));
+    final lastTp = TextPainter(
+      text: TextSpan(text: _fmtDayMonth(days.last), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas, Offset(rect.right - lastTp.width, rect.bottom + 4));
+
+    // Ряды: ломаная с разрывами в дырках + точки у 7-дневных рядов.
+    for (final s in series) {
+      final linePaint = Paint()
+        ..color = s.color.withValues(alpha: s.alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s.width
+        ..strokeCap = StrokeCap.round;
+      final path = Path();
+      var penDown = false;
+      for (var i = 0; i < days.length; i++) {
+        final v = s.values[i];
+        if (v == null) {
+          penDown = false; // дырка: разрываем линию, без интерполяции
+          continue;
+        }
+        final x = xFor(days[i]);
+        final y = yFor(v);
+        if (penDown) {
+          path.lineTo(x, y);
+        } else {
+          path.moveTo(x, y);
+          penDown = true;
+        }
+      }
+      canvas.drawPath(path, linePaint);
+      if (!s.points) continue;
+      final pointPaint = Paint()..color = s.color.withValues(alpha: s.alpha);
+      for (var i = 0; i < days.length; i++) {
+        final v = s.values[i];
+        if (v == null) continue;
+        canvas.drawCircle(Offset(xFor(days[i]), yFor(v)), 3, pointPaint);
+      }
+    }
+
+    // Подпись n=N у последней точки указанного 7-дневного ряда.
+    final ls = series[labelSeries];
+    for (var i = days.length - 1; i >= 0; i--) {
+      final v = ls.values[i];
+      if (v == null) continue;
+      final x = xFor(days[i]);
+      final y = yFor(v);
+      final tp = TextPainter(
+        text: TextSpan(text: 'n=${n7[i]}', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      var dx = x + 6;
+      if (dx + tp.width > rect.right) dx = x - tp.width - 6;
+      var dy = y - tp.height - 4;
+      if (dy < rect.top) dy = y + 4;
+      tp.paint(canvas, Offset(dx, dy));
+      break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VitalMovingAvgPainter old) => true;
 }
