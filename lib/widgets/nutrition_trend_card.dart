@@ -68,6 +68,15 @@ class NutritionTrendCard extends StatelessWidget {
     const weekdaysShort = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
     final balanceWeekdays = [for (final d in days) weekdaysShort[d.weekday - 1]];
 
+    // Для кольца БЖУ: калории из макро за неделю (белки×4, жиры×9, углеводы×4).
+    final proteinKcal = protein.fold(0.0, (a, b) => a + b) * 4;
+    final fatKcal = fat.fold(0.0, (a, b) => a + b) * 9;
+    final carbsKcal = carbs.fold(0.0, (a, b) => a + b) * 4;
+    final totalMacroKcal = proteinKcal + fatKcal + carbsKcal;
+    final daysWithMeals = balanceHasData.where((d) => d).length;
+    final macroEnoughData = totalMacroKcal > 0 && daysWithMeals >= 3;
+    final avgMacroKcalPerDay = totalMacroKcal / 7;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -142,9 +151,79 @@ class NutritionTrendCard extends StatelessWidget {
               child: const SizedBox.expand(),
             ),
           ),
+          const SizedBox(height: 10),
+          Text(tr('Доля БЖУ в калориях за неделю'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(tr('Белки×4 · Жиры×9 · Углеводы×4 ккал/г'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          if (macroEnoughData) ...[
+            SizedBox(
+              height: 140,
+              child: Row(children: [
+                SizedBox(
+                  width: 140,
+                  height: 140,
+                  child: CustomPaint(
+                    painter: _MacroDonutPainter(
+                      proteinKcal: proteinKcal,
+                      fatKcal: fatKcal,
+                      carbsKcal: carbsKcal,
+                      proteinColor: cs.primary,
+                      fatColor: cs.tertiary,
+                      carbsColor: cs.secondary,
+                      centerText: avgMacroKcalPerDay.toStringAsFixed(0),
+                      centerColor: cs.onSurface,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _legendRow(tr('Белки'), proteinKcal, totalMacroKcal,
+                          cs.primary, theme),
+                      const SizedBox(height: 6),
+                      _legendRow(tr('Жиры'), fatKcal, totalMacroKcal,
+                          cs.tertiary, theme),
+                      const SizedBox(height: 6),
+                      _legendRow(tr('Углеводы'), carbsKcal, totalMacroKcal,
+                          cs.secondary, theme),
+                    ],
+                  ),
+                ),
+              ]),
+            ),
+          ] else ...[
+            Text(
+              tr('Мало данных для кольца БЖУ — минимум 3 дня с приёмами пищи.'),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
         ]),
       ),
     );
+  }
+
+  Widget _legendRow(String label, double value, double total, Color color,
+      ThemeData theme) {
+    final pct = total <= 0 ? 0 : (value / total * 100).round();
+    return Row(children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Text('$label — $pct%', style: theme.textTheme.bodySmall),
+    ]);
   }
 
   Widget _macroMini(BuildContext context, String title, List<double> values,
@@ -353,4 +432,109 @@ class _KcalBalancePainter extends CustomPainter {
       old.surplusColor != surplusColor ||
       old.axis != axis ||
       old.textColor != textColor;
+}
+
+/// Кольцо доли БЖУ в калориях: сегменты по калориям из белков/жиров/углеводов.
+/// В центре — средние ккал/день за неделю.
+class _MacroDonutPainter extends CustomPainter {
+  _MacroDonutPainter({
+    required this.proteinKcal,
+    required this.fatKcal,
+    required this.carbsKcal,
+    required this.proteinColor,
+    required this.fatColor,
+    required this.carbsColor,
+    required this.centerText,
+    required this.centerColor,
+  });
+
+  final double proteinKcal;
+  final double fatKcal;
+  final double carbsKcal;
+  final Color proteinColor;
+  final Color fatColor;
+  final Color carbsColor;
+  final String centerText;
+  final Color centerColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = proteinKcal + fatKcal + carbsKcal;
+    if (total <= 0) return;
+
+    const strokeWidth = 16.0;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final segments = [
+      (proteinKcal, proteinColor),
+      (fatKcal, fatColor),
+      (carbsKcal, carbsColor),
+    ];
+
+    var sweepStart = -math.pi / 2; // старт сверху
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+
+    for (final (value, color) in segments) {
+      if (value <= 0) continue;
+      final sweep = (value / total) * 2 * math.pi;
+      paint.color = color;
+      canvas.drawArc(rect, sweepStart, sweep, false, paint);
+      sweepStart += sweep;
+    }
+
+    // Центр: средние ккал/день.
+    final valuePainter = TextPainter(
+      text: TextSpan(
+        text: centerText,
+        style: TextStyle(
+          color: centerColor,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final labelPainter = TextPainter(
+      text: TextSpan(
+        text: 'ккал/день',
+        style: TextStyle(
+          color: centerColor.withValues(alpha: 0.6),
+          fontSize: 10,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final totalH = valuePainter.height + 2 + labelPainter.height;
+    valuePainter.paint(
+      canvas,
+      Offset(
+        center.dx - valuePainter.width / 2,
+        center.dy - totalH / 2,
+      ),
+    );
+    labelPainter.paint(
+      canvas,
+      Offset(
+        center.dx - labelPainter.width / 2,
+        center.dy - totalH / 2 + valuePainter.height + 2,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MacroDonutPainter old) =>
+      old.proteinKcal != proteinKcal ||
+      old.fatKcal != fatKcal ||
+      old.carbsKcal != carbsKcal ||
+      old.proteinColor != proteinColor ||
+      old.fatColor != fatColor ||
+      old.carbsColor != carbsColor ||
+      old.centerText != centerText ||
+      old.centerColor != centerColor;
 }
