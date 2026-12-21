@@ -207,6 +207,8 @@ class NutritionTrendCard extends StatelessWidget {
                   ?.copyWith(color: cs.onSurfaceVariant),
             ),
           ],
+          const SizedBox(height: 14),
+          _MealRegularityCard(meals: meals, theme: theme, cs: cs),
         ]),
       ),
     );
@@ -537,4 +539,101 @@ class _MacroDonutPainter extends CustomPainter {
       old.carbsColor != carbsColor ||
       old.centerText != centerText ||
       old.centerColor != centerColor;
+}
+
+/// План Синего, «Питание»: heatmap-календарь регулярности приёмов пищи
+/// за 8 недель — столбцы = недели (пн сверху, 7 строк), цвет ячейки =
+/// число приёмов пищи в день: 0 — серый, 1–2 / 3–4 / 5+ — primary
+/// с нарастающей яркостью; будущие дни — цвет surface.
+class _MealRegularityCard extends StatelessWidget {
+  const _MealRegularityCard(
+      {required this.meals, required this.theme, required this.cs});
+
+  final List<NutritionMeal> meals;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday =
+        DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    const weeks = 8;
+    final start =
+        DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7);
+
+    // Число приёмов пищи в день за окном 8 недель.
+    final byDay = <int, int>{};
+    var total = 0;
+    for (final m in meals) {
+      final t = m.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (d.isBefore(start) || d.isAfter(today)) continue;
+      final key = d.difference(start).inDays;
+      byDay[key] = (byDay[key] ?? 0) + 1;
+      total++;
+    }
+    if (total == 0) return const SizedBox.shrink();
+
+    final title = Text(tr('Регулярность приёмов пищи за 8 недель'),
+        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700));
+    if (total < 3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          const SizedBox(height: 4),
+          Text(
+            tr('Мало данных ({n}) — нужно минимум 3 приёма пищи.', {'n': total}),
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ],
+      );
+    }
+
+    Color cellColor(int v, bool future) {
+      if (future) return cs.surface;
+      if (v == 0) return cs.outlineVariant.withValues(alpha: 0.35);
+      if (v <= 2) return cs.primary.withValues(alpha: 0.3);
+      if (v <= 4) return cs.primary.withValues(alpha: 0.6);
+      return cs.primary.withValues(alpha: 0.9);
+    }
+
+    final cells = <Widget>[];
+    for (var col = 0; col < weeks; col++) {
+      cells.add(Column(children: [
+        for (var row = 0; row < 7; row++)
+          Padding(
+            padding: const EdgeInsets.all(1.5),
+            child: Builder(builder: (_) {
+              final idx = col * 7 + row;
+              final d = DateTime(start.year, start.month, start.day + idx);
+              return Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: cellColor(byDay[idx] ?? 0, d.isAfter(today)),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              );
+            }),
+          ),
+      ]));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: 6),
+        Row(children: [for (final c in cells) c]),
+        const SizedBox(height: 4),
+        Text(
+            tr('Серый — нет записей; светлее → ярче — меньше → больше приёмов'),
+            style:
+                theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+      ],
+    );
+  }
 }
