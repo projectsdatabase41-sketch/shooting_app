@@ -575,6 +575,22 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   /// На Windows и Android вызов ничего не делает — там sqlite пишет в
   /// файл сам.
   @override
+  /// Отзыв 27/29: в полноэкранном режиме при выезде клавиатуры Android
+  /// показывает системные полосы — поверх приложения появляется белая полоса
+  /// (сначала внизу, при открытии клавиатуры переезжает на место шторки).
+  /// Как только меняются системные отступы (клавиатура открылась/закрылась),
+  /// ещё раз прячем полосы: immersiveSticky. Возврат в обычный режим —
+  /// FullscreenMode.apply(false) из настроек.
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!FullscreenMode.active.value) return;
+    unawaited(FullscreenMode.reapply());
+    // Клавиатура/полосы ещё доезжают — повторяем после конца анимации.
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 350), FullscreenMode.reapply));
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _listenForCalls();

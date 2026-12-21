@@ -547,24 +547,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
             },
           ),
         ),
-        if (sighting)
-          // Только подпись: сам уголок пристрелки теперь рисует TargetPainter
-          // (SightingCorner) прямо по углу бланка — раньше здесь висела вторая
-          // метка, и на финалах их было две (отзыв владельца 22.11).
-          Positioned(
-            top: 6,
-            right: 6,
-            child: IgnorePointer(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(tr('Пристрелка'), style: const TextStyle(fontSize: 11, color: Colors.white)),
-              ),
-            ),
-          ),
+        // Отзыв 26 №20: плашку «Пристрелка» на мишени убрали — пристрелку
+        // показывает сам жёлтый уголок (TargetPainter._paintSightingCorner,
+        // увеличен в 2 раза). Раньше здесь оставалась подпись.
         if (c.paused)
           Positioned.fill(
             child: ColoredBox(

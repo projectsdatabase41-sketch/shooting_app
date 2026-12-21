@@ -41,10 +41,19 @@
 (открытая фаза open/20/1320 → 35 выстрелов), `final_bots_auto_test` (изготовка),
 `round_label_test`; остальные финальные наборы (32 теста) — passed.
 
-### Что осталось неуверенным
-Точные лимиты времени серий стоя и одиночных (250 с / 50 с) взяты из прежней
-редакции правил — в найденных открытых источниках они для нового формата явно
-не названы; при сверке с PDF правил ISSF 2026 (6.17.3) их стоит подтвердить.
-Тайминг открытой фазы 22 минуты и структура 10+10+2×5+5 одиночных подтверждены
-двумя независимыми источниками (трансляция ISSF и репортаж Sportstar) и
-согласуются с заявлением ISSF об объединённой фазе.
+### Подтверждено официальным правилом (21.12.2026)
+ISSF Rule Book 2026 Edition (Third Print 10/2026, effective 19 October 2026),
+rule 6.17.3 «FINALS – 50m RIFLE 3-Position MEN AND WOMEN»:
+- 10 MATCH shots kneeling + 10 MATCH shots prone, both in one 22-minute block;
+  after prone the athlete changes to standing and may fire unlimited sighting
+  shots in the time remaining;
+- then two 5-shot series in standing on command, **250 seconds each**;
+- the two lowest-ranked finalists are eliminated after 10 (2×5) shots (i.e.
+  after the 30th shot of the final);
+- then single shots on command, **each in 50 seconds**, lowest eliminated
+  after every shot until two remain for the last shot; **35 shots total**.
+
+So our timings 250 s / 50 s, 22-minute opening phase, 10+10+2×5+5 and the
+eliminations after shots 30–34 match the official rules. Sources:
+<https://backoffice.issf-sports.org/getfile.aspx?mod=docf&pane=1&inst=455&file=ISSF-Rule-Book-2026-Edition-2025-Third-Print-10-2026-Effective-19-October-2026.pdf>
+(p. 273, rule 6.17.3) and the ISSF news items above.

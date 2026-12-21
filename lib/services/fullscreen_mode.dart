@@ -31,6 +31,16 @@ class FullscreenMode {
     await apply(on);
   }
 
+  /// Отзыв 27/29: в полноэкранном режиме при выезде клавиатуры Android снова
+  /// показывает системные полосы (белая полоса внизу/на месте шторки). Зовём
+  /// ещё раз immersiveSticky, когда изменились системные отступы.
+  static Future<void> reapply() async {
+    if (!active.value || kIsWeb) return;
+    try {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } catch (_) {}
+  }
+
   static Future<void> apply(bool on) async {
     // Отзыв 19: в вебе SystemChrome не прячет панели браузера — зовём
     // Fullscreen API документа (кнопка в настройках).
