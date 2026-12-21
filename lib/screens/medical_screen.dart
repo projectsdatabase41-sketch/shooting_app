@@ -192,6 +192,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
                 _VitalChartCard(items: _all, theme: theme, cs: cs),
                 const SizedBox(height: 10),
               ],
+              _BpScatterCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -1012,6 +1014,191 @@ class _VitalChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VitalChartPainter old) => true;
+}
+
+/// «Облако АД»: scatter систолическое (X) × диастолическое (Y).
+/// Ориентиры 140/90 — нейтральные, без диагнозов. Только самонаблюдение.
+class _BpScatterCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _BpScatterCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final points = items
+        .where((r) =>
+            r.kind == MedicalKind.vital &&
+            r.systolic != null &&
+            r.systolic! > 0 &&
+            r.diastolic != null &&
+            r.diastolic! > 0)
+        .toList();
+    if (points.isEmpty) return const SizedBox.shrink();
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Облако АД: систолическое / диастолическое'),
+                style: titleStyle),
+            const SizedBox(height: 8),
+            if (points.length < 5) ...[
+              Text(
+                tr('Мало данных ({n}). График появится с 5 точками.',
+                    {'n': points.length}),
+                style: bodyDim,
+              ),
+            ] else ...[
+              SizedBox(
+                height: 180,
+                child: CustomPaint(
+                  painter: _BpScatterPainter(
+                    items: points,
+                    cs: cs,
+                    minX: 80,
+                    maxX: 200,
+                    minY: 40,
+                    maxY: 130,
+                    xLabel: tr('сист.'),
+                    yLabel: tr('диаст.'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(tr('Справочно, не диагноз.'), style: dimStyle),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Painter для scatter АД: X — систолическое, Y — диастолическое.
+/// Ориентиры X=140, Y=90 — тонкие пунктирные линии, квадранты нейтральные.
+class _BpScatterPainter extends CustomPainter {
+  final List<HealthRecord> items;
+  final ColorScheme cs;
+  final double minX;
+  final double maxX;
+  final double minY;
+  final double maxY;
+  final String xLabel;
+  final String yLabel;
+
+  const _BpScatterPainter({
+    required this.items,
+    required this.cs,
+    required this.minX,
+    required this.maxX,
+    required this.minY,
+    required this.maxY,
+    required this.xLabel,
+    required this.yLabel,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const leftPad = 34.0;
+    const rightPad = 8.0;
+    const topPad = 14.0;
+    const bottomPad = 26.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0) return;
+    final rect = Rect.fromLTWH(leftPad, topPad, chartW, chartH);
+
+    double xFor(double v) {
+      final t = ((v - minX) / (maxX - minX)).clamp(0.0, 1.0);
+      return rect.left + t * rect.width;
+    }
+
+    double yFor(double v) {
+      final t = ((v - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      return rect.bottom - t * rect.height;
+    }
+
+    // Ориентиры: X=140 (вертикальная), Y=90 (горизонтальная) — пунктир.
+    final guidePaint = Paint()
+      ..color = cs.onSurfaceVariant.withValues(alpha: 0.35)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    _dashedLine(canvas, guidePaint, Offset(xFor(140), rect.top),
+        Offset(xFor(140), rect.bottom));
+    _dashedLine(canvas, guidePaint, Offset(rect.left, yFor(90)),
+        Offset(rect.right, yFor(90)));
+
+    // Подписи «140» и «90» у осей.
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final tp140 = TextPainter(
+      text: TextSpan(text: '140', style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp140.paint(canvas, Offset(xFor(140) - tp140.width / 2, rect.bottom + 4));
+
+    final tp90 = TextPainter(
+      text: TextSpan(text: '90', style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp90.paint(
+        canvas, Offset(rect.left - tp90.width - 4, yFor(90) - tp90.height / 2));
+
+    // Подписи осей: «сист.» (X, справа внизу), «диаст.» (Y, слева вверху).
+    final tpX = TextPainter(
+      text: TextSpan(text: xLabel, style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tpX.paint(canvas, Offset(rect.right - tpX.width, rect.bottom + 14));
+
+    final tpY = TextPainter(
+      text: TextSpan(text: yLabel, style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tpY.paint(canvas, Offset(rect.left - tpY.width - 4, rect.top - 12));
+
+    // Точки: кружки 4.5 px, cs.primary с alpha 0.8.
+    final pointPaint = Paint()..color = cs.primary.withValues(alpha: 0.8);
+    for (final r in items) {
+      final x = xFor(r.systolic!.toDouble());
+      final y = yFor(r.diastolic!.toDouble());
+      canvas.drawCircle(Offset(x, y), 4.5, pointPaint);
+    }
+  }
+
+  /// Пунктирная линия между двумя точками.
+  void _dashedLine(Canvas canvas, Paint paint, Offset a, Offset b,
+      {double dash = 4, double gap = 3}) {
+    final total = (b - a).distance;
+    if (total <= 0) return;
+    final dir = (b - a) / total;
+    var d = 0.0;
+    while (d < total) {
+      final start = a + dir * d;
+      final end = a + dir * ((d + dash) < total ? (d + dash) : total);
+      canvas.drawLine(start, end, paint);
+      d += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BpScatterPainter old) => true;
 }
 
 /// Диалог записи медкарты: дисциплина, тип, заголовок, заметка.
