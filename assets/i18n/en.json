@@ -1688,7 +1688,7 @@
   "Попал": "Hit",
   "Поперечник": "Diameter",
   "Попробуйте перезагрузить страницу. Если не поможет — очистите данные сайта в настройках браузера.": "Try reloading the page. If that does not help, clear the site data in the browser settings.",
-  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз.": "Ask AI to create a row in your personal miniapps table (see table_docs) and update list by swiping down.",
+  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз. Если строки уже есть, но список пуст — проверьте, что у них owner_id равен вашему id из auth.users: чужие owner_id RLS скрывает.": "Ask AI to create a row in your miniapps table (see table_docs) and swipe down to refresh. If the row exists but list is empty, check that owner_id matches your auth.users ID; other owners are hidden by RLS.",
   "Попросить у собеседника копию вашей переписки (оба должны быть в ней)": "Ask the contact for a copy of your conversation (both must be in it)",
   "Пора есть, утренняя зарядка": "Morning warm‑up ready",
   "Порция по умолчанию, г": "Default portion, g",

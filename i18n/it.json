@@ -1688,7 +1688,7 @@
   "Попал": "Colpo",
   "Поперечник": "Cross",
   "Попробуйте перезагрузить страницу. Если не поможет — очистите данные сайта в настройках браузера.": "Prova a ricaricare la pagina. Se non aiuta — cancella i dati del sito nelle impostazioni del browser.",
-  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз.": "Chiedi all'IA di creare una riga nella tabella miniapps della tua base personale (vedi table_docs) e aggiorna l'elenco con uno swipe verso il basso.",
+  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз. Если строки уже есть, но список пуст — проверьте, что у них owner_id равен вашему id из auth.users: чужие owner_id RLS скрывает.": "Chiedi all'IA di creare una riga nella tabella miniapps della tua personale base (la descrizione della tabella è in table_docs) e aggiorna l'elenco con un swipe verso il basso. Se la riga esiste già, ma l'elenco è vuoto — verifica che il loro owner_id corrisponda al tuo ID da auth.users: gli owner_id diversi sono nascosti da RLS.",
   "Попросить у собеседника копию вашей переписки (оба должны быть в ней)": "Chiedi al contatto una copia della tua conversazione (entrambi devono essere presenti)",
   "Пора есть, утренняя зарядка": "Ora mangia, riscaldamento mattutino",
   "Порция по умолчанию, г": "Porzione di default, g",

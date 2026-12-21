@@ -1688,7 +1688,7 @@
   "Попал": "Treffer",
   "Поперечник": "Durchmesser",
   "Попробуйте перезагрузить страницу. Если не поможет — очистите данные сайта в настройках браузера.": "Lade die Seite neu. Falls das nicht hilft, lösche die Websitedaten in den Browsereinstellungen.",
-  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз.": "Bitte lassen Sie die KI einen Eintrag in der miniapps-Tabelle Ihrer Basis erstellen (Beschreibung in table_docs) und die Liste per Swipe aktualisieren.",
+  "Попросите ИИ создать строку в таблице miniapps вашей личной базы (описание таблицы — в table_docs) и обновите список свайпом вниз. Если строки уже есть, но список пуст — проверьте, что у них owner_id равен вашему id из auth.users: чужие owner_id RLS скрывает.": "Bitte erstellen Sie über die KI einen Eintrag in der miniapps-Tabelle Ihrer privaten DB (Beschreibung in table_docs) und wischen Sie die Liste nach unten, um sie zu aktualisieren. Falls der Eintrag existiert, aber die Liste leer ist, prüfen Sie, dass owner_id Ihres auth.users-Benutzers mit Ihrem ID übereinstimmt; andere owner_id sind durch RLS verborgen.",
   "Попросить у собеседника копию вашей переписки (оба должны быть в ней)": "Den Gesprächspartner um eine Kopie Ihres Chats bitten (beide müssen darin sein)",
   "Пора есть, утренняя зарядка": "Zeit für Morgendliche Aufwärmübung",
   "Порция по умолчанию, г": "Standardportion, g",
