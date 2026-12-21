@@ -344,6 +344,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _TopExercisesCard(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _ActivityBalanceRing(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _RpeZonesCard(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -1627,4 +1629,207 @@ class _ActivityBalanceRingPainter extends CustomPainter {
           .asMap()
           .entries
           .any((e) => e.value.value != segments[e.key].value);
+}
+
+/// План Синего (фаза 4, п. 1.8): RPE-зоны по неделям — stacked-столбцы
+/// подходов (sets) за последние 8 недель (пн–вс). Стек по зоне RPE записи:
+/// «RPE 5–6» (rpe < 7), «RPE 7–8» (7 ≤ rpe < 9), «RPE 9–10» (rpe ≥ 9),
+/// «без RPE» (rpe == null). RPE указан на запись целиком — все её подходы
+/// отнесены к одной зоне. Порог: нужно ≥3 недели с записями, иначе заглушка.
+class _RpeZonesCard extends StatelessWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _RpeZonesCard(
+      {required this.items, required this.theme, required this.cs});
+
+  /// Зоны стека: порядок снизу вверх и в легенде.
+  static const _zones = ['rpe5_6', 'rpe7_8', 'rpe9_10', 'noRpe'];
+
+  String _zoneLabel(String z) => switch (z) {
+        'rpe5_6' => tr('RPE 5–6'),
+        'rpe7_8' => tr('RPE 7–8'),
+        'rpe9_10' => tr('RPE 9–10'),
+        _ => tr('без RPE'),
+      };
+
+  Color _zoneColor(String z) => switch (z) {
+        'rpe5_6' => cs.tertiary,
+        'rpe7_8' => cs.primary,
+        'rpe9_10' => cs.error,
+        _ => cs.outlineVariant.withValues(alpha: 0.6),
+      };
+
+  String _zoneOf(FitnessWorkout w) {
+    final rpe = w.rpe;
+    if (rpe == null) return 'noRpe';
+    if (rpe < 7) return 'rpe5_6';
+    if (rpe < 9) return 'rpe7_8';
+    return 'rpe9_10';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = this.theme;
+    final cs = this.cs;
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    // Последние 8 недель (пн–вс); start — понедельник самой старой недели.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday =
+        DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    const weeks = 8;
+    final start = DateTime(
+        monday.year, monday.month, monday.day - (weeks - 1) * 7);
+
+    // Подходы по зонам RPE для каждой недели + факт наличия записей.
+    final perWeek = <int, Map<String, int>>{
+      for (var i = 0; i < weeks; i++) i: {},
+    };
+    final weekHasRecords = <int, bool>{
+      for (var i = 0; i < weeks; i++) i: false,
+    };
+    for (final w in items) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (d.isBefore(start) || d.isAfter(today)) continue;
+      final idx = d.difference(start).inDays ~/ 7;
+      if (idx < 0 || idx >= weeks) continue;
+      weekHasRecords[idx] = true;
+      final m = perWeek[idx]!;
+      final z = _zoneOf(w);
+      m[z] = (m[z] ?? 0) + w.sets;
+    }
+
+    var weeksWithRecords = 0;
+    var maxTotal = 0;
+    for (var i = 0; i < weeks; i++) {
+      if (weekHasRecords[i] == true) weeksWithRecords++;
+      final total = perWeek[i]!.values.fold<int>(0, (a, b) => a + b);
+      if (total > maxTotal) maxTotal = total;
+    }
+
+    int totalOf(int i) => perWeek[i]!.values.fold<int>(0, (a, b) => a + b);
+
+    /// Короткая дата понедельника недели (dd.MM).
+    String weekLabel(int i) {
+      final mon = DateTime(start.year, start.month, start.day + i * 7);
+      return '${mon.day.toString().padLeft(2, '0')}.'
+          '${mon.month.toString().padLeft(2, '0')}';
+    }
+
+    const barAreaHeight = 62.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('RPE-зоны по неделям (подходы)'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 2),
+        Text(
+          tr('RPE указан на запись целиком — подходы отнесены к её зоне.'),
+          style:
+              theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        if (weeksWithRecords < 3)
+          Text(
+            tr('Мало данных ({n}) недель с тренировками — нужно минимум 3.',
+                {'n': weeksWithRecords}),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
+          )
+        else ...[
+          SizedBox(
+            height: barAreaHeight + 18,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < weeks; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            totalOf(i) > 0 ? '${totalOf(i)}' : '',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 9, color: cs.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 2),
+                          if (totalOf(i) > 0 && maxTotal > 0)
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final z in _zones)
+                                  if ((perWeek[i]![z] ?? 0) > 0)
+                                    Container(
+                                      height: (barAreaHeight *
+                                              (perWeek[i]![z] ?? 0) /
+                                              maxTotal)
+                                          .clamp(2.0, barAreaHeight),
+                                      color: _zoneColor(z),
+                                    ),
+                              ],
+                            )
+                          else
+                            Container(
+                              height: 2,
+                              decoration: BoxDecoration(
+                                color: cs.outlineVariant.withValues(alpha: 0.4),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              for (var i = 0; i < weeks; i++)
+                Expanded(
+                  child: Center(
+                    child: Text(weekLabel(i),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 9, color: cs.onSurfaceVariant)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          children: [
+            for (final z in _zones)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _zoneColor(z),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(_zoneLabel(z),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 9, color: cs.onSurfaceVariant)),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
