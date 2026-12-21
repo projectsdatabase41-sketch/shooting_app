@@ -41,6 +41,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
   NutritionWeekSummary _food = NutritionWeekSummary.empty;
   SelfReportAverages _avg7 = SelfReportAverages.empty;
   SelfReportAverages _avg30 = SelfReportAverages.empty;
+  // План Синего (фаза 1): сырые отметки самочувствия для графиков.
+  List<SelfReport> _reports = const [];
 
   /// Отзыв 18 / ревью Синего: самочувствие — переключатель 7/30 дней,
   /// чтобы не занимать пол-экрана двумя списками.
@@ -66,6 +68,7 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
         from: DateTime.now().subtract(const Duration(days: 6)));
     _avg7 = _self.averages(7);
     _avg30 = _self.averages(30);
+    _reports = _self.list();
   }
 
   // Отзыв 24 (запись 15): в статистике все шкалы «больше звёзд = лучше».
@@ -127,6 +130,7 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
                   : tr('Самочувствие за 7 дней'),
               _show30 ? _avg30 : _avg7,
             ),
+            _WellbeingCharts(reports: _reports, theme: theme, cs: cs),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -516,4 +520,496 @@ class _SelfRadarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SelfRadarPainter old) =>
       old.values != values || old.color != color || old.labels != labels;
+}
+
+/// Точка графика самочувствия: день и значение (шкала 1..5 или индекс 0..100).
+class _ScalePoint {
+  final DateTime day;
+  final double value;
+  const _ScalePoint(this.day, this.value);
+}
+
+/// Композитный индекс самочувствия дня 0–100: среднее нормализованных (v-1)/4
+/// по заполненным шкалам, стресс и боль инвертированы («выше — лучше»).
+/// День считается только если заполнено не меньше 4 из 7 шкал, иначе null.
+double? wellbeingIndexOf(SelfReport r) {
+  var sum = 0.0;
+  var n = 0;
+  for (final k in SelfReport.scales) {
+    final v = r.values[k];
+    if (v == null) continue;
+    n++;
+    final x = SelfReport.invertedScales.contains(k) ? 6 - v : v;
+    sum += (x - 1) / 4;
+  }
+  if (n < 4) return null;
+  return sum / n * 100;
+}
+
+/// План Синего (фаза 1): визуализации самочувствия по самоотчётам —
+/// мини-графики по шкалам, композитный индекс и календарь за 8 недель.
+/// Справочно, не диагноз: это самоотчёт пользователя.
+class _WellbeingCharts extends StatelessWidget {
+  final List<SelfReport> reports;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _WellbeingCharts(
+      {required this.reports, required this.theme, required this.cs});
+
+  static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = _dayOf(now);
+    final start30 = DateTime(today.year, today.month, today.day - 29);
+
+    // Индекс по дням (одна запись на день, но на всякий случай последний wins).
+    final indexByDay = <DateTime, double>{};
+    for (final r in reports) {
+      final idx = wellbeingIndexOf(r);
+      if (idx == null) continue;
+      final d = _dayOf(r.date);
+      if (d.isBefore(start30) || d.isAfter(today)) continue;
+      indexByDay[d] = idx;
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _scalesCard(today, start30),
+      _indexCard(today, start30, indexByDay),
+      _calendarCard(today, indexByDay),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          tr('Справочно, не диагноз. Это самоотчёт.'),
+          style:
+              theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+      ),
+    ]);
+  }
+
+  /// 1) Мини-графики 7 шкал, сетка 2 колонки, последние 30 дней.
+  Widget _scalesCard(DateTime today, DateTime start30) {
+    final minis = <Widget>[
+      for (final k in SelfReport.scales) _miniScale(k, today, start30),
+    ];
+    final rows = <Widget>[];
+    for (var i = 0; i < minis.length; i += 2) {
+      rows.add(Padding(
+        padding: EdgeInsets.only(bottom: i + 2 < minis.length ? 10 : 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: minis[i]),
+            if (i + 1 < minis.length) ...[
+              const SizedBox(width: 10),
+              Expanded(child: minis[i + 1]),
+            ],
+          ],
+        ),
+      ));
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Самочувствие по шкалам'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            for (final r in rows) r,
+            const SizedBox(height: 8),
+            Text(
+              tr('Последние 30 дней. Стресс и боль инвертированы: выше — лучше.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniScale(String key, DateTime today, DateTime start30) {
+    final byDay = <DateTime, double>{};
+    for (final r in reports) {
+      final d = _dayOf(r.date);
+      if (d.isBefore(start30) || d.isAfter(today)) continue;
+      final v = r.values[key];
+      if (v == null) continue;
+      byDay[d] = SelfReport.invertedScales.contains(key)
+          ? (6 - v).toDouble()
+          : v.toDouble();
+    }
+    final points = [
+      for (final e in byDay.entries) _ScalePoint(e.key, e.value)
+    ]..sort((a, b) => a.day.compareTo(b.day));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr(SelfReport.scaleTitles[key] ?? key),
+          style: theme.textTheme.labelMedium),
+      const SizedBox(height: 4),
+      SizedBox(
+        height: 64,
+        width: double.infinity,
+        child: points.length < 2
+            ? Center(
+                child: Text(
+                  tr('Мало данных ({n})', {'n': points.length}),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              )
+            : CustomPaint(
+                painter: _ScaleSparkPainter(
+                  points: points,
+                  start: start30,
+                  color: cs.primary,
+                  grid: cs.outlineVariant,
+                ),
+              ),
+      ),
+    ]);
+  }
+
+  /// 2) Композитный индекс: KPI за 7 дней + линия по дням со скользящим средним.
+  Widget _indexCard(DateTime today, DateTime start30,
+      Map<DateTime, double> indexByDay) {
+    double? avgBetween(DateTime from, DateTime to) {
+      var sum = 0.0;
+      var n = 0;
+      for (final e in indexByDay.entries) {
+        if (e.key.isBefore(from) || e.key.isAfter(to)) continue;
+        sum += e.value;
+        n++;
+      }
+      return n == 0 ? null : sum / n;
+    }
+
+    int countBetween(DateTime from, DateTime to) => indexByDay.keys
+        .where((d) => !d.isBefore(from) && !d.isAfter(to))
+        .length;
+
+    final curFrom = DateTime(today.year, today.month, today.day - 6);
+    final prevFrom = DateTime(today.year, today.month, today.day - 13);
+    final prevTo = DateTime(today.year, today.month, today.day - 7);
+    final curCount = countBetween(curFrom, today);
+    final prevCount = countBetween(prevFrom, prevTo);
+    final curAvg = avgBetween(curFrom, today);
+    final prevAvg = avgBetween(prevFrom, prevTo);
+
+    // Линия индекса по дням и 7-дневное скользящее среднее.
+    final daily = [
+      for (final e in indexByDay.entries) _ScalePoint(e.key, e.value)
+    ]..sort((a, b) => a.day.compareTo(b.day));
+    final average = <_ScalePoint>[];
+    for (var i = 0; i < 30; i++) {
+      final d = DateTime(start30.year, start30.month, start30.day + i);
+      final from = DateTime(d.year, d.month, d.day - 6);
+      var sum = 0.0;
+      var n = 0;
+      for (final e in indexByDay.entries) {
+        if (e.key.isBefore(from) || e.key.isAfter(d)) continue;
+        sum += e.value;
+        n++;
+      }
+      // Скользящее среднее только где в окне >= 4 полных дня, иначе разрыв.
+      if (n >= 4) average.add(_ScalePoint(d, sum / n));
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Индекс самочувствия'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (curCount < 4 || curAvg == null)
+              Text(
+                tr('Мало данных ({n} полных дней)', {'n': curCount}),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              )
+            else
+              Row(children: [
+                Expanded(
+                  child: _kpiMetric(
+                    theme,
+                    tr('{v} / 100', {'v': curAvg.toStringAsFixed(0)}),
+                    tr('Средний индекс за 7 дней'),
+                  ),
+                ),
+                if (prevCount >= 4 && prevAvg != null) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _kpiMetric(
+                      theme,
+                      '${(curAvg - prevAvg) >= 0 ? '+' : ''}${(curAvg - prevAvg).toStringAsFixed(1)}',
+                      tr('дельта к предыдущим 7 дням'),
+                    ),
+                  ),
+                ],
+              ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 120,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _IndexLinePainter(
+                  daily: daily,
+                  average: average,
+                  start: start30,
+                  color: cs.primary,
+                  averageColor: cs.tertiary,
+                  grid: cs.outlineVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr('Дневной индекс 0–100 по заполненным шкалам (день — от 4 из 7 шкал); линия — 7-дневное среднее.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kpiMetric(ThemeData t, String value, String label) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value,
+              style: t.textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          Text(label,
+              style:
+                  t.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+        ],
+      );
+
+  /// 3) Календарь самочувствия: недели x дни недели за 8 недель, цвет — индекс.
+  Widget _calendarCard(DateTime today, Map<DateTime, double> indexByDay) {
+    const weeks = 8;
+    final monday =
+        DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    final start =
+        DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7);
+    final cells = <Widget>[];
+    for (var col = 0; col < weeks; col++) {
+      cells.add(Column(children: [
+        for (var row = 0; row < 7; row++)
+          Padding(
+            padding: const EdgeInsets.all(1.5),
+            child: Builder(builder: (_) {
+              final idx = col * 7 + row;
+              final d = DateTime(start.year, start.month, start.day + idx);
+              final future = d.isAfter(today);
+              final index = indexByDay[d];
+              final Color color;
+              if (future) {
+                color = cs.surface;
+              } else if (index == null) {
+                color = cs.outlineVariant.withValues(alpha: 0.35);
+              } else {
+                // Фиксированная шкала 0–100: alpha 0.2..1 по индексу.
+                color = cs.primary
+                    .withValues(alpha: 0.2 + 0.8 * (index / 100).clamp(0.0, 1.0));
+              }
+              return Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              );
+            }),
+          ),
+      ]));
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Календарь самочувствия'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Row(children: [for (final c in cells) c]),
+            const SizedBox(height: 6),
+            Text(
+              tr('Серый — нет данных; светлее → ярче — ниже → выше индекс.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Мини-график одной шкалы: X — дата (окно 30 дней от start), Y — 1..5.
+/// Линия рвётся, если между соседними записями больше 3 дней.
+class _ScaleSparkPainter extends CustomPainter {
+  _ScaleSparkPainter({
+    required this.points,
+    required this.start,
+    required this.color,
+    required this.grid,
+  });
+
+  final List<_ScalePoint> points;
+  final DateTime start;
+  final Color color;
+  final Color grid;
+
+  static const _days = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padV = 6.0;
+    final h = size.height - padV * 2;
+    double xOf(DateTime d) =>
+        (d.difference(start).inDays + 0.5) / _days * size.width;
+    double yOf(double v) => padV + (5 - v) / 4 * h;
+
+    final gridPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = grid.withValues(alpha: 0.5);
+    for (final v in [1.0, 3.0, 5.0]) {
+      canvas.drawLine(
+          Offset(0, yOf(v)), Offset(size.width, yOf(v)), gridPaint);
+    }
+
+    final linePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = color;
+    final dotPaint = Paint()..color = color;
+
+    final sorted = [...points]..sort((a, b) => a.day.compareTo(b.day));
+    Path? path;
+    DateTime? prev;
+    for (final p in sorted) {
+      final gap = prev == null ? null : p.day.difference(prev).inDays;
+      if (path == null || (gap != null && gap > 3)) {
+        if (path != null) canvas.drawPath(path, linePaint);
+        path = Path()..moveTo(xOf(p.day), yOf(p.value));
+      } else {
+        path.lineTo(xOf(p.day), yOf(p.value));
+      }
+      canvas.drawCircle(Offset(xOf(p.day), yOf(p.value)), 2.2, dotPaint);
+      prev = p.day;
+    }
+    if (path != null) canvas.drawPath(path, linePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScaleSparkPainter old) =>
+      !identical(old.points, points) ||
+      old.start != start ||
+      old.color != color ||
+      old.grid != grid;
+}
+
+/// Линия композитного индекса 0–100 по дням (как мини-графики, разрыв > 3 дней)
+/// плюс 7-дневное скользящее среднее (соединяется только по соседним дням —
+/// где в окне меньше 4 полных дней, линия рвётся).
+class _IndexLinePainter extends CustomPainter {
+  _IndexLinePainter({
+    required this.daily,
+    required this.average,
+    required this.start,
+    required this.color,
+    required this.averageColor,
+    required this.grid,
+  });
+
+  final List<_ScalePoint> daily;
+  final List<_ScalePoint> average;
+  final DateTime start;
+  final Color color;
+  final Color averageColor;
+  final Color grid;
+
+  static const _days = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padV = 6.0;
+    final h = size.height - padV * 2;
+    double xOf(DateTime d) =>
+        (d.difference(start).inDays + 0.5) / _days * size.width;
+    double yOf(double v) => padV + (100 - v) / 100 * h;
+
+    final gridPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = grid.withValues(alpha: 0.5);
+    for (final v in [0.0, 50.0, 100.0]) {
+      canvas.drawLine(
+          Offset(0, yOf(v)), Offset(size.width, yOf(v)), gridPaint);
+    }
+
+    final linePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = color;
+    final dotPaint = Paint()..color = color;
+
+    final sorted = [...daily]..sort((a, b) => a.day.compareTo(b.day));
+    Path? path;
+    DateTime? prev;
+    for (final p in sorted) {
+      final gap = prev == null ? null : p.day.difference(prev).inDays;
+      if (path == null || (gap != null && gap > 3)) {
+        if (path != null) canvas.drawPath(path, linePaint);
+        path = Path()..moveTo(xOf(p.day), yOf(p.value));
+      } else {
+        path.lineTo(xOf(p.day), yOf(p.value));
+      }
+      canvas.drawCircle(Offset(xOf(p.day), yOf(p.value)), 2.2, dotPaint);
+      prev = p.day;
+    }
+    if (path != null) canvas.drawPath(path, linePaint);
+
+    final avgPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = averageColor;
+    final sortedAvg = [...average]..sort((a, b) => a.day.compareTo(b.day));
+    Path? avgPath;
+    DateTime? prevAvg;
+    for (final p in sortedAvg) {
+      final gap = prevAvg == null ? null : p.day.difference(prevAvg).inDays;
+      if (avgPath == null || (gap != null && gap > 1)) {
+        if (avgPath != null) canvas.drawPath(avgPath, avgPaint);
+        avgPath = Path()..moveTo(xOf(p.day), yOf(p.value));
+      } else {
+        avgPath.lineTo(xOf(p.day), yOf(p.value));
+      }
+      prevAvg = p.day;
+    }
+    if (avgPath != null) canvas.drawPath(avgPath, avgPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _IndexLinePainter old) =>
+      !identical(old.daily, daily) ||
+      !identical(old.average, average) ||
+      old.start != start ||
+      old.color != color ||
+      old.averageColor != averageColor ||
+      old.grid != grid;
 }
