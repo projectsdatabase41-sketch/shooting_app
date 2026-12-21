@@ -304,6 +304,23 @@ class _FitnessScreenState extends State<FitnessScreen> {
                       _week.volumeKg > 0 ? _week.volumeKg.toStringAsFixed(0) : (_week.workouts > 0 ? '—' : '0')),
                 ],
               ),
+              // Синйи (отзыв 30b): метрики, которые работают и без веса —
+              // повторы, минуты, sRPE-нагрузка (RPE × минуты) за 7 дней.
+              const SizedBox(height: 6),
+              Row(children: [
+                _metric(
+                    theme,
+                    tr('Повторы'),
+                    '${_items.where((w) => w.occurredAt.isAfter(DateTime.now().subtract(const Duration(days: 7)))).fold<int>(0, (a, w) => a + w.sets * w.reps)}'),
+                _metric(
+                    theme,
+                    tr('Минуты'),
+                    '${_items.where((w) => w.occurredAt.isAfter(DateTime.now().subtract(const Duration(days: 7)))).fold<int>(0, (a, w) => a + (w.durationMin ?? 0))}'),
+                _metric(
+                    theme,
+                    tr('sRPE'),
+                    _items.where((w) => w.occurredAt.isAfter(DateTime.now().subtract(const Duration(days: 7)))).fold<double>(0, (a, w) => a + (w.rpe ?? 0) * (w.durationMin ?? 0)).toStringAsFixed(0)),
+              ]),
               if (_week.sets > 0 && _week.volumeKg <= 0) ...[
                 const SizedBox(height: 6),
                 Text(
@@ -312,10 +329,6 @@ class _FitnessScreenState extends State<FitnessScreen> {
               ],
               // Отзыв 20: график нагрузки по дням (объём в кг).
               const SizedBox(height: 14),
-              Text(tr('Нагрузка по дням, кг'),
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 6),
               _DailyLoadBars(items: _items, theme: theme, cs: cs),
             ],
           ),
@@ -685,14 +698,49 @@ class _TemplatesDialogState extends State<_TemplatesDialog> {
 
 /// Столбики суточного объёма за последние 7 дней (отзыв 20) и средняя
 /// нагрузка — простая «суточная норма» для ориентира.
-class _DailyLoadBars extends StatelessWidget {
+class _DailyLoadBars extends StatefulWidget {
   final List<FitnessWorkout> items;
   final ThemeData theme;
   final ColorScheme cs;
   const _DailyLoadBars({required this.items, required this.theme, required this.cs});
 
   @override
+  State<_DailyLoadBars> createState() => _DailyLoadBarsState();
+}
+
+class _DailyLoadBarsState extends State<_DailyLoadBars> {
+  String? _mode;
+
+  static const _modes = ['tons', 'reps', 'sets', 'srpe', 'min'];
+
+  String _label(String m) => switch (m) {
+        'tons' => tr('Тоннаж, кг'),
+        'reps' => tr('Повторы'),
+        'sets' => tr('Подходы'),
+        'srpe' => tr('sRPE'),
+        _ => tr('Минуты'),
+      };
+
+  double _valueOf(FitnessWorkout w, String m) => switch (m) {
+        'tons' => w.volumeKg,
+        'reps' => (w.sets * w.reps).toDouble(),
+        'sets' => w.sets.toDouble(),
+        'srpe' => (w.rpe ?? 0) * (w.durationMin ?? 0),
+        _ => (w.durationMin ?? 0).toDouble(),
+      };
+
+  String get _effectiveMode {
+    if (_mode != null) return _mode!;
+    if (widget.items.isEmpty) return 'reps';
+    final weighted = widget.items.where((w) => w.weightKg > 0).length;
+    return weighted * 2 < widget.items.length ? 'reps' : 'tons';
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final cs = widget.cs;
+    final mode = _effectiveMode;
     final now = DateTime.now();
     final days = <DateTime>[];
     final values = <double>[];
@@ -700,10 +748,10 @@ class _DailyLoadBars extends StatelessWidget {
       final d = DateTime(now.year, now.month, now.day - i);
       days.add(d);
       var sum = 0.0;
-      for (final w in items) {
+      for (final w in widget.items) {
         final t = w.occurredAt;
         if (t.year == d.year && t.month == d.month && t.day == d.day) {
-          sum += w.volumeKg;
+          sum += _valueOf(w, mode);
         }
       }
       values.add(sum);
@@ -714,6 +762,23 @@ class _DailyLoadBars extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(tr('Нагрузка по дням'),
+            style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        // Синйи (отзыв 30b): переключатель метрики — тоннаж, повторы, подходы,
+        // sRPE (RPE×мин), минуты. Дефолт — по составу данных: если больше
+        // половины записей своим весом (weight=0), показываем повторы.
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final m in _modes)
+            ChoiceChip(
+              label: Text(_label(m), style: const TextStyle(fontSize: 11)),
+              selected: m == mode,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => setState(() => _mode = m),
+            ),
+        ]),
+        const SizedBox(height: 8),
         SizedBox(
           height: 92,
           child: Row(
@@ -726,7 +791,10 @@ class _DailyLoadBars extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text(values[i] > 0 ? values[i].toStringAsFixed(0) : '',
+                        Text(
+                            values[i] > 0
+                                ? values[i].toStringAsFixed(values[i] >= 100 ? 0 : 1)
+                                : '',
                             style: theme.textTheme.labelSmall
                                 ?.copyWith(fontSize: 9, color: cs.onSurfaceVariant)),
                         const SizedBox(height: 2),
@@ -763,9 +831,17 @@ class _DailyLoadBars extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          tr('Средняя нагрузка за день: {v} кг', {'v': avg.toStringAsFixed(0)}),
+          tr('Средняя нагрузка за день: {v}', {
+            'v': avg.toStringAsFixed(avg >= 100 ? 0 : 1),
+          }),
           style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
         ),
+        if (mode == 'tons' && widget.items.any((w) => w.weightKg <= 0)) ...[
+          const SizedBox(height: 2),
+          Text(
+              tr('Упражнения своим весом (вес 0) в тоннаж не входят — смотрите «Повторы» или «Подходы».'),
+              style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+        ],
       ],
     );
   }
