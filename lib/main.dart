@@ -574,19 +574,32 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   ///
   /// На Windows и Android вызов ничего не делает — там sqlite пишет в
   /// файл сам.
-  @override
   /// Отзыв 27/29: в полноэкранном режиме при выезде клавиатуры Android
   /// показывает системные полосы — поверх приложения появляется белая полоса
   /// (сначала внизу, при открытии клавиатуры переезжает на место шторки).
   /// Как только меняются системные отступы (клавиатура открылась/закрылась),
   /// ещё раз прячем полосы: immersiveSticky. Возврат в обычный режим —
   /// FullscreenMode.apply(false) из настроек.
+  /// Видна ли сейчас клавиатура (последнее известное состояние по метрикам).
+  bool _imeVisible = false;
+
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
-    // Отзыв 30 (разбор Синего): НЕ переприменяем immersiveSticky на каждое
-    // изменение метрик. Повторные reapply вместе с ресайзом окна под IME
-    // дёргали нативную поверхность FlutterView — отсюда белая полоса.
+    // Отзыв 30 (Синий): в полноэкранном режиме при открытой клавиатуре
+    // immersiveSticky конфликтует с IME — нативная поверхность даёт белую
+    // полосу. Пока клавиатура видна, работаем в edgeToEdge (полосы
+    // прозрачные, контент под ними), после закрытия — снова immersiveSticky.
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    final ime = (view?.viewInsets.bottom ?? 0) > 0;
+    if (ime == _imeVisible) return;
+    _imeVisible = ime;
+    if (!FullscreenMode.active.value || kIsWeb) return;
+    if (ime) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    } else {
+      unawaited(FullscreenMode.reapply());
+    }
   }
 
   @override
