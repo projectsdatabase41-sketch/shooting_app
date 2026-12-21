@@ -198,6 +198,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _MedicationGanttCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _IcdFrequencyCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -715,6 +717,136 @@ class _DisciplineFrequencyCard extends StatelessWidget {
               ),
               child: FractionallySizedBox(
                 widthFactor: count / max,
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+}
+
+/// План Синего (медкарта, фаза 2, п. 3.2): «Частота по МКБ-10» —
+/// горизонтальные полосы по кодам МКБ-10 (trim, верхний регистр), топ-10 +
+/// «прочее». Записи без кода — отдельная строка «без кода» (не теряются),
+/// но в порог не входят. Меньше 5 записей с кодом — заглушка; когда записей
+/// нет вообще — карточка скрыта. Только самонаблюдение, не диагноз.
+class _IcdFrequencyCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _IcdFrequencyCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final counts = <String, int>{};
+    var withCode = 0;
+    var noCode = 0;
+    for (final r in items) {
+      final code = r.icd10?.trim();
+      if (code == null || code.isEmpty) {
+        noCode++;
+        continue;
+      }
+      withCode++;
+      final key = code.toUpperCase();
+      counts.update(key, (v) => v + 1, ifAbsent: () => 1);
+    }
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    // Топ-10 по убыванию + «прочее» за остаток; «без кода» — отдельная
+    // строка в том же списке (свой столбец, записи не выбрасываются).
+    final entries = counts.entries.toList();
+    if (noCode > 0) entries.add(MapEntry(tr('без кода'), noCode));
+    entries.sort((a, b) => b.value.compareTo(a.value));
+    final top = entries.take(10).toList();
+    final rest = entries.skip(10).fold<int>(0, (a, e) => a + e.value);
+    // Максимум среди всех видимых строк, включая «прочее», иначе полоса
+    // «прочего» (сумма остатка) могла бы превысить ширину трека.
+    var max = entries.isEmpty ? 0 : entries.first.value;
+    if (rest > max) max = rest;
+
+    // Карточка без переопределения color: стандартный тон Card
+    // контрастирует с треком полосы surfaceContainerHighest (как в
+    // _DisciplineFrequencyCard).
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Частота по МКБ-10'), style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Диагнозы и заключения с кодом и без'), style: dimStyle),
+            const SizedBox(height: 10),
+            if (withCode < 5)
+              Text(
+                tr(
+                    'Мало данных ({n}). Нужно минимум 5 записей с кодом МКБ-10.',
+                    {'n': withCode}),
+                style: bodyDim,
+              )
+            else ...[
+              for (var i = 0; i < top.length; i++) ...[
+                _barRow(top[i].key, top[i].value, max),
+                if (i < top.length - 1 || rest > 0) const SizedBox(height: 6),
+              ],
+              if (rest > 0) _barRow(tr('Прочее'), rest, max),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Строка кода МКБ-10 (или «без кода»): название (ellipsis), полоса
+  /// пропорциональной ширины на треке и число записей справа — как в
+  /// _DisciplineFrequencyCard.
+  Widget _barRow(String name, int count, int max) => Row(
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              height: 20,
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: FractionallySizedBox(
+                widthFactor: max == 0 ? 0 : count / max,
                 alignment: Alignment.centerLeft,
                 child: Container(
                   decoration: BoxDecoration(
