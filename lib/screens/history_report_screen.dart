@@ -986,9 +986,6 @@ class _StpByShotsPainter extends CustomPainter {
 
     // Точки СТП: для каждого выстрела — накопленное среднее (x, y).
     final tracks = <List<Offset>>[];
-    // Центр графика — центр мишени (0,0), масштаб — по размеру мишени, а не
-    // под разброс СТП (иначе группа у центра всегда выглядела бы у края).
-    final far = radiusMm > 0.5 ? radiusMm : 100.0;
     for (final shots in series) {
       final track = <Offset>[];
       double sx = 0, sy = 0;
@@ -1002,6 +999,14 @@ class _StpByShotsPainter extends CustomPainter {
       if (track.isNotEmpty) tracks.add(track);
     }
     if (tracks.isEmpty) return;
+    // Отзыв 30 №14: масштаб — под фактический разброс СТП (огромный зум),
+    // иначе у центра всё сливалось в одну точку. Центр — центр мишени (0,0).
+    var far = 0.5;
+    for (final tr in tracks) {
+      for (final p in tr) {
+        far = math.max(far, math.max(p.dx.abs(), p.dy.abs()));
+      }
+    }
     final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
     for (var s = 0; s < tracks.length; s++) {
       final track = tracks[s];
