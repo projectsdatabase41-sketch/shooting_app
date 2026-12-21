@@ -304,6 +304,9 @@ class _FitnessScreenState extends State<FitnessScreen> {
                       _week.volumeKg > 0 ? _week.volumeKg.toStringAsFixed(0) : (_week.workouts > 0 ? '—' : '0')),
                 ],
               ),
+              const SizedBox(height: 4),
+              Text(_weekDelta(_items),
+                  style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
               // Синйи (отзыв 30b): метрики, которые работают и без веса —
               // повторы, минуты, sRPE-нагрузка (RPE × минуты) за 7 дней.
               const SizedBox(height: 6),
@@ -330,6 +333,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               // Отзыв 20: график нагрузки по дням (объём в кг).
               const SizedBox(height: 14),
               _DailyLoadBars(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _ActivityHeatmap(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -698,6 +703,22 @@ class _TemplatesDialogState extends State<_TemplatesDialog> {
 
 /// Столбики суточного объёма за последние 7 дней (отзыв 20) и средняя
 /// нагрузка — простая «суточная норма» для ориентира.
+/// Дельта подходов за 7 дней к предыдущим 7 (план Синего, фаза 1).
+String _weekDelta(List<FitnessWorkout> items) {
+  final now = DateTime.now();
+  final from = now.subtract(const Duration(days: 7));
+  final prevFrom = now.subtract(const Duration(days: 14));
+  int sets(Iterable<FitnessWorkout> ws) => ws.fold<int>(0, (a, w) => a + w.sets);
+  final cur = sets(items.where((w) => w.occurredAt.isAfter(from)));
+  final prev = sets(items.where(
+      (w) => w.occurredAt.isAfter(prevFrom) && !w.occurredAt.isAfter(from)));
+  final d = cur - prev;
+  if (d == 0) return tr('Подходов: столько же, сколько за прошлую неделю');
+  return d > 0
+      ? tr('Подходов на {n} больше, чем за прошлую неделю', {'n': d})
+      : tr('Подходов на {n} меньше, чем за прошлую неделю', {'n': -d});
+}
+
 class _DailyLoadBars extends StatefulWidget {
   final List<FitnessWorkout> items;
   final ThemeData theme;
@@ -842,6 +863,77 @@ class _DailyLoadBarsState extends State<_DailyLoadBars> {
               tr('Упражнения своим весом (вес 0) в тоннаж не входят — смотрите «Повторы» или «Подходы».'),
               style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
         ],
+      ],
+    );
+  }
+}
+
+/// Синйи (отзыв 30b, фаза 2): heatmap-календарь активности за 8 недель —
+/// столбцы = недели (пн сверху), цвет = подходы за день (4 градации).
+class _ActivityHeatmap extends StatelessWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _ActivityHeatmap({required this.items, required this.theme, required this.cs});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    const weeks = 8;
+    final start = DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7);
+    final byDay = <int, int>{};
+    for (final w in items) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (d.isBefore(start) || d.isAfter(today)) continue;
+      final key = d.difference(start).inDays;
+      byDay[key] = (byDay[key] ?? 0) + w.sets;
+    }
+    final maxV = byDay.values.fold<int>(0, (a, b) => b > a ? b : a);
+    final cells = <Widget>[];
+    for (var col = 0; col < weeks; col++) {
+      cells.add(Column(children: [
+        for (var row = 0; row < 7; row++)
+          Padding(
+            padding: const EdgeInsets.all(1.5),
+            child: Builder(builder: (_) {
+              final idx = col * 7 + row;
+              final d = DateTime(start.year, start.month, start.day + idx);
+              final future = d.isAfter(today);
+              final v = byDay[idx] ?? 0;
+              Color color;
+              if (future) {
+                color = cs.surface;
+              } else if (v == 0) {
+                color = cs.outlineVariant.withValues(alpha: 0.35);
+              } else {
+                final k = maxV <= 0 ? 1.0 : v / maxV;
+                color = cs.primary.withValues(alpha: 0.25 + 0.75 * k);
+              }
+              return Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              );
+            }),
+          ),
+      ]));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Активность за 8 недель (подходы)'),
+            style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        Row(children: [for (final c in cells) c]),
+        const SizedBox(height: 4),
+        Text(tr('Светлее — меньше подходов, ярче — больше; серый — без записей.'),
+            style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
       ],
     );
   }
