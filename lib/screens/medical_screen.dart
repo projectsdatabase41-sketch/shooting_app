@@ -196,6 +196,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _MedicalHeatmapCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _MedicationGanttCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -1541,4 +1543,278 @@ class _MedicalHeatmapCard extends StatelessWidget {
     ];
     return Row(children: columns);
   }
+}
+
+/// Курс назначений для Gantt-таймлайна: группа записей с одинаковыми
+/// title + dose. Начало — самая ранняя occurredAt, длительность —
+/// максимальный durationDays среди записей группы (null, если ни одна
+/// запись длительность не указала).
+class _Course {
+  final String label;
+  DateTime start;
+  int? durationDays;
+
+  _Course({
+    required this.label,
+    required this.start,
+    this.durationDays,
+  });
+}
+
+/// План Синего (медкарта, фаза 2, п. 2.1): карточка «Курсы назначений» —
+/// Gantt-таймлайн курсов приёма (kind == medication). Группировка по
+/// title + dose: одинаковые строки — один курс. Если курсов < 2 —
+/// карточка не рисуется (список назначений уже есть в медкарте).
+/// Только самонаблюдение, не диагноз.
+class _MedicationGanttCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _MedicationGanttCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  static List<_Course> _courses(List<HealthRecord> items) {
+    final map = <String, _Course>{};
+    for (final r in items) {
+      if (r.kind != MedicalKind.medication) continue;
+      final key = '${r.title}\u0001${r.dose ?? ''}';
+      final label = (r.dose == null || r.dose!.isEmpty)
+          ? r.title
+          : '${r.title} · ${r.dose}';
+      final existing = map[key];
+      if (existing == null) {
+        map[key] = _Course(
+          label: label,
+          start: r.occurredAt,
+          durationDays: r.durationDays,
+        );
+      } else {
+        if (r.occurredAt.isBefore(existing.start)) {
+          existing.start = r.occurredAt;
+        }
+        final d = r.durationDays;
+        if (d != null &&
+            (existing.durationDays == null || d > existing.durationDays!)) {
+          existing.durationDays = d;
+        }
+      }
+    }
+    final result = map.values.toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final courses = _courses(items);
+    if (courses.length < 2) return const SizedBox.shrink();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    // Диапазон оси X: от самой ранней occurredAt до max(сегодня,
+    // конец курса) + запас пару дней.
+    var minDate = courses.first.start;
+    var maxDate = today;
+    for (final c in courses) {
+      if (c.start.isBefore(minDate)) minDate = c.start;
+      if (c.start.isAfter(maxDate)) maxDate = c.start;
+      final d = c.durationDays;
+      if (d != null) {
+        final end = c.start.add(Duration(days: d));
+        if (end.isAfter(maxDate)) maxDate = end;
+      }
+    }
+    maxDate = maxDate.add(const Duration(days: 2));
+    final startDate = DateTime(minDate.year, minDate.month, minDate.day);
+    final endDate = DateTime(maxDate.year, maxDate.month, maxDate.day);
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+
+    const rowHeight = 26.0;
+    const topPad = 16.0; // место для подписи «сегодня» над линией
+    const bottomPad = 20.0; // подписи дат dd.MM под осью
+    final chartHeight = topPad + courses.length * rowHeight + bottomPad;
+
+    final hasNoDuration = courses.any((c) => c.durationDays == null);
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Курсы назначений'), style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Справочно, не диагноз.'), style: dimStyle),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: chartHeight,
+              child: CustomPaint(
+                painter: _MedicationGanttPainter(
+                  courses: courses,
+                  cs: cs,
+                  startDate: startDate,
+                  endDate: endDate,
+                  today: today,
+                  rowHeight: rowHeight,
+                  topPad: topPad,
+                  bottomPad: bottomPad,
+                ),
+              ),
+            ),
+            if (hasNoDuration) ...[
+              const SizedBox(height: 4),
+              Text(tr('Кружок — длительность не указана'), style: dimStyle),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Painter для Gantt-таймлайна курсов назначений: X — дата, Y — строки
+/// курсов (подпись слева, ellipsis). Полоса от начала до начала +
+/// durationDays: активный курс (сегодня внутри) — насыщенный cs.primary,
+/// завершённый — alpha 0.35. durationDays == null — кружок в дате начала.
+/// Вертикальная линия «сегодня» — тонкая, cs.error alpha 0.4.
+class _MedicationGanttPainter extends CustomPainter {
+  final List<_Course> courses;
+  final ColorScheme cs;
+  final DateTime startDate;
+  final DateTime endDate;
+  final DateTime today;
+  final double rowHeight;
+  final double topPad;
+  final double bottomPad;
+
+  const _MedicationGanttPainter({
+    required this.courses,
+    required this.cs,
+    required this.startDate,
+    required this.endDate,
+    required this.today,
+    required this.rowHeight,
+    required this.topPad,
+    required this.bottomPad,
+  });
+
+  static const double labelWidth = 116;
+  static const double rightPad = 8;
+  static const double barHeight = 12;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const chartLeft = labelWidth;
+    final chartW = size.width - labelWidth - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0 || courses.isEmpty) return;
+    final rect = Rect.fromLTWH(chartLeft, topPad, chartW, chartH);
+
+    double clampX(double x) {
+      if (x < rect.left) return rect.left;
+      if (x > rect.right) return rect.right;
+      return x;
+    }
+
+    final firstMs = startDate.millisecondsSinceEpoch;
+    final lastMs = endDate.millisecondsSinceEpoch;
+    final spanMs = lastMs - firstMs;
+    final effectiveSpan = spanMs == 0 ? 1 : spanMs;
+    double xFor(DateTime t) {
+      final dt = t.millisecondsSinceEpoch - firstMs;
+      return rect.left + (dt / effectiveSpan) * rect.width;
+    }
+
+    // Вертикальная линия «сегодня» + подпись сверху.
+    final todayX = xFor(today);
+    if (todayX >= rect.left && todayX <= rect.right) {
+      final todayPaint = Paint()
+        ..color = cs.error.withValues(alpha: 0.4)
+        ..strokeWidth = 1;
+      canvas.drawLine(
+          Offset(todayX, rect.top), Offset(todayX, rect.bottom), todayPaint);
+      final todayStyle = TextStyle(
+          color: cs.error.withValues(alpha: 0.7), fontSize: 9, height: 1);
+      final todayTp = TextPainter(
+        text: TextSpan(text: tr('сегодня'), style: todayStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      var labelX = todayX - todayTp.width / 2;
+      if (labelX < rect.left) labelX = rect.left;
+      if (labelX + todayTp.width > rect.right) {
+        labelX = rect.right - todayTp.width;
+      }
+      todayTp.paint(canvas, Offset(labelX, rect.top - todayTp.height - 2));
+    }
+
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 10, height: 1);
+    final barActive = Paint()..color = cs.primary;
+    final barDim = Paint()..color = cs.primary.withValues(alpha: 0.35);
+    final dotPaint = Paint()..color = cs.primary.withValues(alpha: 0.7);
+
+    final n = courses.length;
+    for (var i = 0; i < n; i++) {
+      final c = courses[i];
+      final rowCenterY = rect.top + rowHeight * i + rowHeight / 2;
+
+      // Подпись строки слева (ellipsis).
+      final tp = TextPainter(
+        text: TextSpan(text: c.label, style: labelStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: labelWidth - 8);
+      tp.paint(canvas, Offset(0, rowCenterY - tp.height / 2));
+
+      final d = c.durationDays;
+      if (d == null) {
+        // Кружок — длительность не указана.
+        final x = clampX(xFor(c.start));
+        canvas.drawCircle(Offset(x, rowCenterY), 4, dotPaint);
+      } else {
+        final start = DateTime(c.start.year, c.start.month, c.start.day);
+        final end = start.add(Duration(days: d));
+        final x1 = clampX(xFor(start));
+        var x2 = clampX(xFor(end));
+        if (x2 - x1 < 2) x2 = x1 + 2; // минимальная видимая ширина
+        final isActive = !today.isBefore(start) && !today.isAfter(end);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(x1, rowCenterY - barHeight / 2,
+                x2, rowCenterY + barHeight / 2),
+            const Radius.circular(4),
+          ),
+          isActive ? barActive : barDim,
+        );
+      }
+    }
+
+    // Подписи дат под осью: первая и последняя (dd.MM).
+    final dateStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final firstTp = TextPainter(
+      text: TextSpan(text: _fmtDayMonth(startDate), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(rect.left, rect.bottom + 4));
+    final lastTp = TextPainter(
+      text: TextSpan(text: _fmtDayMonth(endDate), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas, Offset(rect.right - lastTp.width, rect.bottom + 4));
+  }
+
+  @override
+  bool shouldRepaint(covariant _MedicationGanttPainter old) => true;
 }
