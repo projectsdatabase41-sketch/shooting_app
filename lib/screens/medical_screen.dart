@@ -194,6 +194,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               ],
               _BpScatterCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _MedicalHeatmapCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -1425,5 +1427,118 @@ class _RecordDialogState extends State<_RecordDialog> {
         FilledButton(onPressed: _save, child: Text(tr('Сохранить'))),
       ],
     );
+  }
+}
+
+/// План Синего (медкарта, фаза 2, п. 3.4): heatmap-календарь активности
+/// за 8 недель — столбцы = недели (пн сверху, 7 строк), цвет ячейки =
+/// число записей медкарты за день (все типы). Только самонаблюдение.
+class _MedicalHeatmapCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _MedicalHeatmapCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  /// Градации primary: 1 запись — alpha 0.25; 2–3 — 0.5; 4+ — 0.85→1
+  /// (4 → 0.85, 5 → 0.90, 6 → 0.95, 7+ → 1).
+  static double _alphaFor(int v) {
+    if (v == 1) return 0.25;
+    if (v <= 3) return 0.5;
+    final t = (v - 4) / 3;
+    return 0.85 + 0.15 * (t > 1 ? 1.0 : t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final total = items.length;
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Активность медкарты за 8 недель'), style: titleStyle),
+            const SizedBox(height: 8),
+            if (total < 10)
+              Text(
+                tr('Мало данных ({n}) для календаря — нужно минимум 10 записей.',
+                    {'n': total}),
+                style: bodyDim,
+              )
+            else ...[
+              _grid(),
+              const SizedBox(height: 4),
+              Text(
+                tr('Серый — нет записей; светлее → ярче — меньше → больше'),
+                style: dimStyle,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Сетка 8 недель × 7 дней: столбцы — недели, заканчивая текущей;
+  /// строка 0 — понедельник. Будущие дни не рисуются (цвет surface).
+  Widget _grid() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday =
+        DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    const weeks = 8;
+    final start =
+        DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7);
+    final byDay = <int, int>{};
+    for (final r in items) {
+      final t = r.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (d.isBefore(start) || d.isAfter(today)) continue;
+      final key = d.difference(start).inDays;
+      byDay[key] = (byDay[key] ?? 0) + 1;
+    }
+    final columns = <Widget>[
+      for (var col = 0; col < weeks; col++)
+        Column(children: [
+          for (var row = 0; row < 7; row++)
+            Padding(
+              padding: const EdgeInsets.all(1.5),
+              child: Builder(builder: (_) {
+                final idx = col * 7 + row;
+                final d = DateTime(start.year, start.month, start.day + idx);
+                final future = d.isAfter(today);
+                final v = byDay[idx] ?? 0;
+                final color = future
+                    ? cs.surface
+                    : v == 0
+                        ? cs.outlineVariant.withValues(alpha: 0.35)
+                        : cs.primary.withValues(alpha: _alphaFor(v));
+                return Container(
+                  width: 13,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }),
+            ),
+        ]),
+    ];
+    return Row(children: columns);
   }
 }
