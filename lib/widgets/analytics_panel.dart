@@ -315,6 +315,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   }
 
   Widget _tiles(BuildContext context, ShotAnalytics a, Color accent) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     // Отзыв владельца 22.11, пункт 5: плитки «Выстрелов» больше нет — она
     // повторяла размер среза, который и так виден по графикам. Три
     // оставшиеся плитки идут 2 + 1: три в ряд на телефоне не помещаются
@@ -355,6 +357,23 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
                 icon: Icons.control_camera_outlined,
                 label: tr('Отклонение СТП'),
                 value: mixedFacesNote != null ? '—' : _meanXyText(a),
+                // Отзыв 30: стрелка направления — цветом кнопок и по часам
+                // (шаг 1 час), а не emoji-стрелкой в тексте.
+                valueWidget: mixedFacesNote != null
+                    ? null
+                    : Row(mainAxisSize: MainAxisSize.min, children: [
+                        Transform.rotate(
+                          angle: math.atan2(a.meanPoint.dx, -a.meanPoint.dy),
+                          child: Icon(Icons.north, size: 20, color: cs.primary),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(_meanXyText(a),
+                            style: theme.textTheme.headlineMedium?.copyWith(color: accent)),
+                        const SizedBox(width: 6),
+                        Text('${_clockHour(a.meanPoint)} ч',
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(color: cs.onSurfaceVariant)),
+                      ]),
                 // Под цифрами — «X / Y», а не словами: порядок величин
                 // важнее их пересказа, а сторону показывает стрелка
                 // рядом с числами.
@@ -380,9 +399,9 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
       return '0.0';
     }
 
-    final arrow = directionArrow(a.meanPoint);
-    final xy = '${v(a.meanPoint.dx)} / ${v(a.meanPoint.dy)}';
-    return arrow == null ? xy : '$xy $arrow';
+    // Отзыв 30: без emoji-стрелки — направление рисует виджет-стрелка в
+    // плитке «Отклонение СТП» (цвет кнопок, часы с шагом 1 час).
+    return '${v(a.meanPoint.dx)} / ${v(a.meanPoint.dy)}';
   }
 
   /// Строки гистограммы: обычно по габаритам, а если все выстрелы легли
@@ -426,7 +445,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        row(tr('Смещение СТП'), _offsetText(a), color: accent),
+        // Отзыв 30: стрелка цвета кнопок и часы вместо emoji-стрелки.
+        _offsetRow(context, a, accent),
         // «Средний разброс» был размытым термином: под разбросом
         // понимают и это, и поперечник. Радиус СТП (Mean Radius) —
         // общепринятое название именно этой величины.
@@ -442,10 +462,41 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
     );
   }
 
-  String _offsetText(ShotAnalytics a) {
-    final mm = a.meanOffsetMm.toStringAsFixed(1);
-    final dir = directionArrow(a.meanPoint);
-    return dir == null ? tr('{mm} мм', {'mm': mm}) : tr('{mm} мм {dir}', {'mm': mm, 'dir': dir});
+  /// Час направления смещения СТП (1..12, 12 — вверх), шаг — 1 час.
+  int _clockHour(Offset mm) {
+    final deg = math.atan2(mm.dx, mm.dy) * 180 / math.pi;
+    final h = ((deg < 0 ? deg + 360 : deg) / 30).round() % 12;
+    return h == 0 ? 12 : h;
+  }
+
+  Widget _offsetRow(BuildContext context, ShotAnalytics a, Color accent) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final mm = a.meanOffsetMm;
+    final txt = tr('{p} мм', {'p': mm.toStringAsFixed(1)});
+    final zero = mm < 0.05;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(tr('Смещение СТП'), style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Transform.rotate(
+                angle: math.atan2(a.meanPoint.dx, -a.meanPoint.dy),
+                child: Icon(Icons.north, size: 16, color: cs.primary),
+              ),
+              const SizedBox(width: 4),
+              Text(zero ? txt : '$txt · ${_clockHour(a.meanPoint)} ч',
+                  style: theme.textTheme.titleSmall?.copyWith(color: accent)),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   String _groupSubtitle(ShotAnalytics a) {
@@ -453,8 +504,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
     final base = spread == null
         ? tr('Кольца: радиус СТП и половина попаданий')
         : tr('Пунктир — поперечник {p} мм', {'p': spread.toStringAsFixed(1)});
-    final dir = directionArrow(a.meanPoint);
-    return dir == null ? base : tr('{base} · снос {dir}', {'base': base, 'dir': dir});
+    if (a.meanOffsetMm < 0.05) return base;
+    return tr('{base} · снос {h} ч', {'base': base, 'h': _clockHour(a.meanPoint)});
   }
 
   /// Нижняя граница гистограммы: показываем до самого низкого габарита,

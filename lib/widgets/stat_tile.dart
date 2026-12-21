@@ -13,6 +13,10 @@ class StatTile extends StatelessWidget {
   final String label;
   final String value;
 
+  /// Готовое значение-виджет (например, «Отклонение СТП» со стрелкой-иконкой
+  /// направления в цвете кнопок). Если задано — рисуется вместо [value].
+  final Widget? valueWidget;
+
   /// Вторая строка мелким шрифтом под значением: «мин 9.4 · макс 10.8»,
   /// «218 целыми». Крупное число отвечает на вопрос сразу, уточнение
   /// стоит рядом и не спорит с ним за внимание.
@@ -27,6 +31,7 @@ class StatTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.valueWidget,
     this.hint,
     this.accent = false,
   });
@@ -69,10 +74,11 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                style: theme.textTheme.headlineMedium?.copyWith(color: valueColor),
-              ),
+              child: valueWidget ??
+                  Text(
+                    value,
+                    style: theme.textTheme.headlineMedium?.copyWith(color: valueColor),
+                  ),
             ),
             if (hint != null) ...[
               const SizedBox(height: 4),
