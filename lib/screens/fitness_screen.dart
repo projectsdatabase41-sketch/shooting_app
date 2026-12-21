@@ -339,6 +339,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _ExerciseProgressCard(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _ActivityTypeBars(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _TopExercisesCard(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -1323,6 +1325,130 @@ class _ActivityTypeBars extends StatelessWidget {
                 ),
             ],
           ),
+        ],
+      ],
+    );
+  }
+}
+
+/// План Синего (фаза 4): топ-6 упражнений за 30 дней по названию
+/// (FitnessWorkout.title) — горизонтальные полосы, ширина пропорциональна
+/// значению. Метрика: подходы (по умолчанию), повторы (sets×reps) или
+/// тоннаж (volumeKg, только записи с весом > 0).
+class _TopExercisesCard extends StatefulWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _TopExercisesCard(
+      {required this.items, required this.theme, required this.cs});
+
+  @override
+  State<_TopExercisesCard> createState() => _TopExercisesCardState();
+}
+
+class _TopExercisesCardState extends State<_TopExercisesCard> {
+  String _mode = 'sets';
+
+  static const _modes = ['sets', 'reps', 'tons'];
+
+  String _label(String m) => switch (m) {
+        'reps' => tr('Повторы'),
+        'tons' => tr('Тоннаж'),
+        _ => tr('Подходы'),
+      };
+
+  double _valueOf(FitnessWorkout w, String m) => switch (m) {
+        'reps' => (w.sets * w.reps).toDouble(),
+        'tons' => w.volumeKg,
+        _ => w.sets.toDouble(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final cs = widget.cs;
+    final from = DateTime.now().subtract(const Duration(days: 30));
+    final recent = widget.items
+        .where((w) => w.occurredAt.isAfter(from))
+        .where((w) => _mode != 'tons' || w.weightKg > 0)
+        .toList();
+    if (recent.isEmpty) return const SizedBox.shrink();
+
+    final totals = <String, double>{};
+    for (final w in recent) {
+      totals.update(w.title, (old) => old + _valueOf(w, _mode),
+          ifAbsent: () => _valueOf(w, _mode));
+    }
+    final top = totals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top6 = top.take(6).toList();
+    final maxV = top6.first.value;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Топ упражнений за 30 дней'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final m in _modes)
+            ChoiceChip(
+              label: Text(_label(m), style: const TextStyle(fontSize: 11)),
+              selected: m == _mode,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => setState(() => _mode = m),
+            ),
+        ]),
+        if (_mode == 'tons') ...[
+          const SizedBox(height: 4),
+          Text(
+            tr('Только упражнения с весом — свой вес в тоннаж не входит'),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ],
+        const SizedBox(height: 8),
+        for (final e in top6) ...[
+          Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Text(e.key,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 5,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: maxV <= 0
+                        ? 0
+                        : ((e.value / maxV).clamp(0.0, 1.0)).toDouble(),
+                    child: Container(
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: cs.primary,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 48,
+                child: Text(e.value.toStringAsFixed(0),
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
         ],
       ],
     );
