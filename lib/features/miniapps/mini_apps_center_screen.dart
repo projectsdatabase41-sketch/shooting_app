@@ -301,7 +301,11 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
 
     for (final item in _catalog) {
       final local = installed[item.id];
-      final hasUpdate = local != null && local.codeHash != item.codeHash;
+      // Обновление — не только новый код: права (permissions) тоже часть
+      // строки. Если пользователь/ИИ добавил mini-app права (mic, sensors,
+      // hosts, …) без правки HTML, установленная копия всё равно должна
+      // предложить обновиться — иначе мост откажет «Нет разрешения».
+      final hasUpdate = local != null && miniAppNeedsUpdate(local, item);
       final busy = _busy.contains(item.id);
       final status = local == null
           ? tr('не установлено')

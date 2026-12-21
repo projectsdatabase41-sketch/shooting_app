@@ -214,6 +214,7 @@ class MiniAppSummary {
   final String icon;
   final int version;
   final String codeHash;
+  final MiniAppPermissions permissions;
   final String updatedAt;
 
   const MiniAppSummary({
@@ -222,6 +223,7 @@ class MiniAppSummary {
     required this.icon,
     required this.version,
     required this.codeHash,
+    this.permissions = const MiniAppPermissions(),
     required this.updatedAt,
   });
 
@@ -235,7 +237,16 @@ class MiniAppSummary {
       icon: '${j['icon'] ?? ''}',
       version: intOf(j['version']),
       codeHash: '${j['code_hash'] ?? ''}',
+      permissions: MiniAppPermissions.fromJson(j['permissions']),
       updatedAt: '${j['updated_at'] ?? ''}',
     );
   }
 }
+
+/// Нужно ли предложить обновление установленной копии: изменился код ИЛИ
+/// права (`permissions`). Без второй проверки добавленные в строку права
+/// (mic, sensors, hosts, files, storage) не доехали бы до устройства, пока
+/// не поменялся HTML, — и мост отказывал бы «Нет разрешения».
+bool miniAppNeedsUpdate(MiniAppPackage local, MiniAppSummary remote) =>
+    local.codeHash != remote.codeHash ||
+    local.permissions.encode() != remote.permissions.encode();

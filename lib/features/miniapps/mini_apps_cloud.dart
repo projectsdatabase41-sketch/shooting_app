@@ -73,7 +73,8 @@ class MiniAppsCloud {
     _tableMissing = false;
     try {
       final res = await auth.rest(
-          'GET', 'miniapps?select=id,title,icon,version,code_hash,updated_at&order=updated_at.desc');
+          'GET',
+          'miniapps?select=id,title,icon,version,code_hash,permissions,updated_at&order=updated_at.desc');
       return [
         for (final r in (res as List? ?? const []))
           if (r is Map) MiniAppSummary.fromRow(Map<String, dynamic>.from(r)),

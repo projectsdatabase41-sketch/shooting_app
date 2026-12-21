@@ -431,6 +431,34 @@ void main() {
     host.dispose();
   });
 
+  test('обновление предлагается и при смене одних только прав', () {
+    final local = _pkg(permissions: '{"mic":true}');
+    final row = <String, dynamic>{
+      'id': 'app-1',
+      'title': 'Счётчик',
+      'icon': 'task',
+      'version': 3,
+      'code_hash': local.codeHash,
+      'permissions': {'mic': true},
+      'updated_at': '',
+    };
+    expect(
+        miniAppNeedsUpdate(local, MiniAppSummary.fromRow(row)), isFalse);
+    expect(MiniAppSummary.fromRow(row).permissions.mic, isTrue);
+    // Код тот же, но в строку добавили sensors — установленная копия должна
+    // получить «есть обновление», иначе мост откажет «Нет разрешения».
+    row['permissions'] = {
+      'mic': true,
+      'sensors': ['accel', 'gyro'],
+    };
+    expect(
+        miniAppNeedsUpdate(local, MiniAppSummary.fromRow(row)), isTrue);
+    row['permissions'] = {'mic': true};
+    row['code_hash'] = 'another-code-hash';
+    expect(
+        miniAppNeedsUpdate(local, MiniAppSummary.fromRow(row)), isTrue);
+  });
+
   test('файлы, датчики, микрофон и Storage: права и вызовы устройства', () async {
     final db = LocalDbService();
     await db.open(overridePath: ':memory:');

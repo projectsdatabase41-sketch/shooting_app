@@ -147,9 +147,16 @@ class MiniAppDeviceServices {
 
   Future<Map<String, dynamic>> startRecording({int maxSeconds = 30}) async {
     if (_recorder != null) throw Exception('Запись уже идёт');
-    final st = await Permission.microphone.request();
-    if (!st.isGranted) throw Exception('Нет разрешения на микрофон');
     final rec = AudioRecorder();
+    // hasPermission у record сам показывает системный запрос RECORD_AUDIO —
+    // тот же путь, что у голосовых сообщений приложения (проверено на Android).
+    final granted = await rec.hasPermission();
+    if (!granted) {
+      try {
+        await rec.dispose();
+      } catch (_) {}
+      throw Exception('Нет разрешения на микрофон');
+    }
     final aac = await rec.isEncoderSupported(AudioEncoder.aacLc);
     final encoder = aac ? AudioEncoder.aacLc : AudioEncoder.opus;
     final ext = aac ? 'm4a' : 'webm';
