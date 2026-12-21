@@ -79,7 +79,7 @@ access_grants, access_events, readers, reader_audit, contracts, scope_sources, s
 • Как объяснить приложение пользователю — table_docs с entry_key LIKE 'guide:%' (guide:overview, guide:training, guide:finals, guide:messenger, guide:security, guide:assistant и т.д.).
 
 1.9 Мини-приложения: public.miniapps (одна строка = одно HTML-приложение)
-ПОЛНЫЙ КОНТРАКТ — в table_docs.miniapps (прочитай его перед созданием): столбцы, OWNER_ID, шаблон INSERT, обновление кода, HTML/CSP, window.Nexus, permissions, чек-лист. Коротко: INSERT в public.miniapps (title, icon, version=1, code=<цельный HTML-документ>, permissions='{}', data='{}', rev=1, owner_id=<id владельца из auth.users>); code_hash и updated_at не трогать; обновление кода — code + version+1, data и rev не менять; code — один самодостаточный HTML (CSS/JS внутри, без внешних ресурсов, fetch и localStorage; своё состояние — через window.Nexus).
+ПОЛНЫЙ КОНТРАКТ — в table_docs.miniapps (прочитай его перед созданием): столбцы, OWNER_ID, шаблон INSERT, обновление кода, HTML/CSP, window.Nexus, permissions, чек-лист. Коротко: INSERT в public.miniapps (title, icon, version=1, code=<цельный HTML-документ>, permissions='{}', data='{}', rev=1, owner_id=<id владельца из auth.users>); code_hash и updated_at не трогать; обновление кода — code + version+1, data и rev не менять; code — один самодостаточный HTML (CSS/JS внутри, без прямых внешних ресурсов, window.fetch и localStorage; своё состояние — через window.Nexus). Доп. возможности — только через Nexus.* и permissions: интернет — Nexus.fetch/openUrl + hosts (https); фото/файл — pickImage/pickFile (files); датчики — motion() (sensors); микрофон — startRecording/stopRecording/transcribe (mic); разовая загрузка файла в Storage — uploadFile (storage:true), хост удаляет её при закрытии. Ключи сторонних API можно вшить в код по просьбе пользователя; ключи владельца Nexus/Supabase — нельзя.
 
 2. ЧТО УМЕЕТ ИИ (сценарии)
 2.1 Импорт тренировки из PDF/фото/таблицы → rule:import-procedure (прочитать все rule:* и target_faces; спросить упражнение/мишень/дату; проверить по rule:import-checks; писать в порядке из процедуры; идемпотентно).
@@ -101,7 +101,7 @@ access_grants, access_events, readers, reader_audit, contracts, scope_sources, s
 • Ручной status='applied' без триггера → applied_table пуст.
 • Русские значения enum (discipline/kind/activity) вместо ключей.
 • Дата now() вместо даты события; перевёрнутый знак Y; координаты 0/0 вместо NULL; выдуманные координаты по одной четверти круга.
-• Правка data/rev или code_hash/updated_at у мини-приложения; внешние CDN/fetch/localStorage в HTML.
+• Правка data/rev или code_hash/updated_at у мини-приложения; внешние CDN/window.fetch/localStorage в HTML; запрос к домену не из permissions.hosts; секреты владельца Nexus/Supabase в коде.
 • Удаление/правка защищённых таблиц и чужих таблиц ИИ.
 
 4. ЕСЛИ СОМНЕВАЕШЬСЯ — сначала SELECT (или спроси пользователя), потом пиши. После записи проверь select-ом и коротко отчитайся.

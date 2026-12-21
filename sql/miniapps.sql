@@ -40,11 +40,36 @@ create trigger miniapps_touch before update on public.miniapps
 revoke all on public.miniapps from anon;
 grant select, insert, update, delete on public.miniapps to authenticated;
 
+-- Temporary files for mini-apps (Nexus.uploadFile): a private Storage bucket.
+-- Objects live under <owner uuid>/<miniapp uuid>/ and are deleted by the app
+-- when the mini-app is closed. RLS: a user sees/creates/deletes only own folder.
+insert into storage.buckets (id, name, public)
+values ('miniapp-tmp', 'miniapp-tmp', false)
+on conflict (id) do nothing;
+
+drop policy if exists "miniapp_tmp_owner_select" on storage.objects;
+create policy "miniapp_tmp_owner_select" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'miniapp-tmp'
+         and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "miniapp_tmp_owner_insert" on storage.objects;
+create policy "miniapp_tmp_owner_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'miniapp-tmp'
+              and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "miniapp_tmp_owner_delete" on storage.objects;
+create policy "miniapp_tmp_owner_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'miniapp-tmp'
+         and (storage.foldername(name))[1] = auth.uid()::text);
+
 -- AI-facing description in table_docs: this is what an external AI reads
 -- before creating a mini-app row.
 insert into public.table_docs (entry_key, kind, title, body) values (
   'miniapps', 'table', 'miniapps - user mini-apps (one row = one HTML app)',
-  $doc$public.miniapps = Nexus mini-apps. ONE ROW = ONE MINI-APP: a complete self-contained HTML document in "code" plus the app's own JSON state in "data" (jsonb). The Nexus app (Android / Web) downloads the row in "Настройки → Мини-приложения" (Settings → Mini-apps, pull-to-refresh), keeps the HTML on the device and runs it in a sandboxed WebView with the JS bridge window.Nexus. The user simply asks "создай мини-приложение …" — this document is the whole contract; do not ask the user for column names or for a uid, read them from this project (see OWNER_ID).
+  $doc$public.miniapps = Nexus mini-apps. ONE ROW = ONE MINI-APP: a complete self-contained HTML document in "code" plus the app's own JSON state in "data" (jsonb). The Nexus app (Android / Web) downloads the row in "Settings → Mini-apps" (pull-to-refresh), keeps the HTML on the device and runs it in a sandboxed WebView with the JS bridge window.Nexus. The user simply asks "create a mini-app ..." — this document is the whole contract; do not ask the user for column names or for a uid, read them from this project (see OWNER_ID).
 
 TABLE public.miniapps (PostgreSQL / Supabase):
   id           uuid primary key default gen_random_uuid()        -- generated, do not insert
@@ -54,7 +79,7 @@ TABLE public.miniapps (PostgreSQL / Supabase):
   version      integer not null default 1                        -- bump +1 when code changes
   code         text not null default ''                          -- the whole HTML document (see HTML CONTRACT)
   code_hash    text GENERATED ALWAYS AS (md5(code)) STORED       -- computed; NEVER insert or update it
-  permissions  jsonb not null default '{}'                       -- {"tables":[…],"write":[…],"rpc":[…]} (see PERMISSIONS)
+  permissions  jsonb not null default '{}'                       -- {"tables":[…],"write":[…],"rpc":[…],"hosts":[…],"files":[…],"sensors":[…],"mic":true,"storage":true} (see PERMISSIONS)
   data         jsonb not null default '{}'                       -- the user's data for this app; NEVER overwrite on a code update
   rev          integer not null default 1                        -- optimistic lock for data; 1 for a new app
   created_at   timestamptz not null default now()
@@ -73,7 +98,7 @@ OWNER_ID — the most common mistake (a wrong owner_id = an invisible app):
 CREATE (SQL editor, any SQL-capable client, or a Supabase connector with write access):
   insert into public.miniapps (title, icon, version, code, permissions, data, rev, owner_id)
   values (
-    'Дневник давления',                 -- title
+    'Blood pressure diary',             -- title
     'analytics',                        -- icon key or ''
     1,                                  -- version
     $html$<!DOCTYPE html> … </html>$html$,   -- the complete document; dollar-quoting saves escaping
@@ -85,7 +110,7 @@ CREATE (SQL editor, any SQL-capable client, or a Supabase connector with write a
   returning id, title, version;
   Only title, code and owner_id are essential (title/code have defaults, but supply them).
   Do NOT mention code_hash, created_at, updated_at (computed / default), and do not generate id (unless you need it for the answer).
-  After the INSERT tell the user: открыть Nexus → Настройки → Мини-приложения → потянуть список вниз (обновление из базы) → «Загрузить» у приложения. The tile appears on the home screen.
+  After the INSERT tell the user: open Nexus → Settings → Mini-apps → pull the list down (refresh from the database) → "Load" at the app. The tile appears on the home screen.
 
 UPDATE the code (never touch data or rev when only the HTML changes — the user's data must survive):
   update public.miniapps
@@ -100,8 +125,8 @@ ICONS (optional; any other string = default tile icon):
 
 HTML CONTRACT — a single self-contained document; everything else is blocked by the WebView:
   - One complete document: <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>…</title><style>…</style></head><body>…<script>…</script></body></html>. All CSS in <style>, all JS in <script> (vanilla JS, no frameworks, no build step).
-  - NO external resources: no <script src>, <link href>, @import, CDN, external fonts/images. Content-Security-Policy blocks the network (default-src 'none'; connect-src 'none'). Use inline SVG, emoji, data: URIs.
-  - NO fetch / XMLHttpRequest / WebSocket / localStorage / IndexedDB (they are blocked or useless here). All data goes through window.Nexus (own state in "data", or permitted tables through Nexus.select/insert/update/rpc).
+  - NO external resources directly in HTML: no <script src>, <link href>, @import, CDN, external fonts/images. Content-Security-Policy blocks the direct network (default-src 'none'; connect-src 'none'). Use inline SVG, emoji, data: URIs and the data: URLs returned by Nexus.pickImage/pickFile. The internet is reachable ONLY through Nexus.fetch (hosts allowed in permissions.hosts) and Nexus.openUrl.
+  - NO window.fetch / XMLHttpRequest / WebSocket / localStorage / IndexedDB (blocked or useless here). All data goes through window.Nexus (own state in "data", permitted tables through Nexus.select/insert/update/rpc, the internet through Nexus.fetch).
   - NO page navigation or reload: the WebView cancels URL changes. Multi-screen = show/hide divs or innerHTML in JS.
   - Touch-friendly: buttons at least ~44 px high, no hover-only controls, works at 320–430 px width (and on a tablet). Optionally respect safe areas (env(safe-area-inset-*)).
   - Theme: the host injects CSS variables on :root — --nexus-bg, --nexus-surface, --nexus-surface-2, --nexus-text, --nexus-muted, --nexus-primary, --nexus-on-primary, --nexus-border, --nexus-error, --nexus-radius. Use them with fallbacks, e.g. background: var(--nexus-bg, #111318); color: var(--nexus-text, #f4f5f7); so the app matches the user's theme.
@@ -119,10 +144,21 @@ window.Nexus JS BRIDGE (all methods return Promises; on failure they reject with
   Nexus.rpc(name, params) -> {result}        // names listed in permissions.rpc
   Nexus.theme() -> {theme:{bg,surface,surface2,text,muted,primary,onPrimary,border,error,radius}}
   Nexus.toast(text)  — short notice inside the app;  Nexus.close() — close the mini-app
+  Nexus.fetch(url, {method:"GET", headers:{}, body, timeoutSec:20}) -> {status, headers, body} | {status, headers, bodyBase64}
+        // https only; url host MUST match permissions.hosts (exact host or "*.example.com" for subdomains). Redirects to a non-allowed host are rejected. Methods GET/POST/PUT/PATCH/DELETE/HEAD; timeout ≤ 30 s; response ≤ 3 MB. body may be a string or an object (sent as JSON). Use it for REST APIs, webhooks, public sites; do not use window.fetch.
+  Nexus.openUrl(url) -> {ok:true}   // open an allowed https URL in the phone's browser
+  Nexus.pickImage({source:"gallery"|"camera", maxSize:1600, quality:80}) -> {name, mime, size, dataUrl}   // needs permissions.files "image" (gallery) or "camera"; the image is resized/compressed by the host; user picks it in the system picker
+  Nexus.pickFile({extensions:["pdf","csv"]}) -> {name, mime, size, dataUrl}   // needs permissions.files "document"; file ≤ 5 MB; dataUrl = data:<mime>;base64,…
+  Nexus.uploadFile(name, dataUrl, mime?) -> {bucket, path, size}   // needs permissions.storage:true and a signed-in personal database; uploads the picked/generated file ONCE to Supabase Storage bucket "miniapp-tmp" under the user's folder; these files are deleted automatically when the mini-app is closed. Do NOT put big base64 in data/saveState.
+  Nexus.startRecording({maxSeconds:30}) -> {ok, maxSeconds, mime};  Nexus.stopRecording() -> {name, mime, size, seconds, dataUrl}   // needs permissions.mic:true; max 60 s
+  Nexus.transcribe({seconds:8}) -> {text}   // needs permissions.mic:true; system speech recognition (on-device/OS service), returns recognized text
+  Nexus.motion() -> {accel:{x,y,z}|null, gyro:{x,y,z}|null, t}   // needs permissions.sensors ("accel"/"gyro"); latest sample, poll every 50–100 ms while the screen needs it
 PERMISSIONS (jsonb, default '{}'):
-  {"tables":["fitness_workouts"], "write":["fitness_workouts"], "rpc":[]}
-  tables = tables/views the app may READ via Nexus.select; write = tables it may INSERT/UPDATE; rpc = RPC names it may call.
+  {"tables":["fitness_workouts"], "write":["fitness_workouts"], "rpc":[], "hosts":["api.example.com"], "files":["image","camera","document"], "sensors":["accel","gyro"], "mic":true, "storage":true}
+  Every capability is DENIED unless listed: tables = tables/views READ via Nexus.select; write = tables INSERT/UPDATE; rpc = RPC names; hosts = internet hosts for Nexus.fetch/Nexus.openUrl (exact host or "*.example.com" — subdomains only; https only); files = "image" (gallery), "camera" (take a photo), "document" (file picker); sensors = "accel" and/or "gyro"; mic = true allows startRecording/stopRecording/transcribe; storage = true allows uploadFile.
   Keep '{}' when the app only needs its own "data" (Nexus.loadState/saveState/pullState). Do not grant more than the app uses.
+  API keys, tokens, links: if the user asks to embed them, put them as constants at the top of <script> and pass them via Nexus.fetch headers/query — the code lives only in the user's personal row (RLS owner-only). Never put the user's Nexus/Supabase auth token or service key into the HTML.
+  Files/photos: pick via Nexus.pickImage/pickFile (result contains dataUrl), process in JS; if the file must leave the phone, call Nexus.uploadFile once — the host deletes uploaded objects on close. Keep "data" small (text/numbers, not base64 images).
   Data in other app tables follows the general Nexus rules (owner_id = auth.uid(), RLS) — see table_docs.nexus_ai_guide.
 
 MINIMAL SELF-SAVING PATTERN (copy this shape for apps with state):
@@ -133,12 +169,12 @@ MINIMAL SELF-SAVING PATTERN (copy this shape for apps with state):
   Store arbitrary JSON in data, e.g. {"items":[…],"history":[…]}.
 
 CHECKLIST BEFORE YOU ANSWER THE USER:
-  1. code is ONE complete HTML document, all CSS/JS inline, no external URLs, no fetch.
+  1. code is ONE complete HTML document, all CSS/JS inline, no direct external URLs/fetch (internet only through Nexus.fetch + permissions.hosts).
   2. Own state is saved through window.Nexus (loadState/pullState/saveState), not localStorage.
   3. INSERT sets owner_id to a real auth.users id of THIS project (never a random uuid, never relied on auth.uid() in the SQL editor).
   4. INSERT does not list code_hash/updated_at; data '{}', rev 1 for a new app; on a code update data/rev are untouched and version = version + 1.
-  5. permissions is '{}' unless the app really reads/writes other tables or calls RPC.
-  6. End with how to open it: Nexus → Настройки → Мини-приложения → потянуть список вниз → «Загрузить».
+  5. permissions is '{}' unless the app really needs other tables, RPC, hosts, files, sensors, mic or storage; list only what the code uses.
+  6. End with how to open it: Nexus → Settings → Mini-apps → pull the list down → "Load".
 $doc$
 )
 on conflict (entry_key) do update set kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = now();

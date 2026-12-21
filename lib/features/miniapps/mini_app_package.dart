@@ -8,6 +8,15 @@ import 'package:crypto/crypto.dart' as crypto;
 /// * `write`  — таблицы, в которые можно писать (`Nexus.insert`/`Nexus.update`),
 ///   они же доступны на чтение;
 /// * `rpc`    — функции, доступные через `Nexus.rpc`.
+/// * `hosts`  — домены, к которым можно обращаться через `Nexus.fetch`
+///   (и открывать их через `Nexus.openUrl`); `*.example.com` — поддомены;
+/// * `files`  — разрешённые источники файлов: `image` (галерея),
+///   `camera` (съёмка), `document` (выбор документа);
+/// * `sensors` — `accel`, `gyro` (только они и только пока приложение открыто);
+/// * `mic`    — запись с микрофона (`startRecording/stopRecording`) и
+///   распознавание речи (`transcribe`);
+/// * `storage` — загрузка файлов в личный Supabase Storage (временный бакет
+///   `miniapp-tmp`, чистится при закрытии мини-приложения).
 ///
 /// Пусто = мини-приложение работает только со своей ячейкой `data` той же
 /// строки (чтение/запись через `Nexus.loadState`/`saveState`).
@@ -15,16 +24,45 @@ class MiniAppPermissions {
   final List<String> tables;
   final List<String> write;
   final List<String> rpc;
+  final List<String> hosts;
+  final List<String> files;
+  final List<String> sensors;
+  final bool mic;
+  final bool storage;
 
   const MiniAppPermissions({
     this.tables = const [],
     this.write = const [],
     this.rpc = const [],
+    this.hosts = const [],
+    this.files = const [],
+    this.sensors = const [],
+    this.mic = false,
+    this.storage = false,
   });
 
   bool canRead(String table) => tables.contains(table) || write.contains(table);
   bool canWrite(String table) => write.contains(table);
   bool canRpc(String name) => rpc.contains(name);
+  bool hasFile(String kind) => files.contains(kind);
+  bool hasSensor(String sensor) => sensors.contains(sensor);
+
+  /// Домен разрешён через `Nexus.fetch`: точное совпадение или
+  /// `*.example.com` для поддоменов (сам `example.com` тогда не разрешён).
+  bool allowsHost(String host) {
+    final h = host.trim().toLowerCase();
+    if (h.isEmpty) return false;
+    for (final raw in hosts) {
+      final p = raw.trim().toLowerCase();
+      if (p.isEmpty) continue;
+      if (p == h) return true;
+      if (p.startsWith('*.') && p.length > 2) {
+        final suffix = p.substring(1); // ".example.com"
+        if (h.length > suffix.length && h.endsWith(suffix)) return true;
+      }
+    }
+    return false;
+  }
 
   factory MiniAppPermissions.fromJson(dynamic raw) {
     dynamic j = raw;
@@ -45,11 +83,24 @@ class MiniAppPermissions {
       tables: strs(j['tables']),
       write: strs(j['write']),
       rpc: strs(j['rpc']),
+      hosts: strs(j['hosts']),
+      files: strs(j['files']),
+      sensors: strs(j['sensors']),
+      mic: j['mic'] == true || '${j['mic']}' == 'true',
+      storage: j['storage'] == true || '${j['storage']}' == 'true',
     );
   }
 
-  Map<String, dynamic> toJson() =>
-      {'tables': tables, 'write': write, 'rpc': rpc};
+  Map<String, dynamic> toJson() => {
+        'tables': tables,
+        'write': write,
+        'rpc': rpc,
+        'hosts': hosts,
+        'files': files,
+        'sensors': sensors,
+        'mic': mic,
+        'storage': storage,
+      };
 
   String encode() => jsonEncode(toJson());
 }

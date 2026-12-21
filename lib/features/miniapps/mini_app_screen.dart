@@ -97,6 +97,14 @@ class _MiniAppScreenState extends State<MiniAppScreen> {
   }
 
   @override
+  void dispose() {
+    // Закрытие мини-приложения: датчики/микрофон останавливаются, временные
+    // файлы из Storage удаляются (хост делает это в фоне).
+    _host?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(

@@ -117,3 +117,27 @@ GRANT: anon — execute на manifest/data, authenticated — на revoke.
   `validate_share_token` без синхронной правки потребителей.
 - Тесты: `coach_links_sync_test`, `secret_box_test`, `db_setup_check_test`,
   `supabase_rest_prefer_test`, `ai_access_mode_test`, `miniapps_missing_table_test`.
+
+## 5. Мини-приложения: расширенные права и временные файлы
+
+- Любая возможность мини-приложения (кроме собственной ячейки `data` строки
+  `miniapps`) закрыта, пока не перечислена в `permissions` jsonb:
+  `tables`, `write`, `rpc`, `hosts`, `files`, `sensors`, `mic`, `storage`.
+  Права проверяет `MiniAppBridgeHost` на устройстве, затем — RLS базы.
+- `Nexus.fetch`/`Nexus.openUrl` — только https и только хосты из `hosts`
+  (точный домен или `*.example.com`); редирект на чужой хост запрещён; ответ
+  ≤ 3 МБ; запросы идут через `http` приложения, не через сеть WebView (CSP
+  по-прежнему `connect-src 'none'`). Ключи владельца Nexus/Supabase в HTML не
+  попадают; ключи сторонних API пользователь может сам вшить в код (его личная
+  строка, RLS owner-only).
+- Файлы/фото: только системный выбор пользователя (`pickImage/pickFile`),
+  data-URL в JS; пути к файловой системе не отдаются. Микрофон/камера —
+  системные разрешения + `permissions.mic/files`; датчики — только пока
+  мини-приложение открыто.
+- `Nexus.uploadFile` — только при `storage: true`, в приватный бакет
+  `miniapp-tmp`, путь `<user_id>/<miniapp_id>/…` (политики storage.objects:
+  первая папка = auth.uid()). Хост помнит загруженные в сессии пути и удаляет
+  их при закрытии; большие base64 в `data` не хранить.
+- Бакет и политики создаются в `sql/miniapps.sql`; `table_docs.miniapps`
+  (контракт для ИИ) правится там же, `docs/ai/nexus_ai_guide.md` —
+  `tools/sync_ai_guide.ps1`.
