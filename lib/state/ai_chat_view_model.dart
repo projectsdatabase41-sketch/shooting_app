@@ -9,6 +9,7 @@ import '../logic/ai_context.dart';
 import '../models/ai_memory_summary.dart';
 import '../services/ai_memory_service.dart';
 import '../services/ai_service.dart';
+import '../services/ai_sql_tool.dart';
 import '../logic/source_quotes.dart';
 import 'package:shooting_app/features/knowledge/services/knowledge_service.dart';
 import '../services/web_search_service.dart';
@@ -246,6 +247,8 @@ class AiChatViewModel extends ChangeNotifier {
 
     messages.add(AiMessage(fromUser: true, text: trimmed, imageBytes: image, fromVoice: voice));
     _busy = true;
+    // Отзыв 30: результат SQL-запроса ассистента (если попросит) отправим следующим ходом.
+    String? sqlFollowUp;
     // Режим чата выбирается кнопками Fast / Normal / Think. Think начинается
     // с анализа вопроса, остальные — сразу с поиска.
     final mode = service.settings.chatMode;
@@ -304,6 +307,8 @@ class AiChatViewModel extends ChangeNotifier {
       ];
       final askedAt = DateTime.now();
       var contextBlock = ctx.buildContextBlock(askedAt);
+      // Отзыв 30: SQL-инструмент + упрощённая схема данных тренировок.
+      contextBlock += '\n\n${AiSqlTool.guide}';
       // Каталог 3D-моделей: имена, папки и категории — чтобы ИИ мог
       // подсказать, где лежит деталь (отзыв 04.12). Полное содержимое
       // моделей не передаём.
@@ -389,6 +394,15 @@ class AiChatViewModel extends ChangeNotifier {
         model3d: reply.model3d,
         pdfAction: reply.pdfAction,
       ));
+      // Отзыв 30: ассистент попросил мат. расчёт через SQL — выполняем
+      // (только SELECT) и результат отправим ему следующим сообщением.
+      final sqlQuery = AiSqlTool.query(reply.text);
+      if (sqlQuery != null) {
+        final sqlResult = AiSqlTool.run(service.settings.db, sqlQuery);
+        sqlFollowUp = 'Результат SQL-запроса, выполненного приложением:\n'
+            '$sqlResult\n'
+            'Продолжи ответ для пользователя (не повторяй SQL-блок).';
+      }
       // Пишем КАЖДЫЙ обмен как есть, без лишнего вызова модели на
       // сжатие (решение пользователя, пункт 10: "лучше в раг каждый
       // запрос записывает") — вопрос уже короткий сам по себе, а
@@ -410,6 +424,9 @@ class AiChatViewModel extends ChangeNotifier {
     } finally {
       _busy = false;
       notifyListeners();
+    }
+    if (sqlFollowUp != null) {
+      unawaited(send(sqlFollowUp));
     }
   }
 
