@@ -37,8 +37,11 @@ class HistoryTargetBlock extends StatelessWidget {
       ),
       Padding(
         padding: EdgeInsets.symmetric(vertical: padVertical),
+        // Отзыв 29: «колесо тоже уже сделать» — в истории под мишенью
+        // полоса колеса уже (0.7 от ширины колонки вместо 0.9), чтобы
+        // не занимать место у статистики справа.
         child: FractionallySizedBox(
-          widthFactor: 0.9,
+          widthFactor: 0.7,
           child: ShotWheel(
             value: vm.selectedIndex < 0 ? 0 : vm.selectedIndex,
             minValue: 0,

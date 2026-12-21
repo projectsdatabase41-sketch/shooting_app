@@ -258,6 +258,29 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'размер ${size.width}×${size.height}');
       }
     });
+
+    testWidgets('отзыв 29: серии 1–7 — суммы переносятся, шестая/седьмая не уходят в «…»',
+        (tester) async {
+      final rows = <SiusShotRow>[
+        for (var s = 1; s <= 7; s++)
+          for (var i = 0; i < 5; i++)
+            _row((s - 1) * 5 + i + 1, s, 10.1, p: const Offset(2.3, 0)),
+      ];
+      await pumpPanel(
+        tester,
+        const Size(360, 420),
+        SiusPanel(
+          face: TargetFace.rifle10m,
+          shots: rows,
+          title: 'пробная',
+          seriesShots: const [5, 5, 5, 5, 5, 5, 5],
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      // Каждая сумма — отдельный Text в Wrap: все семь на месте (раньше одна
+      // строка с maxLines: 1 + ellipsis обрезала хвост после 5-й).
+      expect(find.text('50.5-0x'), findsNWidgets(7));
+    });
   });
 
   // Отзыв f6cc163e (фото SIUS): у каждой строки — стрелка смещения от

@@ -118,39 +118,46 @@ class _DetailBodyState extends State<_DetailBody> {
   /// простое паузы не считаются).
   Widget _siusPanel(BuildContext context, TrainingSession session) {
     final exercise = widget.exercise;
+    // Отзыв 29: номера серий здесь — по раскладке (только зачётные серии,
+    // 1..N), а не сохранённый seriesNo: пристрелка и «лишние» выстрелы
+    // сериями не считаются. Раньше в панели «как SIUS» заголовок показывал
+    // «Серия 7 из 7» (6 зачётных + пристрелка), а строки — сохранённые номера.
+    final layout = layoutExercise(exercise, session.shots);
+    final seriesOf = <String, int>{
+      for (var i = 0; i < layout.series.length; i++)
+        for (final sh in layout.series[i]) sh.id: i + 1,
+    };
+    final sightingIds = {for (final sh in layout.sighting) sh.id};
     final rows = <SiusShotRow>[
       for (final s in session.shots)
         SiusShotRow(
           number: s.shotNumber,
-          series: s.seriesNo,
+          series: seriesOf[s.id] ?? 0, // 0 — вне серий: пристрелка/лишние
           score: s.score,
           point: Offset(s.xMm, s.yMm),
-          // Пристрелка (fitting): серия упражнения с counts == false, а для
-          // старых тренировок — флаг самого выстрела.
-          sighting: !s.counts || !exercise.countsSeries(s.seriesNo),
+          sighting: sightingIds.contains(s.id),
         ),
     ];
-    // Лимиты серий из описания упражнения; серия, ограниченная временем,
-    // лимита по числу выстрелов не имеет (−1: завершённой станет, только
-    // когда началась следующая). Для упражнений старого вида — пары
-    // totalShots/seriesSize.
+    // Лимиты серий из описания упражнения — ТОЛЬКО зачётные серии (пристрелка
+    // не занимает номер). Серия, ограниченная временем, лимита по числу
+    // выстрелов не имеет (−1: завершённой станет, только когда началась
+    // следующая). Для упражнений старого вида — пары totalShots/seriesSize.
+    final countingSpecs = [for (final spec in exercise.series) if (spec.counts) spec];
     List<int>? limits;
     if (exercise.series.isNotEmpty) {
-      limits = [for (final spec in exercise.series) spec.shotCount ?? -1];
+      limits = [for (final spec in countingSpecs) spec.shotCount ?? -1];
     } else if (exercise.seriesSize > 0 && exercise.totalShots > 0) {
       limits = List.filled(
           (exercise.totalShots / exercise.seriesSize).ceil(),
           exercise.seriesSize);
     }
-    // Подпись текущей серии — по последнему зачётному выстрелу.
-    final counting = session.countingShots;
-    final currentSeries =
-        counting.isEmpty ? 0 : counting.last.seriesNo;
-    final totalSeries = limits?.length ??
-        (exercise.seriesSize > 0
-            ? (exercise.totalShots / exercise.seriesSize).ceil()
-            : 0);
-    final seriesLabel = currentSeries > 0
+    // Подпись текущей серии — номер по раскладке у последнего зачётного.
+    var currentSeries = 0;
+    for (final r in rows) {
+      if (!r.sighting && r.series > 0) currentSeries = r.series;
+    }
+    final totalSeries = layout.series.length;
+    final seriesLabel = currentSeries > 0 && totalSeries > 0
         ? tr('Серия {n} из {m}', {'n': currentSeries, 'm': totalSeries})
         : null;
     // Прошедшее время: старт → финиш (или последний выстрел), минус
@@ -242,9 +249,10 @@ class _DetailBodyState extends State<_DetailBody> {
     // телефоны в альбомной — слева веером, короткие — не отъедали у
     // правой колонки больше половины экрана.
     // Отзыв b4868a41: мишень ~70% ширины, список выстрелов ~30% справа.
-    // Ограничиваем разумно: на узких экранах не меньше 240 px, но не больше
-    // 70% ширины.
-    final targetPaneWidth = math.max(240.0, math.min(0.7 * size.width, 640.0));
+    // Отзыв 29: правую колонку со статистикой и списком выстрелов стало
+    // тесно — раздвигаем её, поделив ширину примерно 1:1 (мишень слева
+    // немного уже). На узких экранах не меньше 240 px.
+    final targetPaneWidth = math.max(240.0, math.min(0.5 * size.width, 640.0));
     final targetCanvasHeight = math.max(
       240.0,
       math.min(targetPaneWidth, size.height * 0.7),

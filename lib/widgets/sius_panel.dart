@@ -165,10 +165,13 @@ class _SiusPanelState extends State<SiusPanel> {
     return countInSeries >= limits[series - 1];
   }
 
-  /// Сумма по каждой завершённой серии в формате владельца (25a22fd9):
-  /// «104.9-6x · 105.2-6x», где после тире — число центральных в серии.
-  /// Раньше писали «S1 104.9», и обозначение серии читалось непонятно.
-  String get _seriesSumsText {
+  /// Суммы завершённых серий по отдельности в формате владельца (25a22fd9):
+  /// «104.9-6x», «105.2-6x», где после тире — число центральных в серии.
+  /// Раньше это была одна строка через « · » с maxLines: 1 и ellipsis: при
+  /// 6+ сериях (отзыв 29: «последнюю серию не видно — не уместилась в
+  /// линию») хвост уходил в многоточие. Теперь каждая сумма — отдельный
+  /// элемент Wrap и переносится на следующую строку.
+  List<String> get _seriesSumParts {
     final sumBySeries = <int, double>{};
     final countBySeries = <int, int>{};
     final pointsBySeries = <int, List<(double, double)>>{};
@@ -185,7 +188,7 @@ class _SiusPanelState extends State<SiusPanel> {
             sumBySeries[series]!, pointsBySeries[series] ?? const []));
       }
     }
-    return parts.join(' · ');
+    return parts;
   }
 
   /// «106.5-6x»: сумма серии и число центральных в ней.
@@ -417,8 +420,10 @@ class _SiusPanelState extends State<SiusPanel> {
           Divider(height: 1, color: cs.outlineVariant),
           const SizedBox(height: 6),
           // Низ: суммы завершённых серий, в пристрелке — последние 5 и MPI.
-          SizedBox(
-            height: 34,
+          // Отзыв 29: каждая сумма — свой Text в Wrap (переносится), а не
+          // одна строка с ellipsis, в которой шестая серия уходила в «…».
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 10,
@@ -434,13 +439,13 @@ class _SiusPanelState extends State<SiusPanel> {
                         style: mono(theme.textTheme.bodyMedium!
                             .copyWith(color: cs.onSurfaceVariant))),
                 ] else
-                  Text(
-                    _seriesSumsText.isEmpty ? ' ' : _seriesSumsText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: mono(theme.textTheme.titleMedium!
-                        .copyWith(fontWeight: FontWeight.w700)),
-                  ),
+                  for (final part in _seriesSumParts)
+                    Text(
+                      part,
+                      maxLines: 1,
+                      style: mono(theme.textTheme.titleMedium!
+                          .copyWith(fontWeight: FontWeight.w700)),
+                    ),
               ],
             ),
           ),
