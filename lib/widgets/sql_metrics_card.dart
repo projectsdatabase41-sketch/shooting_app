@@ -73,7 +73,9 @@ class _SqlMetricsCardState extends State<SqlMetricsCard> {
         leading: Icon(_busy ? Icons.hourglass_top : Icons.functions,
             color: cs.primary),
         title: Text(tr('SQL-метрики (облако)')),
-        subtitle: Text(_text ?? tr('Нажмите — запросить агрегаты из личной базы')),
+        subtitle: Text(_text ??
+            // Отзыв 30: объяснить, что это и зачем.
+            tr('Готовые SQL-вычисления личной базы (VIEW/RPC): сколько выстрелов, среднее, агрегаты по тренировкам и финалам. Локальная статистика считается на устройстве; эта карточка — облачная проверка тех же агрегатов. Нажмите, чтобы запросить.')),
         trailing: IconButton(
           tooltip: tr('Запросить SQL-метрики'),
           onPressed: _busy ? null : _load,

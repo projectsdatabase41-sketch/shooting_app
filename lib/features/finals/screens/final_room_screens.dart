@@ -743,8 +743,8 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
   final _book = FinalsInviteBook(); // временные приглашения: хранятся только здесь
   FinalsChannel? _lobbyCh;
   bool _public = false;
-  String _stance = '';
-  String _caliber = '';
+  // Отзыв 30: выбор «Изготовка/Калибр» для табло убран — формат финала уже
+  // определяет упражнение; на табло уходят пустые значения.
   int _maxSpec = 50;
   int _hostSite = 1; // тир ведущего
   bool _hostBle = false; // раздавать финал устройствам своего тира по Bluetooth (Android)
@@ -854,8 +854,8 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
           url: _book.url,
           anonKey: _book.anonKey,
           maxSpectators: _maxSpec,
-          stance: _stance,
-          caliber: _caliber);
+          stance: '',
+          caliber: '');
     }
     for (final p in _picks) {
       final inv = _book.create(
@@ -1048,37 +1048,8 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                     onChanged: started ? null : (v) => setState(() => _maxSpec = v.round()),
                   ),
                 ),
-              // Отзыв 13: изготовка и калибр — не про зрителей, а про табло.
-              // Выносим их отдельным блоком с подписью, чтобы не читались как
-              // часть настройки зрителей.
-              if (_public && !started) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(tr('Для табло (уточняет упражнение)'),
-                      style: theme.textTheme.labelMedium),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        decoration: InputDecoration(
-                            labelText: tr('Изготовка'),
-                            hintText: tr('Стоя, сидя…')),
-                        onChanged: (v) => _stance = v.trim(),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        decoration: InputDecoration(
-                            labelText: tr('Калибр'),
-                            hintText: tr('12, 20…')),
-                        onChanged: (v) => _caliber = v.trim(),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              // Отзыв 30: блок «Изготовка / Калибр» для табло удалён — по
+              // структуре финала и так ясно, какое это упражнение.
               if (FinalsBle.canBridge)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

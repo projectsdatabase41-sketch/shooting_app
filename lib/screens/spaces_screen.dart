@@ -11,6 +11,8 @@ import 'settings_modules_screen.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import '../features/miniapps/mini_apps_center_screen.dart';
+import '../features/miniapps/mini_apps_installed_store.dart';
 
 /// Экран «Пространства»: домены продукта и входящие в них модули.
 /// Пользователь включает нужное вручную; подпись «?» объясняет возможности.
@@ -184,6 +186,25 @@ class SpacesScreen extends StatelessWidget {
                           value: ModulesSettings.isOn(db, AppModule.services),
                           onChanged: (v) =>
                               ModulesSettings.set(db, AppModule.services, v),
+                        ),
+                        // Отзыв 30: мини-приложения — в пространстве «Разработчик».
+                        const Divider(height: 12),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: const Icon(Icons.widgets_outlined, size: 20),
+                          title: Text(tr('Мини-приложения')),
+                          subtitle: Text(tr(
+                              'Загрузка и обновление мини-приложений из вашей базы')),
+                          trailing: const Icon(Icons.chevron_right, size: 20),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MiniAppsCenterScreen(
+                                store: MiniAppsInstalledStore(db),
+                                db: db,
+                              ),
+                            ),
+                          ),
                         ),
                       ]),
                 ),
