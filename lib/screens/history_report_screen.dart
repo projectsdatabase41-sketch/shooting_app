@@ -710,7 +710,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
           padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           child: pw.Text(text,
               style: pw.TextStyle(
-                  fontSize: head ? 9 : 8.5,
+                  // Отзыв 30/16: int в тернарнике давал «type 'int' is not a
+                  // subtype of type 'double'» при создании PDF (заголовок
+                  // таблицы) — оба числа должны быть double.
+                  fontSize: head ? 9.0 : 8.5,
                   fontWeight: head ? pw.FontWeight.bold : pw.FontWeight.normal)),
         );
 
@@ -1022,7 +1025,8 @@ class _StpByShotsPainter extends CustomPainter {
         final p = c + Offset(track[i].dx * scale, -track[i].dy * scale);
         canvas.drawCircle(
             p,
-            i == track.length - 1 ? 4 : 2,
+            // double, иначе int в тернарнике — та же ошибка типа.
+            i == track.length - 1 ? 4.0 : 2.0,
             Paint()..color = color.withValues(alpha: alpha));
       }
     }
