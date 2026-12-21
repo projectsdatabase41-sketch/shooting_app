@@ -419,4 +419,27 @@ void main() {
     expect(c.phase, RunPhase.finished);
     expect({for (final x in c.engine.competitors) x.place}, {1, 2, 3, 4, 5, 6, 7, 8});
   });
+
+  test('пристрелка: боты стреляют пристрелочные выстрелы, но в зачёт не идут', () {
+    final c = _make(1);
+    expect(c.phase, RunPhase.sighting);
+    // Прогоняем всю пристрелку (300 с) по секундам.
+    for (var i = 0; i < 300; i++) {
+      c.tick();
+    }
+    // У каждого бота — 5 пристрелочных пробоин на его мишени.
+    for (var i = 1; i <= 7; i++) {
+      expect(c.sightShots['b$i']?.length, 5);
+    }
+    // Ни один выстрел не пошёл в зачёт: ни в журнал, ни в движок/счёт.
+    expect(c.shots, isEmpty);
+    expect(c.engine.competitors.every((x) => x.shots.isEmpty && x.total == 0), isTrue);
+    expect(c.phase, RunPhase.loading);
+    // После перехода к зачёту пристрелочные точки с мишеней убираются.
+    for (var i = 0; i < 65; i++) {
+      c.tick();
+    }
+    expect(c.phase, RunPhase.shooting);
+    expect(c.sightShots, isEmpty);
+  });
 }

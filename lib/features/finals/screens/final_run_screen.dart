@@ -1453,6 +1453,7 @@ class _BoardTargets extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final sighting = c.phase == RunPhase.sighting;
     final items = <(LiveRow, List<Offset>, List<Offset>)>[];
     for (final row in c.live) {
       final pts = [
@@ -1462,6 +1463,13 @@ class _BoardTargets extends StatelessWidget {
       if (c.humans.contains(row.c.id) && row.c.active) {
         for (final st in c.stagedOf(row.c.id)) {
           pts.add(Offset(st.x, st.y));
+        }
+      }
+      // Отзыв 30 №5: на пристрелке у ботов видны их пристрелочные пробоины
+      // (не в зачёт — только метки на мини-мишени; после sighting исчезают).
+      if (sighting && !c.humans.contains(row.c.id)) {
+        for (final p in c.sightShots[row.c.id] ?? const <(double, double)>[]) {
+          pts.add(Offset(p.$1, p.$2));
         }
       }
       // Показываем мишень у всех участников, даже пока без пробоин.

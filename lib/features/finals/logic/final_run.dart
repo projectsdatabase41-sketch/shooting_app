@@ -132,6 +132,10 @@ class FinalRunController extends ChangeNotifier {
   /// Пристрелочные выстрелы ботов (не в зачёт): показываются бледно на их мишенях.
   final Map<String, List<(double, double)>> sightShots = {};
 
+  /// Моменты (секунды с начала пристрелки) запланированных пристрелочных
+  /// выстрелов каждого бота; список укорачивается по мере стрельбы.
+  final Map<String, List<int>> _sightingPlan = {};
+
   /// Стартовые номера после жеребьёвки (id → номер с 1). По ISSF 2026
   /// жеребьёвка проводится после пристрелки, перед первой зачётной серией.
   final Map<String, int> startNumbers = {};
@@ -235,6 +239,7 @@ class FinalRunController extends ChangeNotifier {
     if (phase != RunPhase.test) return;
     _staged.clear();
     sightShots.clear();
+    _sightingPlan.clear();
     phase = RunPhase.sighting;
     secondsLeft = format.sightingSeconds;
     log.add({'e': 'invite', 't': 0});
@@ -338,12 +343,14 @@ class FinalRunController extends ChangeNotifier {
       case RunPhase.test:
         break;
       case RunPhase.sighting:
-        // Отзыв cc403ad2: на пристрелке боты НЕ работают — пристрелка только
-        // для своего прицеливания, чужие пробоины на ней не нужны.
+        // Отзыв 30 №5: на пристрелке боты тоже делают пристрелочные выстрелы —
+        // их пробоины видны на их мишенях, но в зачёт не идут (только
+        // [sightShots], без записи в [engine]/[shots]).
         // Ручной режим (тренер ведёт финал): секунды не вычитаются вовсе —
         // раньше они уходили в минус, пока тренер не нажмёт «Далее».
         if (manual) break;
         if (secondsLeft > 0) secondsLeft--;
+        _fireDueSightingBots();
         if (secondsLeft <= 0) _beginLoading(pauseAfterSighting + 5);
       case RunPhase.loading:
         if (manual) break;
@@ -559,6 +566,33 @@ class FinalRunController extends ChangeNotifier {
     final d = mine.fold<double>(0, (a, b) => a + b) / mine.length -
         botAvgs.reduce((a, b) => a + b) / botAvgs.length;
     return (1 - d / 0.5).clamp(0.15, 1.0);
+  }
+
+  /// План пристрелочных выстрелов бота: 5 выстрелов, равномерно в первые
+  /// 2/3 времени пристрелки (отзыв 30 №5: «боты почему-то не стреляют
+  /// пристрелку»). Моменты — секунды с начала пристрелки.
+  List<int> _sightingPlanFor(String id) => _sightingPlan.putIfAbsent(id, () {
+        final window = (format.sightingSeconds * 2 / 3).round();
+        return [
+          for (var k = 1; k <= 5; k++)
+            (window * k / 6).round().clamp(1, format.sightingSeconds)
+        ];
+      });
+
+  /// Пристрелочные выстрелы ботов, запланированные к этой секунде пристрелки.
+  /// Только метки на их мишенях ([sightShots]): без [_record], поэтому ни на
+  /// engine, ни на счёт/места/статистику они не влияют.
+  void _fireDueSightingBots() {
+    final elapsed = format.sightingSeconds - secondsLeft;
+    for (final id in bots.keys) {
+      final plan = _sightingPlanFor(id);
+      while (plan.isNotEmpty && plan.first <= elapsed) {
+        plan.removeAt(0);
+        final bot = bots[id]!;
+        final (x, y) = bot.shotPoint();
+        sightShots.putIfAbsent(id, () => []).add((x, y));
+      }
+    }
   }
 
   void _fireDueBots() {
