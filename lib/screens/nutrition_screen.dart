@@ -12,6 +12,7 @@ import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/nutrition_trend_card.dart';
 
 /// Анализатор калорий (модуль `nutrition`).
 ///
@@ -233,6 +234,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       32),
                   children: [
                     _summaryCard(theme, cs),
+              // Отзыв 30b: графики питания за неделю (калории/БЖУ против нормы) —
+              // карточка уже была, но нигде не показывалась.
+              NutritionTrendCard(meals: _items),
                     const SizedBox(height: 12),
                     for (final m in _items) ...[
                       _mealCard(theme, cs, m),
