@@ -1595,6 +1595,7 @@
   "По центру": "Center",
   "По числу стартов": "By number of starts",
   "По этой дисциплине записей нет.": "No records for this discipline.",
+  "По этому упражнению пока мало данных — нужно ≥2 записей": "For this exercise, there is little data — at least 2 records are needed.",
   "Поворот": "Turn",
   "Повтор: {r}": "Repeat: {r}",
   "Повторите PIN": "Repeat the PIN",
