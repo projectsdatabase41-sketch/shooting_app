@@ -189,6 +189,10 @@ class _MedicalScreenState extends State<MedicalScreen> {
               _MedicalNowCards(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
+                _VitalChartCard(items: _all, theme: theme, cs: cs),
+                const SizedBox(height: 10),
+              ],
+              if (hasVitals) ...[
                 _LastVitalCard(items: _all, theme: theme, cs: cs),
                 const SizedBox(height: 10),
               ],
@@ -349,6 +353,10 @@ class _MedicalScreenState extends State<MedicalScreen> {
 /// Дата dd.MM.yyyy для сводных карточек.
 String _fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
+/// Дата dd.MM для подписей оси X графиков.
+String _fmtDayMonth(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
 
 /// Сводные карточки «сейчас» по всем записям медкарты: активные назначения
 /// («Сейчас принимаю») и курсы, которые заканчиваются в ближайшие 14 дней.
@@ -603,6 +611,291 @@ class _Last30DaysCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// «Давление и пульс во времени»: графики АД и пульса с справочными зонами.
+/// Только самонаблюдение, без диагнозов.
+class _VitalChartCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _VitalChartCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final vitals = items
+        .where((r) =>
+            r.kind == MedicalKind.vital &&
+            (r.systolic != null || r.diastolic != null || r.pulse != null))
+        .toList()
+      ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    if (vitals.isEmpty) return const SizedBox.shrink();
+
+    final bpItems = vitals
+        .where((r) => r.systolic != null || r.diastolic != null)
+        .toList();
+    final pulseItems = vitals.where((r) => r.pulse != null).toList();
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim = theme.textTheme.bodySmall!
+        .copyWith(color: cs.onSurfaceVariant);
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Давление и пульс во времени'), style: titleStyle),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _legendDot(cs.primary, tr('Систолическое')),
+                _legendDot(cs.tertiary, tr('Диастолическое')),
+                _legendDot(cs.secondary, tr('Пульс')),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // График АД: систолическое + диастолическое, справочные зоны.
+            if (bpItems.length >= 3) ...[
+              SizedBox(
+                height: 160,
+                child: CustomPaint(
+                  painter: _VitalChartPainter(
+                    items: bpItems,
+                    cs: cs,
+                    pulseMode: false,
+                    minY: 50,
+                    maxY: 200,
+                    yLabels: const [60, 120, 180],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(tr('Справочные зоны — не диагноз'), style: dimStyle),
+            ] else ...[
+              Text(
+                tr('Мало данных ({n}). График появится с 3 точками.',
+                    {'n': bpItems.length}),
+                style: bodyDim,
+              ),
+            ],
+            // График пульса (только если есть замеры пульса).
+            if (pulseItems.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              if (pulseItems.length >= 3) ...[
+                SizedBox(
+                  height: 70,
+                  child: CustomPaint(
+                    painter: _VitalChartPainter(
+                      items: pulseItems,
+                      cs: cs,
+                      pulseMode: true,
+                      minY: 40,
+                      maxY: 120,
+                      yLabels: const [60, 80, 100],
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Text(
+                  tr('Мало данных ({n}). График появится с 3 точками.',
+                      {'n': pulseItems.length}),
+                  style: bodyDim,
+                ),
+              ],
+            ],
+            const SizedBox(height: 8),
+            Text(
+              tr('Справочно, не диагноз. При отклонениях — обсудите с врачом.'),
+              style: dimStyle,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(label, style: theme.textTheme.labelSmall),
+        ],
+      );
+}
+
+/// Painter для графиков АД (pulseMode=false) и пульса (pulseMode=true).
+/// Справочные зоны — полупрозрачные горизонтальные полосы.
+class _VitalChartPainter extends CustomPainter {
+  final List<HealthRecord> items;
+  final ColorScheme cs;
+  final bool pulseMode;
+  final double minY;
+  final double maxY;
+  final List<double> yLabels;
+
+  const _VitalChartPainter({
+    required this.items,
+    required this.cs,
+    required this.pulseMode,
+    required this.minY,
+    required this.maxY,
+    required this.yLabels,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const leftPad = 34.0;
+    const rightPad = 8.0;
+    const topPad = 6.0;
+    const bottomPad = 18.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0) return;
+    final rect = Rect.fromLTWH(leftPad, topPad, chartW, chartH);
+
+    double yFor(double v) {
+      final t = ((v - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      return rect.bottom - t * rect.height;
+    }
+
+    final firstMs = items.first.occurredAt.millisecondsSinceEpoch;
+    final lastMs = items.last.occurredAt.millisecondsSinceEpoch;
+    final spanMs = lastMs - firstMs;
+    final effectiveSpan = spanMs == 0 ? 1 : spanMs;
+    double xFor(DateTime t) {
+      final dt = t.millisecondsSinceEpoch - firstMs;
+      return rect.left + (dt / effectiveSpan) * rect.width;
+    }
+
+    // Справочные зоны (полосы по Y).
+    if (!pulseMode) {
+      _band(canvas, rect, yFor, 50, 60, Colors.blue.withValues(alpha: 0.07));
+      _band(canvas, rect, yFor, 60, 84, Colors.green.withValues(alpha: 0.07));
+      _band(canvas, rect, yFor, 85, 89, Colors.orange.withValues(alpha: 0.09));
+      _band(canvas, rect, yFor, 90, 129, Colors.green.withValues(alpha: 0.07));
+      _band(canvas, rect, yFor, 130, 139, Colors.orange.withValues(alpha: 0.09));
+      _band(canvas, rect, yFor, 140, 200, Colors.red.withValues(alpha: 0.07));
+    } else {
+      _band(canvas, rect, yFor, 60, 100, cs.secondary.withValues(alpha: 0.10));
+    }
+
+    // Подписи оси Y.
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    for (final v in yLabels) {
+      final y = yFor(v);
+      if (y < rect.top - 2 || y > rect.bottom + 2) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: '$v', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(rect.left - tp.width - 4, y - tp.height / 2));
+    }
+
+    // Подписи дат внизу: первая и последняя (dd.MM).
+    final dateStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final firstTp = TextPainter(
+      text: TextSpan(
+          text: _fmtDayMonth(items.first.occurredAt), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(rect.left, rect.bottom + 4));
+    final lastTp = TextPainter(
+      text: TextSpan(
+          text: _fmtDayMonth(items.last.occurredAt), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas, Offset(rect.right - lastTp.width, rect.bottom + 4));
+
+    // Линии и точки.
+    if (!pulseMode) {
+      _drawSeries(canvas, yFor, xFor,
+          items.where((r) => r.systolic != null).toList(),
+          (r) => r.systolic!.toDouble(), cs.primary);
+      _drawSeries(canvas, yFor, xFor,
+          items.where((r) => r.diastolic != null).toList(),
+          (r) => r.diastolic!.toDouble(), cs.tertiary);
+      // Вертикальная скобка между сист/диаст одной даты.
+      final barPaint = Paint()
+        ..color = cs.onSurfaceVariant.withValues(alpha: 0.35)
+        ..strokeWidth = 1.5;
+      for (final r in items) {
+        final s = r.systolic;
+        final d = r.diastolic;
+        if (s == null || d == null) continue;
+        final x = xFor(r.occurredAt);
+        canvas.drawLine(Offset(x, yFor(s.toDouble())),
+            Offset(x, yFor(d.toDouble())), barPaint);
+      }
+    } else {
+      _drawSeries(canvas, yFor, xFor, items,
+          (r) => r.pulse!.toDouble(), cs.secondary);
+    }
+  }
+
+  void _band(Canvas canvas, Rect rect, double Function(double) yFor,
+      double from, double to, Color color) {
+    canvas.drawRect(
+      Rect.fromLTRB(rect.left, yFor(to), rect.right, yFor(from)),
+      Paint()..color = color,
+    );
+  }
+
+  void _drawSeries(
+    Canvas canvas,
+    double Function(double) yFor,
+    double Function(DateTime) xFor,
+    List<HealthRecord> points,
+    double Function(HealthRecord) valueOf,
+    Color color,
+  ) {
+    if (points.isEmpty) return;
+    final linePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final pointPaint = Paint()..color = color;
+    final path = Path();
+    var first = true;
+    for (final r in points) {
+      final x = xFor(r.occurredAt);
+      final y = yFor(valueOf(r));
+      if (first) {
+        path.moveTo(x, y);
+        first = false;
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, linePaint);
+    for (final r in points) {
+      canvas.drawCircle(
+          Offset(xFor(r.occurredAt), yFor(valueOf(r))), 3, pointPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VitalChartPainter old) => true;
 }
 
 /// Диалог записи медкарты: дисциплина, тип, заголовок, заметка.
