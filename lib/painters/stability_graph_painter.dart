@@ -29,8 +29,11 @@ List<StabilityPoint> stabilitySeries(
 }) {
   final out = <StabilityPoint>[];
   final bySeries = <int, List<Shot>>{};
+  // Отзыв 30 №13: график стабильности должен реагировать на галочки
+  // «С пристрелкой» / «С лишними» — как «Динамика выстрелов». Поэтому
+  // состав выстрелов задаёт вызывающий (он уже отфильтрован галочками), а
+  // мы не выбрасываем пристрелку сами.
   for (final s in shots) {
-    if (!s.counts) continue; // пристрелка не в зачёт
     (bySeries[s.seriesNo] ??= []).add(s);
   }
   var index = 0;

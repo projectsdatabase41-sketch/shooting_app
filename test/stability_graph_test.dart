@@ -19,14 +19,16 @@ Shot _shot(int i, double x, double y,
 void main() {
   final face = TargetFace.byCode('rifle_10m');
 
-  test('пристрелка не попадает в расчёт', () {
+  test('отзыв 30 №13: пристрелка участвует, если её передал вызывающий (галочка)', () {
+    // Вызывающий сам решает, включать ли пристрелку/лишние (как в «Динамике
+    // выстрелов»): stabilitySeries больше не выкидывает counts=false сама.
     final pts = stabilitySeries([
       _shot(1, 0, 0, counts: false),
       _shot(2, 1, 1),
       _shot(3, 2, 1),
       _shot(4, 1, 2),
     ], face);
-    expect(pts.length, 3);
+    expect(pts.length, 4);
   });
 
   test('ровная группа даёт меньше калибров, чем разлёт при тех же баллах', () {
