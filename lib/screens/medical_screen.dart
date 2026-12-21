@@ -204,6 +204,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               const SizedBox(height: 10),
               _MedicationDisciplineCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
+              _PulsePressureCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
               _DisciplineFrequencyCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
               if (hasVitals) ...[
@@ -2305,4 +2307,198 @@ class _DisciplineTimelinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DisciplineTimelinePainter old) => true;
+}
+
+/// План Синего (медкарта, фаза 3, п. 1.6): «Пульсовое давление» —
+/// производный показатель сист. − диаст. по парам АД (kind == vital,
+/// оба значения > 0), точки + ломаная по датам occurredAt. Меньше 5 пар —
+/// заглушка «Мало данных»; когда пар нет — карточка скрыта.
+/// Справочно, не диагноз.
+class _PulsePressureCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _PulsePressureCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pairs = items
+        .where((r) =>
+            r.kind == MedicalKind.vital &&
+            r.systolic != null &&
+            r.systolic! > 0 &&
+            r.diastolic != null &&
+            r.diastolic! > 0)
+        .toList()
+      ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    if (pairs.isEmpty) return const SizedBox.shrink();
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyDim =
+        theme.textTheme.bodySmall!.copyWith(color: cs.onSurfaceVariant);
+
+    // Y-диапазон по данным с запасом 10 мм рт. ст. (минимум 0),
+    // минимальный размах 20, чтобы линия не была плоской.
+    var minV = double.infinity;
+    var maxV = double.negativeInfinity;
+    for (final r in pairs) {
+      final v = (r.systolic! - r.diastolic!).toDouble();
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    var minY = minV - 10;
+    if (minY < 0) minY = 0;
+    var maxY = maxV + 10;
+    if (maxY - minY < 20) maxY = minY + 20;
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Пульсовое давление (сист. − диаст.)'), style: titleStyle),
+            const SizedBox(height: 2),
+            Text(tr('Производный показатель, справочно. Не диагноз.'),
+                style: dimStyle),
+            const SizedBox(height: 10),
+            if (pairs.length < 5)
+              Text(
+                tr('Мало данных ({n}). График появится с 5 парами АД.',
+                    {'n': pairs.length}),
+                style: bodyDim,
+              )
+            else ...[
+              SizedBox(
+                height: 160,
+                child: CustomPaint(
+                  painter: _PulsePressurePainter(
+                    items: pairs,
+                    cs: cs,
+                    minY: minY,
+                    maxY: maxY,
+                    yLabels: [minY, maxY],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Painter для графика пульсового давления: X — дата occurredAt,
+/// Y — значение (сист. − диаст., мм рт. ст.). Ломаная + точки,
+/// как в _VitalChartPainter. Подписи Y — min/max диапазона,
+/// подписи X — первая и последняя даты (dd.MM).
+class _PulsePressurePainter extends CustomPainter {
+  final List<HealthRecord> items;
+  final ColorScheme cs;
+  final double minY;
+  final double maxY;
+  final List<double> yLabels;
+
+  const _PulsePressurePainter({
+    required this.items,
+    required this.cs,
+    required this.minY,
+    required this.maxY,
+    required this.yLabels,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const leftPad = 34.0;
+    const rightPad = 8.0;
+    const topPad = 6.0;
+    const bottomPad = 18.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0 || items.isEmpty) return;
+    final rect = Rect.fromLTWH(leftPad, topPad, chartW, chartH);
+
+    double yFor(double v) {
+      final t = ((v - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      return rect.bottom - t * rect.height;
+    }
+
+    final firstMs = items.first.occurredAt.millisecondsSinceEpoch;
+    final lastMs = items.last.occurredAt.millisecondsSinceEpoch;
+    final spanMs = lastMs - firstMs;
+    final effectiveSpan = spanMs == 0 ? 1 : spanMs;
+    double xFor(DateTime t) {
+      final dt = t.millisecondsSinceEpoch - firstMs;
+      return rect.left + (dt / effectiveSpan) * rect.width;
+    }
+
+    double valueOf(HealthRecord r) => (r.systolic! - r.diastolic!).toDouble();
+
+    // Подписи оси Y (min/max диапазона).
+    final labelStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    for (final v in yLabels) {
+      final y = yFor(v);
+      if (y < rect.top - 2 || y > rect.bottom + 2) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: '${v.round()}', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(rect.left - tp.width - 4, y - tp.height / 2));
+    }
+
+    // Подписи дат внизу: первая и последняя (dd.MM).
+    final dateStyle =
+        TextStyle(color: cs.onSurfaceVariant, fontSize: 9, height: 1);
+    final firstTp = TextPainter(
+      text: TextSpan(
+          text: _fmtDayMonth(items.first.occurredAt), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(rect.left, rect.bottom + 4));
+    final lastTp = TextPainter(
+      text: TextSpan(
+          text: _fmtDayMonth(items.last.occurredAt), style: dateStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas, Offset(rect.right - lastTp.width, rect.bottom + 4));
+
+    // Ломаная + точки (cs.primary).
+    final linePaint = Paint()
+      ..color = cs.primary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final pointPaint = Paint()..color = cs.primary;
+    final path = Path();
+    var first = true;
+    for (final r in items) {
+      final x = xFor(r.occurredAt);
+      final y = yFor(valueOf(r));
+      if (first) {
+        path.moveTo(x, y);
+        first = false;
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, linePaint);
+    for (final r in items) {
+      canvas.drawCircle(
+          Offset(xFor(r.occurredAt), yFor(valueOf(r))), 3, pointPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PulsePressurePainter old) => true;
 }
