@@ -456,7 +456,10 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     // убираем, мишень слева, вертикальное колесо между мишенью и списком
     // выстрелов, выстрелы справа, серии — снизу.
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-
+    // Отзыв 30 №12: в портретной телефонной раскладке шапка — общий
+    // GlassHeader из appBar, как на остальных экранах. В горизонтали и на
+    // десктопе шапка остаётся внутри раскладки (_wideTraining).
+    final phonePortrait = Display.isPhoneLayout && !landscape;
 
     return PopScope(
       // Если завершённая тренировка была разблокирована и что-то поправили, выход спрашивает —
@@ -467,9 +470,9 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         _handleFinishedEditExit(context, vm);
       },
       child: Scaffold(
-        // Отзыв владельца 26.11: в горизонтали шапку убираем (как в финале),
-        // управление — круглыми кнопками слева.
-        appBar: null,
+        // Отзыв владельца 26.11: в горизонтали шапку убираем из appBar
+        // (как в финале) — управление круглыми кнопками там внутри раскладки.
+        appBar: phonePortrait ? _glassHeader(context, vm) : null,
         // Плотный фон экрана (отзыв по фото 15:27): полупрозрачные карточки
         // раздела просвечивали обои, и вся область от мишени до «Тренера»
         // выглядела сиреневой маской. Мишень и списки теперь на своём фоне.
@@ -603,16 +606,17 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   Widget _wideTraining(BuildContext context, TargetViewModel vm, BoxConstraints box) {
     final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    const headerH = 44.0;
-    final wheelH =
-        math.max(140.0, box.maxHeight - top - bottom - headerH - 8).toDouble();
+    final wheelH = math.max(
+            140.0, box.maxHeight - top - bottom - GlassHeader.height - 16)
+        .toDouble();
     final showSeries = box.maxWidth >= 700;
     final pillsW = box.maxWidth >= 900 ? 124.0 : 104.0;
     // Макет 30.11: мишень слева на всю высоту, справа сверху шапка, под ней
     // колесо, список выстрелов, серии и колонка «пилюль».
-    return Stack(children: [
-      Padding(
-      padding: EdgeInsets.fromLTRB(6, top + 4, 6, bottom + 4),
+    // Отзыв 30 №12: шапка — общий GlassHeader; верхний inset берёт на себя
+    // внешний Padding, поэтому в шапке он снят (MediaQuery.removePadding).
+    return Padding(
+      padding: EdgeInsets.fromLTRB(6, top, 6, bottom + 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
           flex: 46,
@@ -634,7 +638,11 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
         Expanded(
           flex: 54,
           child: Column(children: [
-            SizedBox(height: headerH, child: _wideHeader(context, vm)),
+            MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: _glassHeader(context, vm),
+            ),
             const SizedBox(height: 6),
             Expanded(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -689,44 +697,7 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
           ]),
         ),
       ]),
-      ),
-      // Пауза и стоп — отдельные круглые кнопки у правого края, как в
-      // мессенджере (отзыв 02.12), а не внутри шапки.
-      Positioned(
-        top: top + 2,
-        right: 6,
-        child: Row(children: [
-          GlassCircleButton(
-            icon: BoldIcon(vm.session.status == SessionStatus.running
-                ? Icons.pause
-                : Icons.play_arrow),
-            tooltip: vm.session.status == SessionStatus.running
-                ? tr('Пауза')
-                : tr('Продолжить'),
-            onTap: vm.session.status == SessionStatus.finished
-                ? null
-                : () {
-                    if (vm.session.status == SessionStatus.notStarted) {
-                      vm.start();
-                    } else if (vm.session.status == SessionStatus.running) {
-                      vm.pause();
-                    } else {
-                      vm.resume();
-                    }
-                  },
-          ),
-          const SizedBox(width: 4),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.stop),
-            tooltip: tr('Завершить тренировку'),
-            onTap: () {
-              vm.finish();
-              _exitAfterFinish(context);
-            },
-          ),
-        ]),
-      ),
-    ]);
+    );
   }
 
   /// Выход после завершения: поднимаемся на один уровень (история/список),
@@ -737,86 +708,97 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
     if (nav.canPop()) nav.pop();
   }
 
-  /// Шапка тренировки: название + изготовка слева, таймер, пауза и выход.
-  Widget _wideHeader(BuildContext context, TargetViewModel vm) {
+  /// Шапка тренировки в стиле общего GlassHeader (отзыв 30 №12): те же
+  /// отступы, высота и круглые кнопки, что на остальных экранах. Слева —
+  /// «назад», в плашке — изготовка, название и таймер, справа — пауза/плей
+  /// и завершение.
+  GlassHeader _glassHeader(BuildContext context, TargetViewModel vm) {
     final cs = Theme.of(context).colorScheme;
     final plan = StancePlan.forExercise(vm.exercise);
     final stance = plan.stanceFor(vm.currentSeriesNo);
-    void back() {
-      if (vm.session.status == SessionStatus.finished) {
-        _exitAfterFinish(context);
-        return;
-      }
-      vm.pause();
-      if (widget.onExit != null) {
-        widget.onExit!();
-        return;
-      }
-      Navigator.of(context).maybePop();
-    }
-
-    Widget box({required Widget child, double? width}) => Container(
-          width: width,
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: cs.outlineVariant),
-            boxShadow: const [
-              BoxShadow(
-                  color: Colors.black26, blurRadius: 10, offset: Offset(0, 3)),
-            ],
-          ),
-          child: Center(child: child),
-        );
-
-    return Row(children: [
-      SizedBox(
-        width: 40,
-        height: 40,
-        child: GlassCircleButton(
-          icon: const BoldIcon(Icons.arrow_back),
-          tooltip: tr('Назад'),
-          onTap: back,
-        ),
+    return GlassHeader(
+      leading: GlassCircleButton(
+        icon: const BoldIcon(Icons.arrow_back),
+        tooltip: tr('Назад'),
+        onTap: () => _headerBack(context, vm),
       ),
-      const SizedBox(width: 6),
-      box(
-        width: 42,
-        child: StanceIcon(
+      title: Row(children: [
+        StanceIcon(
           size: 24,
           stance: stance,
           weapon: plan.weapon,
           color: cs.onSurfaceVariant,
           semanticLabel: tr(StancePlan.label(stance)),
         ),
-      ),
-      const SizedBox(width: 6),
-      Expanded(
-        child: box(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              vm.exercise.shownName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurface,
-                  ),
-            ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            vm.exercise.shownName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
+                ),
           ),
         ),
-      ),
-      const SizedBox(width: 6),
-      // Отзыв 13: время не должно заходить под кнопку плей/пауза —
-      // даём пилюле гибкую ширину и уменьшаем зарезервированное место.
-      Flexible(child: vm.session.status == SessionStatus.paused
-          ? _Blink(child: _timePill(context, vm))
-          : _timePill(context, vm)),
-      const SizedBox(width: 84),
-    ]);
+        const SizedBox(width: 8),
+        // Отзыв 13: время не должно заходить под кнопки шапки — даём
+        // пилюле гибкую ширину.
+        Flexible(child: vm.session.status == SessionStatus.paused
+            ? _Blink(child: _timePill(context, vm))
+            : _timePill(context, vm)),
+      ]),
+      actions: _trainingButtons(context, vm),
+    );
+  }
+
+  /// Пауза/плей и завершение — круглые кнопки шапки. Раньше стояли
+  /// отдельным Positioned-рядом поверх контента, из-за чего их размер и
+  /// положение не совпадали с GlassHeader на остальных экранах.
+  List<Widget> _trainingButtons(BuildContext context, TargetViewModel vm) => [
+        GlassCircleButton(
+          icon: BoldIcon(vm.session.status == SessionStatus.running
+              ? Icons.pause
+              : Icons.play_arrow),
+          tooltip: vm.session.status == SessionStatus.running
+              ? tr('Пауза')
+              : tr('Продолжить'),
+          onTap: vm.session.status == SessionStatus.finished
+              ? null
+              : () {
+                  if (vm.session.status == SessionStatus.notStarted) {
+                    vm.start();
+                  } else if (vm.session.status == SessionStatus.running) {
+                    vm.pause();
+                  } else {
+                    vm.resume();
+                  }
+                },
+        ),
+        GlassCircleButton(
+          icon: const BoldIcon(Icons.stop),
+          tooltip: tr('Завершить тренировку'),
+          onTap: () {
+            vm.finish();
+            _exitAfterFinish(context);
+          },
+        ),
+      ];
+
+  /// Стрелка «назад» шапки: пауза и выход на предыдущий уровень (или в
+  /// список упражнений для встроенной вкладки).
+  void _headerBack(BuildContext context, TargetViewModel vm) {
+    if (vm.session.status == SessionStatus.finished) {
+      _exitAfterFinish(context);
+      return;
+    }
+    vm.pause();
+    if (widget.onExit != null) {
+      widget.onExit!();
+      return;
+    }
+    Navigator.of(context).maybePop();
   }
 
   Widget _timePill(BuildContext context, TargetViewModel vm) {
@@ -1011,16 +993,13 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
   /// серии и таймер справа, кнопки — правой колонкой (макет 28.11).
   Widget _portraitTraining(
       BuildContext context, TargetViewModel vm, BoxConstraints box) {
-    final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    const headerH = 44.0;
-    final targetH = math.max(180.0, (box.maxHeight - top - bottom - headerH - 40) * 0.42);
+    final targetH = math.max(180.0, (box.maxHeight - bottom - 40) * 0.42);
     final railW = 44.0;
     return Stack(children: [
       Padding(
-        padding: EdgeInsets.fromLTRB(6, top + 4, 6, bottom + 4),
+        padding: EdgeInsets.fromLTRB(6, 4, 6, bottom + 4),
         child: Column(children: [
-          SizedBox(height: headerH, child: _wideHeader(context, vm)),
           const SizedBox(height: 6),
           Center(
             child: SizedBox(
@@ -1059,40 +1038,6 @@ class _WorkspaceBodyState extends State<_WorkspaceBody> {
               const SizedBox(width: 4),
               SizedBox(width: railW, child: _portraitRail(context, vm)),
             ]),
-          ),
-        ]),
-      ),
-      Positioned(
-        top: top + 2,
-        right: 6,
-        child: Row(children: [
-          GlassCircleButton(
-            icon: BoldIcon(vm.session.status == SessionStatus.running
-                ? Icons.pause
-                : Icons.play_arrow),
-            tooltip: vm.session.status == SessionStatus.running
-                ? tr('Пауза')
-                : tr('Продолжить'),
-            onTap: vm.session.status == SessionStatus.finished
-                ? null
-                : () {
-                    if (vm.session.status == SessionStatus.notStarted) {
-                      vm.start();
-                    } else if (vm.session.status == SessionStatus.running) {
-                      vm.pause();
-                    } else {
-                      vm.resume();
-                    }
-                  },
-          ),
-          const SizedBox(width: 4),
-          GlassCircleButton(
-            icon: const BoldIcon(Icons.stop),
-            tooltip: tr('Завершить тренировку'),
-            onTap: () {
-              vm.finish();
-              _exitAfterFinish(context);
-            },
           ),
         ]),
       ),
