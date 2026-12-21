@@ -133,6 +133,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
             _WellbeingCharts(reports: _reports, theme: theme, cs: cs),
             const SizedBox(height: 10),
             _WellbeingRadarCard(reports: _reports, theme: theme, cs: cs),
+            const SizedBox(height: 10),
+            _WellbeingBaselineCard(reports: _reports, theme: theme, cs: cs),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -1249,4 +1251,259 @@ class _WellbeingRadarPainter extends CustomPainter {
       old.color != color ||
       old.previousColor != previousColor ||
       old.grid != grid;
+}
+
+/// План Синего (фаза 2, п. 1.5): сравнение с личной базовой линией —
+/// «сейчас» (среднее за последние 7 дней) против «базы» (предыдущие 30 дней).
+/// Стресс и боль инвертированы (6 − x): выше — лучше.
+/// Справочно, не диагноз: это самоотчёт пользователя.
+class _WellbeingBaselineCard extends StatelessWidget {
+  final List<SelfReport> reports;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _WellbeingBaselineCard(
+      {required this.reports, required this.theme, required this.cs});
+
+  static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Число дней с отчётами в окне [from, to] (включительно).
+  static int _daysWithReports(
+      List<SelfReport> reports, DateTime from, DateTime to) {
+    final days = <DateTime>{};
+    for (final r in reports) {
+      final d = _dayOf(r.date);
+      if (d.isBefore(from) || d.isAfter(to)) continue;
+      days.add(d);
+    }
+    return days.length;
+  }
+
+  /// Среднее по шкале `key` по дням с отчётами в окне [from, to].
+  /// Сначала усредняем внутри дня, затем по дням. null, если дней нет.
+  static double? _scaleAverage(List<SelfReport> reports, String key,
+      DateTime from, DateTime to) {
+    final byDay = <DateTime, List<int>>{};
+    for (final r in reports) {
+      final d = _dayOf(r.date);
+      if (d.isBefore(from) || d.isAfter(to)) continue;
+      final v = r.values[key];
+      if (v == null) continue;
+      byDay.putIfAbsent(d, () => []).add(v);
+    }
+    if (byDay.isEmpty) return null;
+    var sum = 0.0;
+    for (final vals in byDay.values) {
+      final dayAvg = vals.reduce((a, b) => a + b) / vals.length;
+      sum += SelfReport.invertedScales.contains(key) ? 6 - dayAvg : dayAvg;
+    }
+    return sum / byDay.length;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (reports.isEmpty) return const SizedBox.shrink();
+
+    final today = _dayOf(DateTime.now());
+    final curFrom = DateTime(today.year, today.month, today.day - 6);
+    final baseFrom = DateTime(today.year, today.month, today.day - 36);
+    final baseTo = DateTime(today.year, today.month, today.day - 7);
+
+    final baseDays = _daysWithReports(reports, baseFrom, baseTo);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('Личная базовая линия (прошлые 30 дней)'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            if (baseDays < 7)
+              Text(
+                tr('Базовая линия появится после 7 дней наблюдений.'),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              )
+            else
+              for (final k in SelfReport.scales)
+                _scaleRow(k, curFrom, today, baseFrom, baseTo),
+            const SizedBox(height: 6),
+            Text(
+              tr('Справочно, не диагноз. Это самоотчёт.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scaleRow(String key, DateTime curFrom, DateTime today,
+      DateTime baseFrom, DateTime baseTo) {
+    final current = _scaleAverage(reports, key, curFrom, today);
+    final base = _scaleAverage(reports, key, baseFrom, baseTo);
+    if (current == null || base == null) return const SizedBox.shrink();
+
+    final delta = current - base;
+    final isEqual = delta.abs() < 0.05;
+    final color = isEqual
+        ? cs.onSurfaceVariant
+        : (delta > 0 ? cs.primary : cs.error);
+    final deltaText = isEqual
+        ? '='
+        : '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)}';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(SelfReport.scaleTitles[key] ?? key),
+                  style: theme.textTheme.labelMedium,
+                ),
+              ),
+              Text(
+                current.toStringAsFixed(1),
+                style: theme.textTheme.labelMedium
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                base.toStringAsFixed(1),
+                style: theme.textTheme.labelMedium
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  deltaText,
+                  textAlign: TextAlign.right,
+                  style: theme.textTheme.labelMedium?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          _BaselineTrack(
+            current: current,
+            base: base,
+            color: cs.primary,
+            trackColor: cs.surfaceContainerHighest,
+            baseColor: cs.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Горизонтальная полоса шкалы 1..5: трек, кружок «сейчас» (cs.primary),
+/// пунктирная вертикальная черта «базы».
+class _BaselineTrack extends StatelessWidget {
+  final double current;
+  final double base;
+  final Color color;
+  final Color trackColor;
+  final Color baseColor;
+  const _BaselineTrack({
+    required this.current,
+    required this.base,
+    required this.color,
+    required this.trackColor,
+    required this.baseColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 16,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _BaselineTrackPainter(
+          current: current,
+          base: base,
+          color: color,
+          trackColor: trackColor,
+          baseColor: baseColor,
+        ),
+      ),
+    );
+  }
+}
+
+class _BaselineTrackPainter extends CustomPainter {
+  final double current;
+  final double base;
+  final Color color;
+  final Color trackColor;
+  final Color baseColor;
+  _BaselineTrackPainter({
+    required this.current,
+    required this.base,
+    required this.color,
+    required this.trackColor,
+    required this.baseColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padH = 8.0;
+    const trackHeight = 4.0;
+    final y = size.height / 2;
+    final trackRect = Rect.fromLTWH(
+      padH,
+      y - trackHeight / 2,
+      size.width - padH * 2,
+      trackHeight,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, const Radius.circular(2)),
+      Paint()..color = trackColor,
+    );
+
+    double xOf(double v) {
+      final clamped = v.clamp(1.0, 5.0);
+      return padH + (clamped - 1) / 4 * (size.width - padH * 2);
+    }
+
+    // Пунктирная вертикальная черта «базы».
+    final baseX = xOf(base);
+    final dashPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = baseColor;
+    const dashHeight = 10.0;
+    for (var dy = -dashHeight / 2; dy < dashHeight / 2; dy += 4) {
+      canvas.drawLine(
+        Offset(baseX, y + dy),
+        Offset(baseX, y + dy + 2),
+        dashPaint,
+      );
+    }
+
+    // Кружок «сейчас».
+    canvas.drawCircle(
+      Offset(xOf(current), y),
+      4,
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BaselineTrackPainter old) =>
+      old.current != current ||
+      old.base != base ||
+      old.color != color ||
+      old.trackColor != trackColor ||
+      old.baseColor != baseColor;
 }
