@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -341,6 +342,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _ActivityTypeBars(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _TopExercisesCard(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _ActivityBalanceRing(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -1453,4 +1456,175 @@ class _TopExercisesCardState extends State<_TopExercisesCard> {
       ],
     );
   }
+}
+
+/// Сегмент кольца баланса: тип активности, значение и цвет.
+class _RingSegment {
+  final FitnessActivityType type;
+  final int value;
+  final Color color;
+  const _RingSegment(
+      {required this.type, required this.value, required this.color});
+}
+
+/// План Синего (фаза 4): кольцо баланса типов активности за 30 дней —
+/// сегменты по activityType (strength/cardio/stretch), вес сегмента — сумма
+/// минут (durationMin), а если суммарно 0 минут — число записей. В центре —
+/// суммарное значение (минуты или «записей»), легенда — цвет, название, доля %.
+class _ActivityBalanceRing extends StatelessWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _ActivityBalanceRing(
+      {required this.items, required this.theme, required this.cs});
+
+  Color _colorOf(FitnessActivityType t) => switch (t) {
+        FitnessActivityType.strength => cs.primary,
+        FitnessActivityType.cardio => cs.tertiary,
+        FitnessActivityType.stretch => cs.secondary,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = this.theme;
+    final cs = this.cs;
+    final from = DateTime.now().subtract(const Duration(days: 30));
+    final recent = items.where((w) => w.occurredAt.isAfter(from)).toList();
+    if (recent.isEmpty) return const SizedBox.shrink();
+
+    // Сумма минут по типам; если суммарно 0 минут — считаем по записям.
+    final minutes = <FitnessActivityType, int>{
+      for (final t in FitnessActivityType.values) t: 0,
+    };
+    final counts = <FitnessActivityType, int>{
+      for (final t in FitnessActivityType.values) t: 0,
+    };
+    for (final w in recent) {
+      minutes[w.activityType] =
+          (minutes[w.activityType] ?? 0) + (w.durationMin ?? 0);
+      counts[w.activityType] = (counts[w.activityType] ?? 0) + 1;
+    }
+    final totalMin = minutes.values.fold<int>(0, (a, b) => a + b);
+    final useMinutes = totalMin > 0;
+    final byType = useMinutes ? minutes : counts;
+    final total = byType.values.fold<int>(0, (a, b) => a + b);
+    if (total <= 0) return const SizedBox.shrink();
+
+    final segments = [
+      for (final t in FitnessActivityType.values)
+        if ((byType[t] ?? 0) > 0)
+          _RingSegment(
+            type: t,
+            value: byType[t]!,
+            color: _colorOf(t),
+          ),
+    ];
+
+    final centerLabel = useMinutes
+        ? '$total ${tr('мин')}'
+        : '$total ${tr('записей')}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Баланс типов активности за 30 дней'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: CustomPaint(
+                painter: _ActivityBalanceRingPainter(segments: segments),
+                child: Center(
+                  child: Text(
+                    centerLabel,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700, color: cs.onSurface),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final s in segments)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: s.color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              tr(s.type.title),
+                              style: theme.textTheme.labelMedium,
+                            ),
+                          ),
+                          Text(
+                            '${(s.value / total * 100).toStringAsFixed(0)}%',
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: cs.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Donut-кольцо: дуги по сегментам, толщина ~16px. Если сегмент один —
+/// кольцо полное одним цветом (sweep = 2π).
+class _ActivityBalanceRingPainter extends CustomPainter {
+  final List<_RingSegment> segments;
+  const _ActivityBalanceRingPainter({required this.segments});
+
+  static const _thickness = 16.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (segments.isEmpty) return;
+    final total = segments.fold<int>(0, (a, s) => a + s.value);
+    if (total <= 0) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2 - _thickness / 2 - 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    var startAngle = -math.pi / 2;
+    for (final s in segments) {
+      final sweep = 2 * math.pi * s.value / total;
+      final paint = Paint()
+        ..color = s.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _thickness;
+      canvas.drawArc(rect, startAngle, sweep, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ActivityBalanceRingPainter oldDelegate) =>
+      oldDelegate.segments.length != segments.length ||
+      oldDelegate.segments
+          .asMap()
+          .entries
+          .any((e) => e.value.value != segments[e.key].value);
 }
