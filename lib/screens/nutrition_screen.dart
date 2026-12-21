@@ -257,13 +257,19 @@ class _NutritionScreenState extends State<NutritionScreen> {
               const SizedBox(height: 8),
               Row(children: [
                 _metric(theme, tr('Приёмов'), '${_week.meals}'),
-                _metric(theme, tr('Ккал'), _week.kcal.toStringAsFixed(0)),
+                // Отзыв 30b: если КБЖУ не заполнены — не показываем ноль как факт.
+        _metric(theme, tr('Ккал'),
+            _week.kcal > 0 ? _week.kcal.toStringAsFixed(0) : (_week.meals > 0 ? '—' : '0')),
                 _metric(theme, tr('В среднем/день'),
-                    _week.kcalPerDay.toStringAsFixed(0)),
+                    _week.kcalPerDay > 0 ? _week.kcalPerDay.toStringAsFixed(0) : (_week.meals > 0 ? '—' : '0')),
               ]),
               const SizedBox(height: 6),
               Text(
-                tr('Б {p} · Ж {f} · У {c} за неделю', {
+                tr(
+              _week.kcal > 0
+                  ? 'Б {p} · Ж {f} · У {c} за неделю'
+                  : 'КБЖУ не заполнены — откройте приём и укажите вручную',
+              {
                   'p': _week.proteinG.toStringAsFixed(0),
                   'f': _week.fatG.toStringAsFixed(0),
                   'c': _week.carbsG.toStringAsFixed(0),
@@ -304,7 +310,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$df · ${m.kcal.toStringAsFixed(0)} ккал'
+            Text('$df · ${m.kcal > 0 ? '${m.kcal.toStringAsFixed(0)} ккал' : tr('ккал не указаны')}'
                 '${m.grams > 0 ? ' · ${m.grams.toStringAsFixed(0)} г' : ''}'),
             Text(macros,
                 style: theme.textTheme.labelSmall

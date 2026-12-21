@@ -299,10 +299,17 @@ class _FitnessScreenState extends State<FitnessScreen> {
                 children: [
                   _metric(theme, tr('Записей'), '${_week.workouts}'),
                   _metric(theme, tr('Подходов'), '${_week.sets}'),
+                  // Отзыв 30b: вес не указан (своим весом) — не показываем 0.
                   _metric(theme, tr('Объём, кг'),
-                      _week.volumeKg.toStringAsFixed(0)),
+                      _week.volumeKg > 0 ? _week.volumeKg.toStringAsFixed(0) : (_week.workouts > 0 ? '—' : '0')),
                 ],
               ),
+              if (_week.sets > 0 && _week.volumeKg <= 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                    tr('Вес не указан — упражнения своим весом не дают объёма; видны подходы и повторы.'),
+                    style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+              ],
               // Отзыв 20: график нагрузки по дням (объём в кг).
               const SizedBox(height: 14),
               Text(tr('Нагрузка по дням, кг'),
@@ -337,7 +344,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
       '${w.sets}×${w.reps}',
       if (w.weightKg > 0) '${w.weightKg.toStringAsFixed(1)} кг',
       if (w.rpe != null) 'RPE ${w.rpe!.toStringAsFixed(0)}',
-      '${w.volumeKg.toStringAsFixed(0)} кг объёма',
+      w.volumeKg > 0 ? '${w.volumeKg.toStringAsFixed(0)} кг объёма' : tr('без веса'),
     ].join(' · ');
     return Card(
       child: ListTile(
