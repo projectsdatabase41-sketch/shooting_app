@@ -29,6 +29,7 @@ class _MedicalScreenState extends State<MedicalScreen> {
   late HealthRepository _repo;
   MedicalDiscipline? _filter;
   List<HealthRecord> _items = const [];
+  List<HealthRecord> _all = const [];
   Map<MedicalDiscipline, int> _counts = const {};
 
   @override
@@ -41,6 +42,7 @@ class _MedicalScreenState extends State<MedicalScreen> {
   void _reload() {
     setState(() {
       _items = _repo.list(discipline: _filter);
+      _all = _repo.list();
       _counts = _repo.counts();
     });
   }
@@ -142,6 +144,9 @@ class _MedicalScreenState extends State<MedicalScreen> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final total = _counts.values.fold<int>(0, (a, b) => a + b);
+    final hasVitals = _all.any((r) =>
+        r.kind == MedicalKind.vital &&
+        (r.systolic != null || r.diastolic != null || r.pulse != null));
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
@@ -179,6 +184,17 @@ class _MedicalScreenState extends State<MedicalScreen> {
           children: [
             _privacyBanner(theme, cs),
             const SizedBox(height: 10),
+            // Сводки по всем записям медкарты (не только отфильтрованным).
+            if (_all.isNotEmpty) ...[
+              _MedicalNowCards(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
+              if (hasVitals) ...[
+                _LastVitalCard(items: _all, theme: theme, cs: cs),
+                const SizedBox(height: 10),
+              ],
+              _Last30DaysCard(items: _all, theme: theme, cs: cs),
+              const SizedBox(height: 10),
+            ],
             if (total == 0)
               _empty(theme, cs)
             else ...[
@@ -199,6 +215,11 @@ class _MedicalScreenState extends State<MedicalScreen> {
                   const SizedBox(height: 10),
                 ],
             ],
+            const SizedBox(height: 10),
+            Text(
+              tr('Визуализация для самонаблюдения. Не заменяет консультацию врача.'),
+              style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
           ],
         ),
       ),
@@ -323,6 +344,265 @@ class _MedicalScreenState extends State<MedicalScreen> {
           ),
         ),
       );
+}
+
+/// Дата dd.MM.yyyy для сводных карточек.
+String _fmtDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
+/// Сводные карточки «сейчас» по всем записям медкарты: активные назначения
+/// («Сейчас принимаю») и курсы, которые заканчиваются в ближайшие 14 дней.
+class _MedicalNowCards extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _MedicalNowCards({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  static bool _isActive(HealthRecord r, DateTime now) {
+    if (r.kind != MedicalKind.medication) return false;
+    if (r.occurredAt.isAfter(now)) return false;
+    final days = r.durationDays;
+    if (days == null) return true;
+    return !now.isAfter(r.occurredAt.add(Duration(days: days)));
+  }
+
+  /// Дней до окончания курса в календарных днях (без усечения часов).
+  static int _daysLeft(HealthRecord r, DateTime now) {
+    final start = DateTime(r.occurredAt.year, r.occurredAt.month, r.occurredAt.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final end = start.add(Duration(days: r.durationDays!));
+    final d = end.difference(today).inDays;
+    return d < 0 ? 0 : d;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final active = items.where((r) => _isActive(r, now)).toList()
+      ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    final endings = active.where((r) {
+      final days = r.durationDays;
+      if (days == null) return false;
+      final end = r.occurredAt.add(Duration(days: days));
+      return !end.isBefore(now) &&
+          !end.isAfter(now.add(const Duration(days: 14)));
+    }).toList()
+      ..sort((a, b) => a.occurredAt
+          .add(Duration(days: a.durationDays!))
+          .compareTo(b.occurredAt.add(Duration(days: b.durationDays!))));
+
+    TextStyle titleStyle() => theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    TextStyle dimStyle() =>
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          color: cs.surfaceContainerHighest,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Сейчас принимаю'), style: titleStyle()),
+                const SizedBox(height: 6),
+                if (active.isEmpty)
+                  Text(
+                    tr('Активных назначений нет'),
+                    style:
+                        theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  )
+                else
+                  for (final r in active) ...[
+                    Text(
+                      r.title,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    if (r.dose != null || r.frequency != null)
+                      Text(
+                        [if (r.dose != null) r.dose!, if (r.frequency != null) r.frequency!]
+                            .join(' · '),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    Text(
+                      r.durationDays == null
+                          ? tr('Длительность не указана')
+                          : tr('Осталось {n} дн.', {'n': _daysLeft(r, now)}),
+                      style: dimStyle(),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+              ],
+            ),
+          ),
+        ),
+        if (endings.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Card(
+            color: cs.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('Ближайшие окончания курсов'), style: titleStyle()),
+                  const SizedBox(height: 6),
+                  for (final r in endings)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        tr('{title} — {date} (осталось {n} дн.)', {
+                          'title': r.title,
+                          'date': _fmtDate(
+                              r.occurredAt.add(Duration(days: r.durationDays!))),
+                          'n': _daysLeft(r, now),
+                        }),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// «Последний замер»: свежие АД/пульс с мягкой справочной пометкой.
+/// Без диагнозов и тревожных цветов — только самонаблюдение.
+class _LastVitalCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _LastVitalCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  /// Ключ справочного статуса по порогам из плана (без диагнозов).
+  static String _statusKey(HealthRecord r) {
+    final s = r.systolic;
+    final d = r.diastolic;
+    final p = r.pulse;
+    if ((s != null && s >= 140) || (d != null && d >= 90)) return 'severe';
+    if ((s != null && s >= 130) || (d != null && d >= 85)) return 'high';
+    if ((s != null && s < 90) || (d != null && d < 60)) return 'low';
+    if (p != null && (p < 60 || p > 100)) return 'pulse';
+    return 'ok';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vitals = items
+        .where((r) =>
+            r.kind == MedicalKind.vital &&
+            (r.systolic != null || r.diastolic != null || r.pulse != null))
+        .toList()
+      ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    if (vitals.isEmpty) return const SizedBox.shrink();
+    final last = vitals.first;
+    final values = <String>[
+      if (last.systolic != null || last.diastolic != null)
+        'АД ${last.systolic ?? '—'}/${last.diastolic ?? '—'}',
+      if (last.pulse != null) 'пульс ${last.pulse}',
+    ];
+    final status = _statusKey(last);
+    final dim = theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('Последний замер'),
+              style: theme.textTheme.titleSmall!
+                  .copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text('${_fmtDate(last.occurredAt)} · ${values.join(', ')}',
+                style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 4),
+            Text(
+              switch (status) {
+                'ok' => tr(
+                    'Справочный диапазон: сист. 90–129 / диаст. 60–84 / пульс 60–100'),
+                'high' => tr('Выше справочного'),
+                'severe' => tr('Существенно выше справочного'),
+                'low' => tr('Ниже справочного'),
+                _ => tr('Пульс вне справочного диапазона'),
+              },
+              style: dim,
+            ),
+            if (status != 'ok') ...[
+              const SizedBox(height: 2),
+              Text(
+                tr('Справочно, не диагноз. Если повторяется — обсудите с врачом.'),
+                style: dim,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «Последние 30 дней»: короткая строка-сводка по всем записям.
+class _Last30DaysCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _Last30DaysCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final since = DateTime.now().subtract(const Duration(days: 30));
+    var vitals = 0;
+    var complaints = 0;
+    var total = 0;
+    for (final r in items) {
+      if (r.occurredAt.isBefore(since)) continue;
+      total++;
+      if (r.kind == MedicalKind.vital) vitals++;
+      if (r.kind == MedicalKind.complaint) complaints++;
+    }
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          tr('За 30 дней: {n} записей · {m} замеров · {k} жалоб', {
+            'n': total,
+            'm': vitals,
+            'k': complaints,
+          }),
+          style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
 }
 
 /// Диалог записи медкарты: дисциплина, тип, заголовок, заметка.
