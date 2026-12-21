@@ -131,6 +131,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
               _show30 ? _avg30 : _avg7,
             ),
             _WellbeingCharts(reports: _reports, theme: theme, cs: cs),
+            const SizedBox(height: 10),
+            _WellbeingRadarCard(reports: _reports, theme: theme, cs: cs),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -1011,5 +1013,240 @@ class _IndexLinePainter extends CustomPainter {
       old.start != start ||
       old.color != color ||
       old.averageColor != averageColor ||
+      old.grid != grid;
+}
+
+/// План Синего (фаза 2, п. 1.2): радар профиля самочувствия — две серии,
+/// «сейчас» (среднее за последние 7 дней) и «предыдущие 7 дней».
+/// Справочно, не диагноз: это самоотчёт пользователя.
+class _WellbeingRadarCard extends StatelessWidget {
+  final List<SelfReport> reports;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _WellbeingRadarCard(
+      {required this.reports, required this.theme, required this.cs});
+
+  static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Средние по шкалам за период [from, to] (включительно): сначала среднее
+  /// по дням с отчётами, затем по дням. Нормализация 0..1: стресс и боль
+  /// инвертированы (6 − x), затем (x − 1) / 4. null, если дней с отчётами
+  /// меньше minDays.
+  static List<double>? _periodAverages(List<SelfReport> reports,
+      DateTime from, DateTime to, int minDays) {
+    final byDay = <DateTime, List<SelfReport>>{};
+    for (final r in reports) {
+      final d = _dayOf(r.date);
+      if (d.isBefore(from) || d.isAfter(to)) continue;
+      byDay.putIfAbsent(d, () => []).add(r);
+    }
+    if (byDay.length < minDays) return null;
+    final result = <double>[];
+    for (final k in SelfReport.scales) {
+      var sum = 0.0;
+      var n = 0;
+      for (final dayReports in byDay.values) {
+        var daySum = 0.0;
+        var dayN = 0;
+        for (final r in dayReports) {
+          final v = r.values[k];
+          if (v == null) continue;
+          daySum += v;
+          dayN++;
+        }
+        if (dayN == 0) continue;
+        final dayAvg = daySum / dayN;
+        final x =
+            SelfReport.invertedScales.contains(k) ? 6 - dayAvg : dayAvg;
+        sum += (x - 1) / 4;
+        n++;
+      }
+      result.add(n == 0 ? 0 : sum / n);
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _dayOf(DateTime.now());
+    final curFrom = DateTime(today.year, today.month, today.day - 6);
+    final prevFrom = DateTime(today.year, today.month, today.day - 13);
+    final prevTo = DateTime(today.year, today.month, today.day - 7);
+
+    final current = _periodAverages(reports, curFrom, today, 3);
+    final previous = _periodAverages(reports, prevFrom, prevTo, 3);
+    final labels = [
+      for (final k in SelfReport.scales) tr(SelfReport.scaleTitles[k] ?? k)
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Профиль самочувствия'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (current == null)
+              Text(
+                tr('Недостаточно данных для профиля — нужно минимум 3 дня с самочувствием.'),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              )
+            else ...[
+              SizedBox(
+                height: 240,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _WellbeingRadarPainter(
+                    labels: labels,
+                    current: current,
+                    previous: previous,
+                    color: cs.primary,
+                    previousColor: cs.onSurfaceVariant,
+                    grid: cs.outlineVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 16, runSpacing: 6, children: [
+                _legendItem(cs.primary, tr('сейчас (7 дней)')),
+                if (previous != null)
+                  _legendItem(
+                      cs.onSurfaceVariant, tr('предыдущие 7 дней')),
+              ]),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              tr('Справочно, не диагноз. Это самоотчёт.'),
+              style:
+                  theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _legendItem(Color color, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(label,
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ],
+      );
+}
+
+/// Радар профиля самочувствия: 7 осей (SelfReport.scales), значения 0..1
+/// (стресс и боль инвертированы). Серия «сейчас» — cs.primary с заливкой,
+/// «предыдущие 7 дней» — приглушённая линия cs.onSurfaceVariant.
+class _WellbeingRadarPainter extends CustomPainter {
+  _WellbeingRadarPainter({
+    required this.labels,
+    required this.current,
+    required this.previous,
+    required this.color,
+    required this.previousColor,
+    required this.grid,
+  });
+
+  final List<String> labels;
+  final List<double> current;
+  final List<double>? previous;
+  final Color color;
+  final Color previousColor;
+  final Color grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = math.min(size.width, size.height) / 2 - 40;
+    final n = labels.length;
+    final gridPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = grid.withValues(alpha: 0.55);
+
+    for (final f in [0.25, 0.5, 0.75, 1.0]) {
+      canvas.drawCircle(c, r * f, gridPaint);
+    }
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      canvas.drawLine(
+          c, c + Offset(math.cos(a) * r, math.sin(a) * r), gridPaint);
+    }
+
+    Path seriesPath(List<double> series) {
+      final path = Path();
+      for (var i = 0; i < n; i++) {
+        final a = -math.pi / 2 + i * 2 * math.pi / n;
+        final v = series[i].clamp(0.04, 1.0).toDouble();
+        final p = c + Offset(math.cos(a) * r * v, math.sin(a) * r * v);
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      path.close();
+      return path;
+    }
+
+    final prev = previous;
+    if (prev != null && prev.length == n) {
+      final path = seriesPath(prev);
+      canvas.drawPath(
+          path, Paint()..color = previousColor.withValues(alpha: 0.08));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = previousColor.withValues(alpha: 0.5),
+      );
+    }
+    final curPath = seriesPath(current);
+    canvas.drawPath(curPath, Paint()..color = color.withValues(alpha: 0.2));
+    canvas.drawPath(
+      curPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = color,
+    );
+
+    // Подписи осей по кругу.
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + i * 2 * math.pi / n;
+      final pos = c + Offset(math.cos(a) * (r + 22), math.sin(a) * (r + 18));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: labels[i],
+          style: TextStyle(
+              color: previousColor.withValues(alpha: 0.85), fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WellbeingRadarPainter old) =>
+      old.labels != labels ||
+      old.current != current ||
+      old.previous != previous ||
+      old.color != color ||
+      old.previousColor != previousColor ||
       old.grid != grid;
 }
