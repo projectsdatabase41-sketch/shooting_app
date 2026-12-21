@@ -82,6 +82,7 @@
   "messages.jsonl на Диске не читается": "messages.jsonl auf der Festplatte nicht lesbar",
   "sb_publishable_… или eyJhbGci…": "sb_publishable_… oder eyJhbGci…",
   "v{version} · установлено, в списке базы не найдено": "v{version} · installiert, in der Datenbankliste nicht gefunden",
+  "{base} · снос {h} ч": "{base} · Entfernung {h} h",
   "{bytes} Б": "{bytes} B",
   "{c} отправляет «{n}» ({s}). Принять?": "{c} sendet „{n}“ ({s}). Annehmen?",
   "{c} получит ваше имя, дату рождения и регион из профиля. Доступ к вашим данным он получит только после своего согласия.": "{c} erhält Ihren Namen, Ihr Geburtsdatum und Ihre Region aus dem Profil. Auf Ihre Daten hat er erst nach seiner eigenen Zustimmung Zugriff.",

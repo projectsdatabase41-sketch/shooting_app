@@ -2401,6 +2401,7 @@
   "Финал": "Final",
   "Финал будет прекращён для всех, результаты не сохранятся.": "El final será detenido para todos, los resultados no se guardarán.",
   "Финал встанет на паузу — его можно будет продолжить с того же места кнопкой «Продолжить финал» на экране формата. Пока приложение открыто, результат не теряется.": "El final se pausará — podrá continuar desde el mismo punto con el botón «Continuar final» en la pantalla de formato. Mientras la aplicación esté abierta, el resultado no se perderá.",
+  "Финал закроется. Незавершённый результат не сохранится, и продолжить его будет нельзя.": "El final se cerrará. El resultado no finalizado no se guardará y no será posible continuar con él.",
   "Финал окончен": "Final concluido",
   "Финал с участниками": "Final con participantes",
   "Финал сначала говорит готовым пакетом языка, чего нет — ИИ своим ключом, затем голос телефона.": "El final primero indica un paquete de idioma listo, que no existe — la IA con su propia clave, luego voz de teléfono.",
