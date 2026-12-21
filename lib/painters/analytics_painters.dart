@@ -428,6 +428,221 @@ class SeriesBarsPainter extends CustomPainter {
   }
 }
 
+/// График результатов по сериям: каждая серия — своя ломаная,
+/// X — номер выстрела внутри серии, Y — результат (0..10.9).
+///
+/// Отзыв 30 №10: вместо списка кнопок «серия · сумма» нужен график,
+/// где видна прогрессия — старые серии тусклее, последняя ярче, плюс
+/// средняя линия цвета кнопок. Тап по кнопкам-легенде под графиком
+/// по-прежнему открывает список выстрелов серии.
+///
+/// Средняя линия сплошная (а не пунктир): в этой версии Flutter нет
+/// `PathMetric.getSegment` для пунктира, а цвет `cs.primary` и так
+/// контрастирует с янтарными (`accent`) сериями.
+class SeriesGraphPainter extends CustomPainter {
+  /// Серии в порядке возрастания номера: каждая — результаты выстрелов
+  /// по порядку (индекс 0 = первый выстрел серии).
+  final List<List<double>> series;
+
+  /// Цвет ломаных серий. Старые рисуются с пониженной альфой, последняя —
+  /// полной.
+  final Color lineColor;
+
+  /// Цвет средней линии (цвет кнопок темы).
+  final Color meanColor;
+
+  final Color axisColor;
+
+  /// Верх шкалы Y — максимум одного выстрела.
+  final double maxY;
+
+  /// Низ шкалы Y. `null` — посчитать по данным (`axisMin`).
+  final double? minY;
+
+  SeriesGraphPainter({
+    required this.series,
+    required this.lineColor,
+    required this.meanColor,
+    required this.axisColor,
+    this.maxY = 10.9,
+    this.minY,
+  });
+
+  static const double _leftMargin = 30;
+  static const double _bottomMargin = 20;
+  static const double _topMargin = 8;
+  static const double _rightMargin = 10;
+
+  double get _effectiveMinY {
+    final m = minY;
+    if (m != null) return m;
+    var worst = maxY;
+    for (final s in series) {
+      for (final v in s) {
+        if (v < worst) worst = v;
+      }
+    }
+    return axisMin(series.expand((s) => s), step: 1);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (series.isEmpty) return;
+
+    const plotLeft = _leftMargin;
+    const plotTop = _topMargin;
+    final plotRight = size.width - _rightMargin;
+    final plotBottom = size.height - _bottomMargin;
+    final plotWidth = (plotRight - plotLeft).clamp(1.0, double.infinity);
+    final plotHeight = (plotBottom - plotTop).clamp(1.0, double.infinity);
+
+    final lo = _effectiveMinY;
+    final span = (maxY - lo).abs() < 1e-9 ? 1.0 : maxY - lo;
+
+    // Максимальная длина серии — по ней масштабируем ось X.
+    var maxLen = 0;
+    for (final s in series) {
+      if (s.length > maxLen) maxLen = s.length;
+    }
+    if (maxLen == 0) return;
+
+    // Сетка по Y с подписями.
+    final gridPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = axisColor
+      ..strokeWidth = 1.2;
+
+    const yTicks = [8.0, 9.0, 10.0];
+    for (final v in yTicks) {
+      if (v < lo || v > maxY) continue;
+      final py = plotBottom - ((v - lo) / span) * plotHeight;
+      canvas.drawLine(Offset(plotLeft, py), Offset(plotRight, py), gridPaint);
+      _drawText(canvas, v.toStringAsFixed(0), Offset(plotLeft - 5, py), axisColor, 10,
+          align: TextAlign.right, centerY: true);
+    }
+
+    // Оси.
+    canvas.drawLine(Offset(plotLeft, plotBottom), Offset(plotRight, plotBottom), axisPaint);
+    canvas.drawLine(const Offset(plotLeft, plotTop), Offset(plotLeft, plotBottom), axisPaint);
+
+    // Подписи X: 1..maxLen, но не больше ~8 подписей чтобы не слипались.
+    final labelStep = maxLen <= 10 ? 1 : (maxLen / 8).ceil();
+    for (var i = 1; i <= maxLen; i++) {
+      if (i % labelStep != 0 && i != maxLen && i != 1) continue;
+      final x = maxLen <= 1
+          ? plotLeft + plotWidth / 2
+          : plotLeft + (i - 1) / (maxLen - 1) * plotWidth;
+      canvas.drawLine(Offset(x, plotBottom), Offset(x, plotBottom + 3), axisPaint);
+      _drawText(canvas, '$i', Offset(x, plotBottom + 4), axisColor, 10,
+          align: TextAlign.center);
+    }
+
+    double xAt(int shotIndex) => maxLen <= 1
+        ? plotLeft + plotWidth / 2
+        : plotLeft + shotIndex / (maxLen - 1) * plotWidth;
+
+    double yAt(double score) =>
+        plotBottom - (((score - lo) / span).clamp(0.0, 1.0)) * plotHeight;
+
+    // Ломаные серий: от старых (тусклых) к новой (яркой).
+    final n = series.length;
+    for (var si = 0; si < n; si++) {
+      final s = series[si];
+      if (s.length < 2) {
+        // Одна точка — просто кружок.
+        if (s.length == 1) {
+          final t = n <= 1 ? 1.0 : (si + 1) / n;
+          canvas.drawCircle(
+            Offset(xAt(0), yAt(s[0])),
+            3,
+            Paint()..color = lineColor.withValues(alpha: 0.25 + 0.75 * t),
+          );
+        }
+        continue;
+      }
+      // Альфа: самая старая ~0.2, последняя 1.0.
+      final t = n <= 1 ? 1.0 : (si + 1) / n;
+      final alpha = 0.2 + 0.8 * t;
+      final isLast = si == n - 1;
+      final paint = Paint()
+        ..color = lineColor.withValues(alpha: alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isLast ? 2.4 : 1.6;
+      final path = Path();
+      for (var i = 0; i < s.length; i++) {
+        final p = Offset(xAt(i), yAt(s[i]));
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      canvas.drawPath(path, paint);
+      // Точки на последней серии — чтобы было видно отдельные выстрелы.
+      if (isLast) {
+        final dotPaint = Paint()..color = lineColor;
+        for (var i = 0; i < s.length; i++) {
+          canvas.drawCircle(Offset(xAt(i), yAt(s[i])), 2.2, dotPaint);
+        }
+      }
+    }
+
+    // Средняя линия: для каждой позиции — среднее по всем сериям, у
+    // которых есть выстрел на этой позиции. Сплошная линия цвета кнопок —
+    // контрастирует с янтарными сериями.
+    final meanPaint = Paint()
+      ..color = meanColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final meanPath = Path();
+    var meanStarted = false;
+    for (var i = 0; i < maxLen; i++) {
+      var sum = 0.0;
+      var cnt = 0;
+      for (final s in series) {
+        if (i < s.length) {
+          sum += s[i];
+          cnt++;
+        }
+      }
+      if (cnt == 0) continue;
+      final p = Offset(xAt(i), yAt(sum / cnt));
+      if (!meanStarted) {
+        meanPath.moveTo(p.dx, p.dy);
+        meanStarted = true;
+      } else {
+        meanPath.lineTo(p.dx, p.dy);
+      }
+    }
+    if (meanStarted) {
+      canvas.drawPath(meanPath, meanPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SeriesGraphPainter old) {
+    if (old.lineColor != lineColor ||
+        old.meanColor != meanColor ||
+        old.axisColor != axisColor ||
+        old.maxY != maxY ||
+        old.minY != minY ||
+        old.series.length != series.length) {
+      return true;
+    }
+    for (var i = 0; i < series.length; i++) {
+      final a = old.series[i];
+      final b = series[i];
+      if (a.length != b.length) return true;
+      for (var j = 0; j < a.length; j++) {
+        if (a[j] != b[j]) return true;
+      }
+    }
+    return false;
+  }
+}
+
 /// Общий помощник отрисовки подписи. `centerY` — выровнять по
 /// вертикальному центру переданной точки (иначе текст рисуется вниз от
 /// неё).

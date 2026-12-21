@@ -237,12 +237,12 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
             ),
           ),
         )),      ('series', _block(
-          // Отзыв владельца 22.11, пункт 3: вместо столбчатой диаграммы —
-          // ряд кнопок «номер серии · сумма с десятыми»; по нажатию
-          // раскрывается список выстрелов этой серии. Средний результат
-          // серии больше не пишем: по отзыву он смысла не несёт.
+          // Отзыв 30 №10: вместо списка кнопок — график, где каждая серия
+          // отдельной ломаной (старые тусклее, последняя ярче) плюс
+          // средняя линия цвета кнопок. Кнопки под графиком — легенда:
+          // по тапу открывается список выстрелов серии.
           title: tr('Результат по сериям'),
-          subtitle: tr('Нажмите на серию — откроются её выстрелы'),
+          subtitle: tr('Линии — серии, средняя — цветом кнопок'),
           child: _SeriesButtons(shots: shots, openSeries: _openSeries, onToggle: _toggleSeries),
         )),
     ];
@@ -554,14 +554,14 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   }
 }
 
-/// Ряд кнопок «номер серии · сумма» с раскрывающимся списком выстрелов.
+/// График результатов по сериям + ряд кнопок-легенды с раскрывающимся
+/// списком выстрелов.
 ///
-/// Заменил столбчатую диаграмму среднего по сериям (отзыв владельца 22.11,
-/// пункт 3: «серии — лучше делать кнопочками результатом с десятыми, а при
-/// нажатии откроется список по выстрелам (среднее нет смысла писать),
-/// кнопки в строчку друг за другом»). Сумма подписана прямо на кнопке
-/// (пункт 4 отзыва): столбцов, над которыми раньше стояли значения, больше
-/// нет, поэтому подпись переехала на кнопку.
+/// Отзыв 30 №10: вместо списка кнопок «серия · сумма» нужен график,
+/// где видна прогрессия — каждая серия отдельной ломаной (X — номер
+/// выстрела внутри серии, Y — результат), старые тусклее, последняя
+/// ярче, плюс средняя линия цвета кнопок. Кнопки под графиком остаются
+/// как легенда: по тапу открывается список выстрелов серии.
 class _SeriesButtons extends StatelessWidget {
   final List<Shot> shots;
 
@@ -582,6 +582,7 @@ class _SeriesButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final accent = AppTheme.accentFor(cs);
 
     // Группировка та же, что в `ShotAnalytics.seriesStats`, но здесь нужны
     // сами выстрелы: серия выводится списком по номеру выстрела.
@@ -591,6 +592,15 @@ class _SeriesButtons extends StatelessWidget {
     }
     final nos = bySeries.keys.toList()..sort();
     if (nos.isEmpty) return const SizedBox.shrink();
+
+    // Данные для графика: каждая серия — результаты выстрелов по порядку.
+    final seriesScores = [
+      for (final n in nos)
+        [
+          for (final s in (bySeries[n]!..sort((a, b) => a.shotNumber.compareTo(b.shotNumber))))
+            s.score,
+        ],
+    ];
 
     // Открытая серия может исчезнуть вместе со сменой среза — тогда
     // показываем только кнопки, а не падаем на null.
@@ -603,8 +613,23 @@ class _SeriesButtons extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Кнопки идут друг за другом с переносом: серий бывает и шесть,
-            // и десять, а `Row` на телефоне даёт переполнение.
+            // График: каждая серия — своя ломаная, старые тусклее,
+            // последняя ярче; сплошная средняя линия цвета кнопок.
+            SizedBox(
+              height: 180,
+              child: CustomPaint(
+                painter: SeriesGraphPainter(
+                  series: seriesScores,
+                  lineColor: accent,
+                  meanColor: cs.primary,
+                  axisColor: cs.onSurfaceVariant,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Кнопки-легенда идут друг за другом с переносом: серий бывает
+            // и шесть, и десять, а `Row` на телефоне даёт переполнение.
             Wrap(
               spacing: 8,
               runSpacing: 8,
