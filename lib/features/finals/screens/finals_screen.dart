@@ -3,7 +3,6 @@ import '../logic/finals_phrases.dart';
 import '../../../services/chat_sync_service.dart';
 import '../../../services/chat_messages_repository.dart';
 import 'dart:async';
-import 'dart:convert';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/app_backdrop.dart';
 import '../../../screens/ai_settings_screen.dart';
@@ -27,8 +26,6 @@ import '../../../state/app_data_store.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../finals/champions_service.dart';
 import '../../../services/chat_auth_service.dart';
-import '../../../services/ai_service.dart';
-import '../../../services/ai_settings.dart';
 import '../../../services/modules_settings.dart';
 import '../../../finals/finals_session_service.dart';
 import '../../../services/local_db_service.dart';
@@ -69,7 +66,8 @@ class _FinalsScreenState extends State<FinalsScreen> {
       body: AppBackdrop(kind: 'finals', child: ListView(
         padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 24),
         children: [
-          Text(tr('Выберите финал'), style: theme.textTheme.titleSmall),
+          // Отзыв 30: как в играх — «Одиночный режим», ниже «Многопользовательский».
+          Text(tr('Одиночный режим'), style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           // Спортсмену — только финалы его вида стрельбы (по анкете); тренеру — все.
           for (final f in FinalFormat.all)
@@ -93,7 +91,7 @@ class _FinalsScreenState extends State<FinalsScreen> {
             ),
           // Совместные финалы: провести самому (тренер) или войти по приглашению.
           const SizedBox(height: 4),
-          Text(tr('Финалы с участниками'), style: theme.textTheme.titleSmall),
+          Text(tr('Многопользовательский режим'), style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           // Проводить финалы может тренер — только при включённом модуле «Я тренер».
           if (store.isCoach)
@@ -559,64 +557,6 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
         sessions: sessions, byStance: byStance);
   }
 
-  /// ИИ подбирает параметры ручной сложности по истории тренировок на этой
-  /// мишени (отзыв 16.11: «возможность создать уровень сложности с помощью ИИ»).
-  Future<void> _generateAiDifficulty(AppDataStore store) async {
-    final ai = AiSettings(store.db);
-    if (ai.apiKey.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Добавьте ключ API в настройках ИИ'))));
-      return;
-    }
-    final face = TargetFace.byCode(widget.format.faceCode);
-    final hist = _sessionHistory(store);
-    final enough = _pointsOf(hist).length >= 20;
-    final stats = enough ? ShotStats.fromPoints(_pointsOf(hist)) : _fallback;
-
-    final prompt = '''
-Формат финала: ${tr(widget.format.nameKey)} (мишень ${face.name}), ${widget.format.finalists} финалистов.
-${enough ? 'У спортсмена ${_pointsOf(hist).length} тренировочных выстрелов: СТП (${stats.mx.toStringAsFixed(1)}, ${stats.my.toStringAsFixed(1)}), разброс X ${stats.sx.toStringAsFixed(1)}, Y ${stats.sy.toStringAsFixed(1)}.' : 'У спортсмена мало выстрелов (${_pointsOf(hist).length}) — бери типичные значения для этой мишени.'}
-Подбери сложность семи ботов: min_shot и max_shot — значение выстрела (0.0–10.9),
-stp — сколько выстрелов до пика формы (1–30), dispersion_deg — направление смещения группы в градусах (-180…180).
-''';
-
-    try {
-      final service = AiService(ai);
-      final reply = await service.ask(
-        systemPrompt: 'Ты тренер по пулевой стрельбе. Отвечай только JSON без пояснений.',
-        contextBlock: prompt,
-        history: const [],
-        json: true,
-      );
-      final start = reply.text.indexOf('{');
-      final end = reply.text.lastIndexOf('}');
-      if (start < 0 || end <= start) throw const FormatException('no json');
-      final data = jsonDecode(reply.text.substring(start, end + 1)) as Map<String, dynamic>;
-      setState(() {
-        _manualMinShot = (data['min_shot'] as num).toDouble().clamp(0.0, 10.9);
-        _manualMaxShot = (data['max_shot'] as num).toDouble().clamp(_manualMinShot, 10.9);
-        _manualStp = (data['stp'] as num).toDouble().clamp(1.0, 30.0);
-        _manualDispersion = (data['dispersion_deg'] as num).toDouble().clamp(-180.0, 180.0);
-        // Ответ ИИ (значения выстрелов) переводим в кольца на мишени:
-        // лучшее значение — граница кольца кучности, худшее — кольца отрывов.
-        double radiusOf(double score) {
-          final ring = score.floor().clamp(0, 10);
-          final decimal = ((score - ring) * 10).round().clamp(0, 9);
-          return radiusForScore(ring, decimal, face);
-        }
-        final gr = radiusOf(_manualMaxShot).clamp(1.0, face.faceRadiusMm * 0.9).toDouble();
-        final fr = radiusOf(_manualMinShot).clamp(gr + 1, face.faceRadiusMm * 0.92).toDouble();
-        _manualGroupR = gr;
-        _manualFlyerR = math.max(gr + 1, fr);
-      });
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Параметры загружены от ИИ'))));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ошибка ИИ: {e}', {'e': e.toString()}))));
-    }
-  }
-
   /// Выбор чемпиона из таблицы и замена им одного из участников.
   Future<void> _addChampion(AppDataStore store) async {
     final list = await ChampionsService(ChatAuthService(store.db)).champions(widget.format.id);
@@ -723,32 +663,7 @@ stp — сколько выстрелов до пика формы (1–30), dis
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
         title: Text(tr(f.nameKey), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-        // Отзыв 19: «ИИ подбор сложности» спрятан в меню из трёх точек —
-        // кнопка занимала целую строку в форме ручной сложности.
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: tr('Ещё'),
-            icon: const Icon(Icons.more_vert),
-            onSelected: (v) {
-              if (v == 'ai') {
-                if (_level != 'manual') {
-                  setState(() => _level = 'manual');
-                }
-                _generateAiDifficulty(store);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'ai',
-                child: Row(children: [
-                  const Icon(Icons.auto_awesome, size: 18),
-                  const SizedBox(width: 8),
-                  Text(tr('ИИ подбор сложности')),
-                ]),
-              ),
-            ],
-          ),
-        ],
+        // Отзыв 30: меню из трёх точек с «ИИ подбор сложности» убрано — не нужно.
       ),
       body: AppBackdrop(kind: 'finals', child: Column(
         children: [

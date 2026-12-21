@@ -43,10 +43,14 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
 
   double get _maxR => widget.face.faceRadiusMm * 0.92;
 
+  /// Отзыв 30: минимум кольца кучности — калибр (это кольцо измеряет диаметр
+  /// группы пробоин: 5.6 мм — максимум точности мелкашки, 4.5 — пневматики).
+  double get _minGroup => math.min(widget.face.caliberMm, _maxR - 1);
+
   @override
   void initState() {
     super.initState();
-    _group = widget.groupMm.clamp(1.0, _maxR - 1).toDouble();
+    _group = widget.groupMm.clamp(_minGroup, _maxR - 1).toDouble();
     _flyer = widget.flyerMm.clamp(_group + 1, _maxR).toDouble();
   }
 
@@ -67,31 +71,38 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 10),
+              // Отзыв 30: мишень в диалоге мелкая («далеко очень») — добавили
+              // зум двумя пальцами (InteractiveViewer), до 5×.
               AspectRatio(
                 aspectRatio: 1,
-                child: Stack(children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: TargetPainter(
-                        face: widget.face,
-                        colors: TargetColorScheme.defaultScheme,
-                        visibleShots: const [],
-                        selectedShot: null,
-                        currentSeriesNo: 1,
-                        denseLabels: true,
+                child: ClipRect(
+                  child: InteractiveViewer(
+                    maxScale: 5,
+                    child: Stack(children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: TargetPainter(
+                            face: widget.face,
+                            colors: TargetColorScheme.defaultScheme,
+                            visibleShots: const [],
+                            selectedShot: null,
+                            currentSeriesNo: 1,
+                            denseLabels: true,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _RingsPainter(
-                        groupMm: _group,
-                        flyerMm: _flyer,
-                        faceRadiusMm: widget.face.faceRadiusMm,
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _RingsPainter(
+                            groupMm: _group,
+                            flyerMm: _flyer,
+                            faceRadiusMm: widget.face.faceRadiusMm,
+                          ),
+                        ),
                       ),
-                    ),
+                    ]),
                   ),
-                ]),
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -99,10 +110,11 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
                 style: theme.textTheme.labelMedium?.copyWith(color: Colors.blueAccent),
               ),
               Slider(
-                value: _group.clamp(1.0, _maxR - 1).toDouble(),
-                min: 1,
+                // Отзыв 30: шаг 0.1 мм (было 0.5) и минимум — калибр.
+                value: _group.clamp(_minGroup, _maxR - 1).toDouble(),
+                min: _minGroup,
                 max: _maxR - 1,
-                divisions: math.max(1, ((_maxR - 2) * 2).round()),
+                divisions: math.max(1, ((_maxR - 1 - _minGroup) * 10).round()),
                 label: '${_group.toStringAsFixed(1)} мм',
                 onChanged: (v) => setState(() {
                   _group = v;
@@ -117,7 +129,7 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
                 value: _flyer.clamp(_group + 1, _maxR).toDouble(),
                 min: math.min(_group + 1, _maxR),
                 max: _maxR,
-                divisions: math.max(1, ((_maxR - _group - 1) * 2).round()),
+                divisions: math.max(1, ((_maxR - _group - 1) * 10).round()),
                 label: '${_flyer.toStringAsFixed(1)} мм',
                 onChanged: (v) => setState(() => _flyer = v),
               ),

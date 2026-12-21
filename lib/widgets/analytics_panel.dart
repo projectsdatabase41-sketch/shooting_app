@@ -222,7 +222,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
       if (shots.where((s) => s.counts).length >= 3)
         ('stability', _block(
           title: tr('Стабильность выстрелов'),
-          subtitle: tr('Отклонение от среднего по соседним выстрелам, в калибрах: ниже — ровнее'),
+          // Отзыв 30: описание «в калибрах» убрали — оно путало (это просто расстояние между соседними выстрелами).
+            subtitle: '',
           child: SizedBox(
             height: 180,
             child: CustomPaint(

@@ -854,7 +854,8 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
       if (_stabilityPoints(shots, face).length >= 3)
         ('stability', _block(
           title: tr('Стабильность выстрелов'),
-          subtitle: tr('Отклонение от среднего по соседним выстрелам, в калибрах: ниже — ровнее'),
+          // Отзыв 30: описание «в калибрах» убрали — оно путало (это просто расстояние между соседними выстрелами).
+            subtitle: '',
           child: _chartCard(
             height: 180,
             child: CustomPaint(
