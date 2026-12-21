@@ -295,6 +295,10 @@ class _HomeShellState extends State<HomeShell> {
         };
         return Scaffold(
           extendBodyBehindAppBar: true,
+          // Отзыв 30: окно на adjustNothing, клавиатура сама перекрывает низ —
+          // не сжимаем body, иначе в зазоре над клавиатурой видна красная
+          // полоса фона (цвет темы).
+          resizeToAvoidBottomInset: false,
           appBar: GlassHeader(
               title: const Text('Nexus', style: TextStyle(fontWeight: FontWeight.w600)),
               actions: [
