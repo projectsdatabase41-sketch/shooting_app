@@ -46,6 +46,13 @@ class TargetPainter extends CustomPainter {
   /// (отзыв 19.11 — «треугольник пристрелки не виден при зуме»).
   final bool sighting;
 
+  /// Доля радиуса бланка, которую занимает катет уголка пристрелки.
+  /// По умолчанию 0.26 (отзыв 26 — в 2 раза больше прежнего). На маленьких
+  /// мишенях ботов уголок заслонял мишень — туда передаём меньше (0.12).
+  final double sightingFoldFraction;
+  final double sightingFoldMinPx;
+  final double sightingFoldMaxPx;
+
   TargetPainter({
     required this.face,
     required this.colors,
@@ -60,6 +67,9 @@ class TargetPainter extends CustomPainter {
     this.pan = Offset.zero,
     this.denseLabels = false,
     this.sighting = false,
+    this.sightingFoldFraction = 0.26,
+    this.sightingFoldMinPx = 24,
+    this.sightingFoldMaxPx = 80,
   });
 
   @override
@@ -195,18 +205,16 @@ class TargetPainter extends CustomPainter {
   /// 2 раза больше — было 13%, отзыв 23.11 №4), но в этих пределах: при зуме
   /// 6,9× уголок иначе закрывал бы половину десятки, а на мишени, показанной
   /// мелко, пропадал бы совсем. Границы 24…80 — вдвое больше прежних 12…40.
-  static const double _foldMinPx = 24;
-  static const double _foldMaxPx = 80;
-  static const double _foldFraction = 0.26;
-
-  /// Загнутый уголок пристрелки (отзыв 22.11, №7 — «уголок вообще не
+/// Загнутый уголок пристрелки (отзыв 22.11, №7 — «уголок вообще не
   /// верный»). Геометрия — из [TargetProjection.sightingCorner], то есть из
   /// той же проекции «мм → пиксели», что и у пробоин; маркер стоит на правом
   /// верхнем углу бланка и никогда не переворачивается.
   void _paintSightingCorner(Canvas canvas, Size size, TargetProjection g) {
     final corner = g.sightingCorner(
       size,
-      foldPx: (g.radiusPx * _foldFraction).clamp(_foldMinPx, _foldMaxPx).toDouble(),
+      foldPx: (g.radiusPx * sightingFoldFraction)
+          .clamp(sightingFoldMinPx, sightingFoldMaxPx)
+          .toDouble(),
     );
     // Цвет — не «против бумаги», как было раньше (отзыв 16.11).
     //
@@ -423,7 +431,10 @@ class TargetPainter extends CustomPainter {
         // Признак пристрелки переключается при переходе к следующей серии, и
         // без этой строки полотно не перерисовывалось: уголок оставался на
         // зачётной серии и пропадал на пристрелке (отзыв 22.11, №7).
-        oldDelegate.sighting != sighting;
+        oldDelegate.sighting != sighting ||
+oldDelegate.sightingFoldFraction != sightingFoldFraction ||
+oldDelegate.sightingFoldMinPx != sightingFoldMinPx ||
+oldDelegate.sightingFoldMaxPx != sightingFoldMaxPx;
   }
 }
 

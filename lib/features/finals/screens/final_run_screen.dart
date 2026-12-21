@@ -1612,6 +1612,11 @@ class _MiniTarget extends StatelessWidget {
                 zoom: zoom,
                 denseLabels: true,
                 sighting: c.phase == RunPhase.sighting,
+                // Отзыв 30: на маленьких мишенях ботов уголок пристрелки
+                // заслонял мишень — делаем его ~12–18 px (10–20% окна).
+                sightingFoldFraction: 0.15,
+                sightingFoldMinPx: 6,
+                sightingFoldMaxPx: 18,
               ),
             ),
           ),

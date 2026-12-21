@@ -345,6 +345,10 @@ class AiSettings {
       final rawBuiltin = _read(keyBuiltinModels);
       if (rawBuiltin.isEmpty) return fallback;
       final list = _cleanChain(rawBuiltin);
+      // Отзыв 30: в бесплатную цепочку могла затесаться модель своего
+      // провайдера (например deepseek-flash) — на OpenRouter она даёт 400 и
+      // срывает весь ответ. Чистим её здесь же.
+      list.removeWhere((m) => m.startsWith('deepseek'));
       return list.isEmpty ? fallback : list;
     }
     final raw = _read(keyModels);

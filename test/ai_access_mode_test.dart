@@ -77,6 +77,17 @@ void main() {
     expect(s.hasOwnKey, isFalse);
   });
 
+  test('в бесплатной цепочке не остаётся deepseek-модель от прошлого провайдера', () async {
+    final s = await _fresh();
+    s.accessMode = 'builtin';
+    s.builtinModels = ['deepseek-flash', 'liquid/lfm-2.5-2.6b:free'];
+    expect(s.models, isNot(contains('deepseek-flash')));
+    expect(s.models, contains('liquid/lfm-2.5-2.6b:free'));
+    // Целиком «deepseek-flash» → бесплатный список по умолчанию.
+    s.builtinModels = ['deepseek-flash'];
+    expect(s.models, AiSettings.defaultModels);
+  });
+
   test('ручной выбор модели чата не остаётся от чужого провайдера (400 deepseek-flash)', () async {
     final s = await _fresh();
     s.accessMode = 'ownKey';
