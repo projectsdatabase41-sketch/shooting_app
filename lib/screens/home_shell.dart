@@ -364,6 +364,18 @@ class _HomeShellState extends State<HomeShell> {
                       : const SizedBox.shrink(),
                 ),
               ),
+              // Отзыв 30 (Синий): непрозрачная заглушка ровно на область
+              // клавиатуры — перекрывает Wallpaper/AppBackdrop (красная
+              // полоса внизу над клавиатурой).
+              if (MediaQuery.viewInsetsOf(context).bottom > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: MediaQuery.viewInsetsOf(context).bottom,
+                  child: ColoredBox(
+                      color: Theme.of(context).scaffoldBackgroundColor),
+                ),
             ],
           ),
           ),
