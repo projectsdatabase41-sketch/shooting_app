@@ -9,13 +9,14 @@ import 'package:uuid/uuid.dart';
 import '../../../i18n/i18n.dart';
 import '../../../screens/in_app_file_picker_screen.dart';
 import '../../../services/voice_recorder.dart';
-import '../../../voice/voice_control.dart';
 import '../../../widgets/voice_recording_indicator.dart';
 import 'task_drafts.dart';
 
 /// Отзыв 23: диалог нового черновика задания. Как заметка в «бардаке»:
-/// текст можно набрать, надиктовать (распознается в текст), приложить фото
-/// или файл, записать голосовую заметку. Возвращает [TaskDraft] или null.
+/// текст можно набрать, записать голосовую заметку, приложить фото или файл.
+/// Отзыв 29: кнопку «Надиктовать в текст» (иконка «Tt») убрали — как и в
+/// заметке, остались голосовая запись слева и поле текста. Возвращает
+/// [TaskDraft] или null.
 class TaskDraftDialog extends StatefulWidget {
   const TaskDraftDialog({super.key});
 
@@ -26,9 +27,8 @@ class TaskDraftDialog extends StatefulWidget {
 class _TaskDraftDialogState extends State<TaskDraftDialog> {
   final _text = TextEditingController();
   String _filePath = '';
-  bool _listening = false;
 
-  /// Надиктовано голосом (распознано в текст) — сохраним как transcript.
+  /// Записано голосом — сохраним как transcript.
   bool _voiceUsed = false;
 
   /// Записанный голосовой клип (файл, секунды, волна).
@@ -43,24 +43,6 @@ class _TaskDraftDialogState extends State<TaskDraftDialog> {
     _tick?.cancel();
     _text.dispose();
     super.dispose();
-  }
-
-  Future<void> _voice() async {
-    if (_listening) return;
-    setState(() => _listening = true);
-    final heard = await VoiceControl.instance.listenOnce(
-        listenFor: const Duration(seconds: 15));
-    if (!mounted) return;
-    setState(() => _listening = false);
-    if (heard == null || heard.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('Не удалось распознать речь — впишите текстом.')),
-      ));
-      return;
-    }
-    final cur = _text.text.trim();
-    _text.text = cur.isEmpty ? heard.trim() : '$cur ${heard.trim()}';
-    setState(() => _voiceUsed = true);
   }
 
   /// Запись голоса: первое нажатие — начать, второе — остановить.
@@ -189,11 +171,8 @@ class _TaskDraftDialogState extends State<TaskDraftDialog> {
                     onPressed: _toggleRecord,
                     icon: const Icon(Icons.mic),
                   ),
-                IconButton(
-                  tooltip: tr('Надиктовать в текст'),
-                  onPressed: _listening ? null : _voice,
-                  icon: Icon(_listening ? Icons.mic : Icons.text_fields),
-                ),
+                // Отзыв 29: кнопку «Надиктовать в текст» (иконка «Tt») убрали;
+                // остались голосовая запись слева, вложение и поле текста.
                 IconButton(
                   tooltip: tr('Прикрепить файл или фото'),
                   onPressed: _attach,

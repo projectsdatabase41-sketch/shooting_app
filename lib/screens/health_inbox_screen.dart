@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:provider/provider.dart';
 
-import '../features/ai/voice/voice_control.dart';
 import '../services/voice_recorder.dart';
 import '../i18n/i18n.dart';
 import '../models/fitness_workout.dart';
@@ -859,7 +858,6 @@ class _NoteDialogState extends State<_NoteDialog> {
   /// записи»): можно выбрать/прикрепить несколько фото и файлов; первый
   /// файл записывается в file_path, остальные — в files_json.
   final List<String> _files = <String>[];
-  bool _listening = false;
 
   /// Надиктовано голосом — в записи сохраним расшифровку (отзыв 13).
   bool _voiceUsed = false;
@@ -878,24 +876,6 @@ class _NoteDialogState extends State<_NoteDialog> {
     _tick?.cancel();
     _text.dispose();
     super.dispose();
-  }
-
-  Future<void> _voice() async {
-    if (_listening) return;
-    setState(() => _listening = true);
-    final heard = await VoiceControl.instance.listenOnce(
-        listenFor: const Duration(seconds: 10));
-    if (!mounted) return;
-    setState(() => _listening = false);
-    if (heard == null || heard.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('Не удалось распознать речь — впишите текстом.')),
-      ));
-      return;
-    }
-    final cur = _text.text.trim();
-    _text.text = cur.isEmpty ? heard.trim() : '$cur ${heard.trim()}';
-    setState(() => _voiceUsed = true);
   }
 
   /// Запись голоса: первое нажатие — начать, второе — остановить. Готовый
@@ -1020,11 +1000,9 @@ class _NoteDialogState extends State<_NoteDialog> {
                   onPressed: _toggleRecord,
                   icon: const Icon(Icons.mic),
                 ),
-              IconButton(
-                tooltip: tr('Надиктовать в текст'),
-                onPressed: _listening ? null : _voice,
-                icon: Icon(_listening ? Icons.mic : Icons.text_fields),
-              ),
+              // Отзыв 29: кнопку «Надиктовать в текст» (иконка «Tt») убрали —
+              // остались голосовая запись слева и поле текста. Запись голоса
+              // по-прежнему даёт расшифровку (_voiceUsed).
               IconButton(
                 tooltip: tr('Прикрепить файл'),
                 onPressed: _attach,

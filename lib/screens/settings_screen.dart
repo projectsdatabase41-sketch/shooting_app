@@ -207,8 +207,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ListTile(
             leading: const Icon(Icons.widgets_outlined),
-            title: Text(tr('Настройки мини-приложений')),
-            subtitle: Text(tr('Загрузка и обновление мини-приложений из вашей базы')),
+            // Отзыв 29: пункт называется просто «Мини-приложения» (как и
+            // подсказка в настройках сервисов), а не «Настройки мини-приложений».
+            title: Text(tr('Мини-приложения')),
+            subtitle: Text(tr('Загрузка, обновление и удаление мини-приложений из вашей базы')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(

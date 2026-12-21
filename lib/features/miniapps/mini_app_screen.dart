@@ -107,7 +107,7 @@ class _MiniAppScreenState extends State<MiniAppScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  tr('Мини-приложение не установлено. Откройте «Настройки мини-приложений» и загрузите его.'),
+                  tr('Мини-приложение не установлено. Откройте «Мини-приложения» (Настройки → Мини-приложения) и загрузите его.'),
                   textAlign: TextAlign.center,
                 ),
               ),

@@ -12,14 +12,18 @@ import 'mini_app_screen.dart';
 import 'mini_apps_cloud.dart';
 import 'mini_apps_installed_store.dart';
 
-/// «Настройки мини-приложений»: доступные строки таблицы `miniapps` личной
-/// базы Supabase + установленные на устройстве.
+/// «Мини-приложения» (отзыв 29: раньше «Настройки мини-приложений»):
+/// доступные строки таблицы `miniapps` личной базы Supabase + установленные
+/// на устройстве.
 ///
 /// Список обновляется ТОЛЬКО вручную: при открытии экрана и свайпом сверху
 /// вниз (pull-to-refresh). Переписанная в базе строка сама телефон не
 /// дёргает. «Загрузить» скачивает код отсутствующего мини-приложения,
 /// «Обновить» — заменяет код/метаданные, но не ячейку `data` (данные
-/// пользователя) и не её `rev`.
+/// пользователя) и не её `rev`. В меню «Действия» — «Удалить с устройства»
+/// (строка в базе и её данные остаются) и «Удалить из базы…» (отзыв 29:
+/// не хватало удаления и с устройства, и из базы; строка удаляется из
+/// Supabase навсегда вместе с данными, локальная копия тоже убирается).
 class MiniAppsCenterScreen extends StatefulWidget {
   final MiniAppsInstalledStore store;
   final LocalDbService db;
@@ -162,6 +166,51 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
     if (ok == true) widget.store.delete(app.id);
   }
 
+  /// Удалить мини-приложение ИЗ БАЗЫ (отзыв 29: «не хватает удаления и с
+  /// устройства и с базы»): строка public.miniapps удаляется навсегда вместе
+  /// с её data; локальная копия, если была, тоже убирается с устройства.
+  Future<void> _confirmDeleteFromBase(MiniAppSummary item) async {
+    if (_busy.contains(item.id)) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Удалить из базы?')),
+        content: Text(tr(
+            '«{name}» будет удалено из вашей личной базы навсегда вместе с его данными (data). Если оно установлено, пропадёт и с устройства. Отменить это нельзя.',
+            {'name': item.title})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(tr('Отмена'))),
+          FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                  foregroundColor: Theme.of(ctx).colorScheme.onError),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(tr('Удалить из базы'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy.add(item.id));
+    try {
+      await _cloud.deleteApp(item.id);
+      if (!mounted) return;
+      if (widget.store.byId(item.id) != null) widget.store.delete(item.id);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Удалено из базы: {name}', {'name': item.title})),
+      ));
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(item.id));
+    }
+  }
+
   IconData _iconFor(String icon) =>
       icon.isEmpty ? Icons.widgets_outlined : iconForService(icon);
 
@@ -294,6 +343,7 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
                             onSelected: (v) {
                               if (v == 'update') _download(item);
                               if (v == 'delete') _confirmDelete(local);
+                              if (v == 'deleteCloud') _confirmDeleteFromBase(item);
                             },
                             itemBuilder: (_) => [
                               PopupMenuItem(
@@ -302,6 +352,10 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
                               PopupMenuItem(
                                   value: 'delete',
                                   child: Text(tr('Удалить с устройства'))),
+                              // Отзыв 29: удаление и с устройства, и из базы.
+                              PopupMenuItem(
+                                  value: 'deleteCloud',
+                                  child: Text(tr('Удалить из базы…'))),
                             ],
                           ),
                         ],
@@ -350,7 +404,7 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(
         title: Text(
-          tr('Настройки мини-приложений'),
+          tr('Мини-приложения'),
           style: Theme.of(context)
               .textTheme
               .titleMedium

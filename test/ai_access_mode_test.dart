@@ -77,6 +77,28 @@ void main() {
     expect(s.hasOwnKey, isFalse);
   });
 
+  test('ручной выбор модели чата не остаётся от чужого провайдера (400 deepseek-flash)', () async {
+    final s = await _fresh();
+    s.accessMode = 'ownKey';
+    s.apiKey = 'sk-own';
+    s.apiBaseUrl = 'https://api.deepseek.com/v1';
+    s.models = ['deepseek-flash'];
+    s.chatModelChoice = 'deepseek-flash';
+    expect(s.chatModelChoice, 'deepseek-flash', reason: 'свой провайдер — выбор в силе');
+
+    // Вернулись на бесплатный OpenRouter: deepseek-flash не в его цепочке.
+    s.accessMode = 'builtin';
+    expect(s.models, isNot(contains('deepseek-flash')));
+    expect(s.chatModelChoice, 'auto', reason: 'устаревший выбор не должен уходить одним onlyModel');
+
+    // Явный выбор из действующей цепочки работает как раньше.
+    final first = s.models.first;
+    s.chatModelChoice = first;
+    expect(s.chatModelChoice, first);
+    s.chatModelChoice = 'auto';
+    expect(s.chatModelChoice, 'auto');
+  });
+
   test('старая установка: есть сохранённый ключ — режим свой ключ', () async {
     final s = await _fresh();
     s.apiKey = 'sk-legacy';

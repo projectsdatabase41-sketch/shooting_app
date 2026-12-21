@@ -87,6 +87,22 @@ class MiniAppsCloud {
     return pkg;
   }
 
+  /// Удалить мини-приложение из личной базы навсегда (отзыв 29: «не хватает
+  /// удаления и с устройства и с базы»). Работает от имени вошедшего
+  /// пользователя (RLS: только своя строка). Возвращаем удалённые строки
+  /// (`return=representation`), чтобы отличить «удалено» от «не моя строка /
+  /// нет прав» — PostgREST в этом случае отвечает 200 с пустым списком.
+  Future<void> deleteApp(String id) async {
+    final res = await auth.rest(
+      'DELETE',
+      'miniapps?id=eq.${_id(id)}',
+      prefer: 'return=representation',
+    );
+    if (res is! List || res.isEmpty) {
+      throw Exception('Строка мини-приложения не найдена или нет прав на удаление');
+    }
+  }
+
   /// Свежая ячейка `data` + `rev` строки (null — нет входа/строки).
   Future<({Map<String, dynamic> data, int rev})?> pullData(String id) async {
     if (!available) return null;

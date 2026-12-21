@@ -132,7 +132,17 @@ class AiSettings {
   /// раньше (localMode решает, дальше по очереди `models`); `'local'` —
   /// всегда локальная, мимо `localMode`; иначе — id конкретной облачной
   /// модели из `models`, без перебора остальных.
-  String get chatModelChoice => _read(keyChatModelChoice, fallback: 'auto');
+  String get chatModelChoice {
+    final v = _read(keyChatModelChoice, fallback: 'auto');
+    if (v == 'auto' || v == 'local') return v;
+    // Отзыв 29: ручной выбор модели мог остаться от прошлого провайдера —
+    // например «deepseek-flash» после возврата на бесплатный OpenRouter.
+    // Такой модели нет в действующей цепочке, а запрос с ней уходил одним
+    // onlyModel-вызовом и получал «400 deepseek-flash is not a valid model ID»
+    // (без перебора остальных). Недоступный выбор игнорируем — работает «Авто».
+    return models.contains(v) ? v : 'auto';
+  }
+
   set chatModelChoice(String v) => _write(keyChatModelChoice, v);
 
   /// Режим чата с ассистентом (кнопки над строкой ввода):
