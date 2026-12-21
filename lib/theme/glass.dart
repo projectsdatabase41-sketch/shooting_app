@@ -75,7 +75,14 @@ class GlassBlur extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!GlassTheme.enabled || EconomyMode.on) return child;
-    Widget blurred = BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: GlassTheme.windowBlur, sigmaY: GlassTheme.windowBlur), child: child);
+    // Отзыв 30 (Синий): ClipRect вокруг BackdropFilter обязателен — иначе на
+    // Android при ресайзе (клавиатура) размытие даёт белую/чёрную полосу.
+    Widget blurred = ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: GlassTheme.windowBlur, sigmaY: GlassTheme.windowBlur),
+        child: child,
+      ),
+    );
     if (radius != null) blurred = ClipRRect(borderRadius: BorderRadius.vertical(top: Radius.circular(radius!)), child: blurred);
     return blurred;
   }

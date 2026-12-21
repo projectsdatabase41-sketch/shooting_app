@@ -36,9 +36,12 @@ class MainActivity : FlutterFragmentActivity() {
                 when (call.method) {
                     "setMode" -> {
                         val nothing = call.argument<String>("mode") == "nothing"
+                        // Отзыв 30: приложение теперь целиком на adjustNothing (см.
+                        // манифест) — Flutter сам учитывает viewInsets. Возврат из
+                        // 3D-вьюера больше не включает adjustResize, иначе он спорил
+                        // бы с манифестом и снова дёргал окно под клавиатурой.
                         window.setSoftInputMode(
-                            if (nothing) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-                            else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                         )
                         result.success(true)
                     }

@@ -584,13 +584,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
-    if (!FullscreenMode.active.value) return;
-    unawaited(FullscreenMode.reapply());
-    // Клавиатура/полосы ещё доезжают — повторяем после конца анимации.
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 350), FullscreenMode.reapply));
-    // Отзыв 30: клавиатура/полосы доезжают дольше — ещё одна попытка после
-    // конца анимации IME (белая полоса/красная кромка над клавиатурой).
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 650), FullscreenMode.reapply));
+    // Отзыв 30 (разбор Синего): НЕ переприменяем immersiveSticky на каждое
+    // изменение метрик. Повторные reapply вместе с ресайзом окна под IME
+    // дёргали нативную поверхность FlutterView — отсюда белая полоса.
   }
 
   @override
@@ -710,13 +706,10 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
                 return ValueListenableBuilder<bool>(
                   valueListenable: FullscreenMode.active,
                   builder: (ctx, fullscreen, __) {
-                    final mq = fullscreen && !kIsWeb
-                        ? mqRaw.copyWith(
-                            padding: mqRaw.padding.copyWith(top: 0, bottom: 0),
-                            viewPadding:
-                                mqRaw.viewPadding.copyWith(top: 0, bottom: 0),
-                          )
-                        : mqRaw;
+                    // Отзыв 30 (Синий): не обнуляем padding/viewPadding глобально —
+                    // это ломало Scaffold/Dialog и давало красную кромку. В
+                    // immersiveSticky система и так отдаёт нулевые отступы.
+                    final mq = mqRaw;
                     final system = mq.textScaler.scale(100) / 100;
                     return MediaQuery(
                       data: mq.copyWith(
