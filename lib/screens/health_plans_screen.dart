@@ -227,6 +227,10 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
                 ),
               ],
             ),
+            if (_tests.isNotEmpty) ...[
+              _TestProgressCard(tests: _tests, theme: theme, cs: cs),
+              const SizedBox(height: 12),
+            ],
             if (_tests.isEmpty)
               Text(tr('Планка, подтягивания, приседания — запишите максимум.'),
                   style: theme.textTheme.bodySmall
@@ -741,4 +745,145 @@ class _TimerDialogState extends State<_TimerDialog> {
       ],
     );
   }
+}
+
+/// Отзыв 26 (3.1): мини-графики прогресса по каждому виду теста — точки и
+/// ломаная по датам; разрыв линии, если между замерами больше 30 дней.
+class _TestProgressCard extends StatelessWidget {
+  final List<TestResult> tests;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _TestProgressCard(
+      {required this.tests, required this.theme, required this.cs});
+
+  @override
+  Widget build(BuildContext context) {
+    final byKind = <String, List<TestResult>>{};
+    for (final t in tests) {
+      byKind.putIfAbsent(t.kind, () => []).add(t);
+    }
+    final sections = <Widget>[];
+    for (final e in byKind.entries) {
+      final list = [...e.value]
+        ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+      final last = list.last;
+      sections.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text('${e.key} · ${last.value.toStringAsFixed(1)} ${last.unit}',
+            style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+      ));
+      if (list.length < 2) {
+        sections.add(Text(
+          tr('Мало данных ({n}) — нужно минимум 2 измерения',
+              {'n': '${list.length}'}),
+          style: theme.textTheme.labelSmall
+              ?.copyWith(color: cs.onSurfaceVariant),
+        ));
+      } else {
+        sections.add(SizedBox(
+          height: 110,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _TestProgressPainter(
+              points: list,
+              color: cs.primary,
+              grid: cs.outlineVariant,
+            ),
+          ),
+        ));
+      }
+    }
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(tr('Прогресс по тестам'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            ...sections,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TestProgressPainter extends CustomPainter {
+  /// Точки одного вида теста, отсортированные по occurredAt.
+  final List<TestResult> points;
+  final Color color;
+  final Color grid;
+  const _TestProgressPainter(
+      {required this.points, required this.color, required this.grid});
+
+  /// Разрыв ломаных между замерами дальше этого интервала.
+  static const int _maxGapDays = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    const pad = 10.0;
+    final first = points.first.occurredAt;
+    final last = points.last.occurredAt;
+    final spanMs =
+        last.millisecondsSinceEpoch - first.millisecondsSinceEpoch;
+    var minValue = points.first.value;
+    var maxValue = points.first.value;
+    for (final p in points) {
+      if (p.value < minValue) minValue = p.value;
+      if (p.value > maxValue) maxValue = p.value;
+    }
+    final valueSpan = maxValue - minValue;
+
+    double xOf(DateTime d) {
+      if (spanMs <= 0) return size.width / 2;
+      final t = (d.millisecondsSinceEpoch - first.millisecondsSinceEpoch) /
+          spanMs;
+      return pad + t * (size.width - 2 * pad);
+    }
+
+    double yOf(double v) {
+      if (valueSpan <= 0) return size.height / 2;
+      final t = (v - minValue) / valueSpan;
+      return size.height - pad - t * (size.height - 2 * pad);
+    }
+
+    final g = Paint()
+      ..color = grid
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    for (var i = 0; i <= 2; i++) {
+      final y = pad + (size.height - 2 * pad) * i / 2;
+      canvas.drawLine(Offset(pad, y), Offset(size.width - pad, y), g);
+    }
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final dot = Paint()..color = color;
+
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final cur = Offset(xOf(p.occurredAt), yOf(p.value));
+      if (i > 0) {
+        final prev = points[i - 1];
+        final gapDays = p.occurredAt.difference(prev.occurredAt).inDays;
+        if (gapDays <= _maxGapDays) {
+          canvas.drawLine(
+              Offset(xOf(prev.occurredAt), yOf(prev.value)), cur, line);
+        }
+      }
+      canvas.drawCircle(cur, 4, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TestProgressPainter old) =>
+      old.points != points || old.color != color || old.grid != grid;
 }
