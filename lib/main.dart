@@ -588,6 +588,9 @@ class _ShootingAppState extends State<ShootingApp> with WidgetsBindingObserver {
     unawaited(FullscreenMode.reapply());
     // Клавиатура/полосы ещё доезжают — повторяем после конца анимации.
     unawaited(Future<void>.delayed(const Duration(milliseconds: 350), FullscreenMode.reapply));
+    // Отзыв 30: клавиатура/полосы доезжают дольше — ещё одна попытка после
+    // конца анимации IME (белая полоса/красная кромка над клавиатурой).
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 650), FullscreenMode.reapply));
   }
 
   @override

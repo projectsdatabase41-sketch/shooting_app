@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import '../widgets/glass_pill.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/home_tab_specs.dart';
@@ -661,7 +662,15 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
               ]),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dctx), child: Text(tr('Закрыть'))),
+              TextButton(
+                  onPressed: () {
+                    // Отзыв 30 (Синий): при закрытии отзыва клавиатура оставалась
+                    // висеть на главном экране — сначала снимаем фокус/прячем IME.
+                    FocusScope.of(dctx).unfocus();
+                    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+                    Navigator.pop(dctx);
+                  },
+                  child: Text(tr('Закрыть'))),
               FilledButton(
                 onPressed: busy
                     ? null
@@ -710,6 +719,10 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
         );
       },
     );
+    // Отзыв 30: после любого закрытия диалога (крестик, тап вне, «Закрыть»)
+    // убираем фокус и прячем IME — иначе клавиатура остаётся на главном экране.
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
     _draft = ctl.text;
     ctl.dispose();
   }
