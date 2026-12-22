@@ -1458,6 +1458,69 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         msgs.every((m) => _isMasked(m) && _translations.containsKey(m.id));
   }
 
+  /// Кнопка «Объяснить простыми словами»: ИИ объясняет сразу все выбранные
+  /// сообщения (они могут быть частью одной переписки — контекст общий).
+  /// Окно с индикатором открывается сразу; ответ или ошибка подставляются туда же.
+  Future<void> _explainSelected() async {
+    final texts = [
+      for (final m in _messages)
+        if (_selected.contains(m.id) && m.text != null && m.text!.isNotEmpty)
+          m.text!
+    ];
+    if (texts.isEmpty) return;
+    final joined = texts.join('\n\n');
+    final store = context.read<AppDataStore>();
+    setState(() => _selected.clear());
+
+    final result = ValueNotifier<({String? text, Object? error})>(
+        (text: null, error: null));
+    unawaited(showGlassDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Объяснение ИИ')),
+        content: ValueListenableBuilder<({String? text, Object? error})>(
+          valueListenable: result,
+          builder: (_, state, __) {
+            final error = state.error;
+            if (error != null) {
+              return Text(tr('Не удалось объяснить: {e}',
+                  {'e': friendlyError(error)}));
+            }
+            final text = state.text;
+            if (text != null) return SelectableText(text);
+            return const SizedBox(
+              height: 80,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr('Закрыть'))),
+        ],
+      ),
+    ));
+    try {
+      final reply = await AiService(AiSettings(store.db)).ask(
+        systemPrompt:
+            'You explain messenger messages to a sport shooting athlete in simple words. '
+            'The user selected several messages — they can be parts of one conversation, '
+            'so consider them together to understand the context. Explain in simple words '
+            'what the messages are about and explain complex terms (shooting terminology, '
+            'abbreviations, names). Answer in Russian, briefly and clearly. '
+            'No insults or profanity, even if asked for.',
+        contextBlock: 'Contact: "${_contact.nickname}"',
+        history: [
+          (role: 'user', text: 'Messages to explain:\n\n$joined')
+        ],
+      );
+      result.value = (text: reply.text.trim(), error: null);
+    } catch (e) {
+      result.value = (text: null, error: e);
+    }
+  }
+
   /// Кнопки действий над выбранным: вертикальный столбик круглых кнопок справа,
   /// выезжающих сверху вниз; тень едет вместе с кнопкой и падает вверх и вправо.
   Widget _selectionActions(BuildContext context) {
@@ -1482,6 +1545,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         tip: tr('Перевести'),
         onTap: _translateSelected,
         active: _selectionTranslated,
+        danger: false
+      ),
+      (
+        icon: Icons.auto_awesome,
+        tip: tr('Объяснить простыми словами'),
+        onTap: _explainSelected,
+        active: false,
         danger: false
       ),
       if (single != null) ...[
