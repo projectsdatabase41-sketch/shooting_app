@@ -39,7 +39,6 @@ class _HomePcScreenState extends State<HomePcScreen> {
   bool _loading = false;
   bool _loadedOnce = false;
   String? _error;
-  Timer? _poll;
   bool _refreshing = false;
 
   bool get _signedIn => _cloud.available;
@@ -49,12 +48,10 @@ class _HomePcScreenState extends State<HomePcScreen> {
     super.initState();
     _cloud = HomePcCloud(SupabaseAuthService(widget.db));
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 6), (_) => _load(silent: true));
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
     super.dispose();
   }
 
@@ -325,12 +322,10 @@ class _HomePcScreenState extends State<HomePcScreen> {
       for (final h in _hosts) {
         final sub = !h.paired
             ? tr('ожидает подключения — код действует 15 минут')
-            : h.online
-                ? tr('на связи')
-                : tr('подключён · последняя связь {when}', {'when': homePcWhen(h.lastSeenAt)});
+            : tr('подключён · последняя активность {when}', {'when': homePcWhen(h.lastSeenAt)});
         children.add(_card(ListTile(
           leading: Icon(Icons.computer_outlined,
-              color: h.paired ? (h.online ? Colors.green : null) : Theme.of(context).hintColor),
+              color: h.paired ? null : Theme.of(context).hintColor),
           title: Text(h.name),
           subtitle: Text(sub),
           trailing: PopupMenuButton<String>(

@@ -130,6 +130,8 @@ class HomePcCloud {
   HomePcCloud(this.auth);
 
   bool get available => auth.hasBase && auth.isSignedIn;
+  String get url => auth.url;
+  String get anonKey => auth.anonKey;
 
   static String _q(String id) => Uri.encodeQueryComponent(id);
 

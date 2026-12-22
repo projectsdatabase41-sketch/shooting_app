@@ -10,6 +10,7 @@ import '../../services/supabase_auth_service.dart';
 import '../../widgets/app_backdrop.dart';
 import '../../widgets/glass_pill.dart';
 import 'home_pc_data.dart';
+import 'home_pc_realtime.dart';
 
 /// Чат с домашним ПК: задания уходят в `pc_messages` (status pending), ПК
 /// забирает их и складывает ответ + след инструментов. Экран опрашивает
@@ -40,19 +41,44 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
   bool _sending = false;
   bool _refreshing = false;
   String? _error;
-  Timer? _poll;
+  HomePcRealtime? _rt;
+  bool _pcOnline = false;
 
   @override
   void initState() {
     super.initState();
     _cloud = HomePcCloud(SupabaseAuthService(widget.db));
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+    _connectRealtime();
+  }
+
+  void _connectRealtime() {
+    if (!_cloud.available) return;
+    final rt = HomePcRealtime(
+      baseUrl: _cloud.url,
+      anonKey: _cloud.anonKey,
+      hostId: widget.chat.hostId,
+      onJoined: () {
+        if (!mounted) return;
+        // Догнать пропущенное, пока сокет был закрыт, и разбудить ПК, если
+        // в чате лежит необработанное задание.
+        _refresh();
+        _rt?.wake();
+      },
+      onEvent: (event, payload) {
+        if (event == 'reply' || event == 'message') _refresh();
+      },
+      onPresence: (online) {
+        if (mounted) setState(() => _pcOnline = online);
+      },
+    );
+    _rt = rt;
+    rt.start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _rt?.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -127,6 +153,7 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     try {
       await _cloud.sendMessage(widget.chat.id, text);
       _input.clear();
+      _rt?.wake();
       final list = await _cloud.listMessages(widget.chat.id);
       if (mounted) _apply(list, forceScroll: true);
     } catch (e) {
@@ -156,7 +183,10 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             if (widget.hostName.isNotEmpty)
-              Text(widget.hostName, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                _pcOnline ? '${widget.hostName} · ${tr('на связи')}' : widget.hostName,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       ),

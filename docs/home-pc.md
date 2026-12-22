@@ -105,3 +105,22 @@ RPC (SECURITY DEFINER):
   `src/main/main.ts`, `src/preload/preload.ts`, `renderer/host.js`,
   `packages/shell/ui/bridge.js`, `packages/shell/ui/app.js` (карточка в
   настройках), `packages/shell/ui/i18n.js`.
+
+## Realtime (без опроса)
+
+- У каждого подключённого ПК есть broadcast-канал `pc:<host_id>` (имя постоянно).
+- Телефон при открытии чата: один запрос истории + подписка на канал
+  (`HomePcRealtime` поверх `RealtimeChannelClient`, `private:false`,
+  presence-ключ `phone`). После вставки задания шлёт `wake`; на broadcast
+  `reply`/`message` один раз перечитывает историю. Закрыл чат — отписка.
+  Presence: в шапке чата «на связи», если в канале есть ПК.
+- Плагин DSH (`D:\dev\dsh-home-pc`) и Nexus ПК (`remote.ts`): подписка на тот
+  же канал (presence-ключ `pc`, presence-track после join). На `wake` —
+  один `pc_poll`, выполнение, `pc_reply` и broadcast `reply`. На (ре)join —
+  один `pc_poll` для пропущенного. Периодического опроса нет.
+- Сокет сам переподключается с нарастающей паузой (2→30 с); пропущенные
+  события догоняются при следующем join. Если Realtime недоступен совсем —
+  сообщения остаются в базе и подхватятся при следующем подключении (кнопка
+  «обновить»/повторное открытие чата).
+- Из опросов остался только диалог подключения ПК: он раз в 2 с смотрит,
+  появилась ли `paired_at` (живёт максимум 15 минут).
