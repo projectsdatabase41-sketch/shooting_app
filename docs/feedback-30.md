@@ -166,3 +166,5 @@
 - Отзыв 31: экран «Политика конфиденциальности» (lib/screens/privacy_policy_screen.dart, текст по docs/PRIVACY-POLICY.md) + пункт в Настройках. (Vibe)
 
 - Отзывы 31 (FinalRunScreen, Vibe): визуальные команды — крупный анимированный текст «Заряжай/Старт/Стоп/Пристрелка/Финал окончен» по центру ~1.4 с (fade+scale, IgnorePointer); плавное появление строк табло результатов (AnimatedSwitcher+SlideTransition, ключ по id участника).
+
+- Отзывы 31: FinalRunScreen — textScaler ×1.8 на экране (крупнее текст), maxLines/ellipsis в шапке. (Vibe)
