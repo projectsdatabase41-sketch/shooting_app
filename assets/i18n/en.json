@@ -2910,5 +2910,10 @@
   "📞 {kind} — нет ответа": "📞 {kind} — no answer",
   "📵 Вы отклонили {p}": "📵 You declined {p}",
   "📵 Пропущенный {p}": "📵 Missed {p}",
-  "📷 Фото": "📷 Photo"
+  "📷 Фото": "📷 Photo",
+  "Подключение устройств": "Device connection",
+  "Нажмите кнопку настроек (шестерёнка) в шапке и вставьте код в приложении Nexus на компьютере: Настройки → Домашний ПК.": "Tap the settings button (gear) in the header and enter the code in the Nexus app on the computer: Settings → Home PC.",
+  "Показать последний токен": "Show last token",
+  "Выдан в этой сессии — можно скопировать ещё раз": "Issued in this session — can be copied again",
+  "В базе лежит только хеш — сам токен можно посмотреть ещё раз с этого экрана, пока он открыт.": "Only a hash is stored in the database — the token itself can be viewed again from this screen while it is open."
 }

@@ -20,7 +20,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, 'lib')
 I18N = os.path.join(ROOT, 'i18n')
 
-TR_RE = re.compile(r"\btr\(\s*(['\"])((?:\\.|(?!\1).)*?)\1", re.S)
+# Dart-литерал (одиночные/двойные кавычки, с экранированиями)
+STR_RE = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"", re.S)
+# tr('...' '...') — соседние литералы склеиваются, в т.ч. через перенос строки
+TR_RE = re.compile(
+    r"\btr\(\s*((?:(?:'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\")\s*)+)", re.S
+)
+
+
+def tr_key(literals_src):
+    """Склеить соседние Dart-литералы из аргумента tr()."""
+    parts = []
+    for m in STR_RE.finditer(literals_src):
+        s = m.group(0)
+        parts.append(dart_string(s[1:-1]))
+    return ''.join(parts)
 # строки не должны быть ключами-аргументами tr(); ищем «голые» русские литералы
 CYR = re.compile(r'[А-Яа-яЁё]')
 UI_PROP_RE = re.compile(
@@ -54,14 +68,18 @@ def main():
         limit = int(args[args.index('--limit') + 1])
 
     dict_path = os.path.join(I18N, lang + '.json')
+    if not os.path.exists(dict_path):
+        # встроенные языки (en/de/zh) лежат в assets/i18n/
+        dict_path = os.path.join(ROOT, 'assets', 'i18n', lang + '.json')
     data = json.load(open(dict_path, encoding='utf-8'))
+    print('dictionary: %s' % os.path.relpath(dict_path, ROOT))
     missing = {}
     suspicious = {}
 
     for p in walk():
         src = open(p, encoding='utf-8').read()
         for m in TR_RE.finditer(src):
-            key = dart_string(m.group(2))
+            key = tr_key(m.group(1))
             if key not in data and CYR.search(key):
                 missing.setdefault(key, set()).add(os.path.relpath(p, ROOT))
         for m in UI_PROP_RE.finditer(src):
