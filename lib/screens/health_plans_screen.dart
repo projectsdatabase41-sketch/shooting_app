@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +8,11 @@ import 'package:provider/provider.dart';
 import '../i18n/i18n.dart';
 import '../models/health_plan.dart';
 import '../models/self_report.dart';
+import '../models/test_norms.dart';
 import '../services/health_plan_repository.dart';
 import '../services/self_report_repository.dart';
 import '../services/personal_health_sync.dart';
+import '../services/user_profile.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
@@ -107,6 +110,21 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    // Возраст и пол из профиля — для справочных нормативов тестов.
+    final birthDate = UserProfile.birthDateOf(_repo.db);
+    final birthYear = UserProfile.birthYearOf(_repo.db);
+    final now = DateTime.now();
+    int? age;
+    if (birthDate != null) {
+      age = now.year - birthDate.year;
+      if (now.month < birthDate.month ||
+          (now.month == birthDate.month && now.day < birthDate.day)) {
+        age--;
+      }
+    } else if (birthYear != null) {
+      age = now.year - birthYear;
+    }
+    final gender = UserProfile.genderOf(_repo.db);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: GlassHeader(title: Text(tr('Планы и тесты')), actions: [
@@ -238,7 +256,8 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
               ],
             ),
             if (_tests.isNotEmpty) ...[
-              _TestProgressCard(tests: _tests, theme: theme, cs: cs),
+              _TestProgressCard(
+                  tests: _tests, theme: theme, cs: cs, age: age, gender: gender),
               const SizedBox(height: 12),
             ],
             if (_tests.isEmpty)
@@ -763,8 +782,14 @@ class _TestProgressCard extends StatelessWidget {
   final List<TestResult> tests;
   final ThemeData theme;
   final ColorScheme cs;
+  final int? age; // лет, из профиля (birthDateOf/birthYearOf)
+  final String gender; // 'm' | 'f' | '' (UserProfile.genderOf)
   const _TestProgressCard(
-      {required this.tests, required this.theme, required this.cs});
+      {required this.tests,
+      required this.theme,
+      required this.cs,
+      required this.age,
+      required this.gender});
 
   @override
   Widget build(BuildContext context) {
@@ -777,9 +802,23 @@ class _TestProgressCard extends StatelessWidget {
       final list = [...e.value]
         ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
       final last = list.last;
+      // Справочный норматив по возрасту/полу профиля (docs/test-norms.md).
+      final normLabel = age == null
+          ? null
+          : normText(kind: e.key, gender: gender, age: age!);
+      final norm = age == null
+          ? null
+          : normFor(kind: e.key, gender: gender, age: age!);
+      // Линия нормы на графике — только если единицы совпадают (у женщин
+      // «Подтягивания» — вис в секундах, а не разы).
+      final normValue =
+          norm != null && norm.unit == last.unit ? norm.referenceValue : null;
       sections.add(Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text('${e.key} · ${last.value.toStringAsFixed(1)} ${last.unit}',
+        child: Text([
+          '${e.key} · ${last.value.toStringAsFixed(1)} ${last.unit}',
+          if (normLabel != null) '· норма: $normLabel',
+        ].join(' '),
             style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
       ));
@@ -799,6 +838,8 @@ class _TestProgressCard extends StatelessWidget {
               points: list,
               color: cs.primary,
               grid: cs.outlineVariant,
+              normValue: normValue,
+              normColor: cs.tertiary.withValues(alpha: 0.6),
             ),
           ),
         ));
@@ -816,6 +857,10 @@ class _TestProgressCard extends StatelessWidget {
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.w700)),
             ...sections,
+            const SizedBox(height: 6),
+            Text(tr('Нормативы — справочные (не ГТО)'),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
           ],
         ),
       ),
@@ -828,8 +873,15 @@ class _TestProgressPainter extends CustomPainter {
   final List<TestResult> points;
   final Color color;
   final Color grid;
+  /// Справочная линия нормы (нижняя граница диапазона / уровень Novice).
+  final double? normValue;
+  final Color normColor;
   const _TestProgressPainter(
-      {required this.points, required this.color, required this.grid});
+      {required this.points,
+      required this.color,
+      required this.grid,
+      this.normValue,
+      this.normColor = const Color(0x00000000)});
 
   /// Разрыв ломаных между замерами дальше этого интервала.
   static const int _maxGapDays = 30;
@@ -847,6 +899,11 @@ class _TestProgressPainter extends CustomPainter {
     for (final p in points) {
       if (p.value < minValue) minValue = p.value;
       if (p.value > maxValue) maxValue = p.value;
+    }
+    // Линия нормы должна попасть в окно графика.
+    if (normValue != null) {
+      if (normValue! < minValue) minValue = normValue!;
+      if (normValue! > maxValue) maxValue = normValue!;
     }
     final valueSpan = maxValue - minValue;
 
@@ -870,6 +927,21 @@ class _TestProgressPainter extends CustomPainter {
     for (var i = 0; i <= 2; i++) {
       final y = pad + (size.height - 2 * pad) * i / 2;
       canvas.drawLine(Offset(pad, y), Offset(size.width - pad, y), g);
+    }
+    if (normValue != null) {
+      // Пунктирная горизонтальная линия нормы.
+      final y = yOf(normValue!);
+      final np = Paint()
+        ..color = normColor
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke;
+      const dash = 6.0, gap = 4.0;
+      var x = pad;
+      while (x < size.width - pad) {
+        final xe = math.min(x + dash, size.width - pad);
+        canvas.drawLine(Offset(x, y), Offset(xe, y), np);
+        x = xe + gap;
+      }
     }
     final line = Paint()
       ..color = color
@@ -895,7 +967,11 @@ class _TestProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TestProgressPainter old) =>
-      old.points != points || old.color != color || old.grid != grid;
+      old.points != points ||
+      old.color != color ||
+      old.grid != grid ||
+      old.normValue != normValue ||
+      old.normColor != normColor;
 }
 
 /// План Синего: «План vs самочувствие» (NSV) — средние шкалы самочувствия
