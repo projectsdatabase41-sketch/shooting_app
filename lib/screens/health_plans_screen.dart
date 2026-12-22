@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../i18n/i18n.dart';
 import '../models/health_plan.dart';
+import '../models/self_report.dart';
 import '../services/health_plan_repository.dart';
+import '../services/self_report_repository.dart';
 import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -54,6 +56,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
   late HealthPlanRepository _repo;
   List<HealthPlan> _plans = const [];
   List<TestResult> _tests = const [];
+  List<SelfReport> _reports = const [];
 
   @override
   void initState() {
@@ -72,6 +75,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
   void _reload() => setState(() {
         _plans = _repo.plans();
         _tests = _repo.tests();
+        _reports = SelfReportRepository(_repo.db).list();
       });
 
   String _df(DateTime d) =>
@@ -212,6 +216,12 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
                   ]),
                 ),
               ),
+            _PlanVsWellbeingCard(
+              plans: _plans,
+              reports: _reports,
+              theme: theme,
+              cs: cs,
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -886,4 +896,113 @@ class _TestProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TestProgressPainter old) =>
       old.points != points || old.color != color || old.grid != grid;
+}
+
+/// План Синего: «План vs самочувствие» (NSV) — средние шкалы самочувствия
+/// за 14 дней до старта активного плана и в первые 14 дней плана. Справочно,
+/// не диагноз.
+class _PlanVsWellbeingCard extends StatelessWidget {
+  final List<HealthPlan> plans;
+  final List<SelfReport> reports;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _PlanVsWellbeingCard(
+      {required this.plans,
+      required this.reports,
+      required this.theme,
+      required this.cs});
+
+  static const _scales = <(String, String)>[
+    ('energy', 'Энергия'),
+    ('sleep', 'Сон'),
+    ('mood', 'Настроение'),
+    ('pain', 'Боль'),
+  ];
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  static List<SelfReport> _inPeriod(
+      List<SelfReport> reports, DateTime from, DateTime to) {
+    final f = _day(from);
+    final t = _day(to);
+    return [
+      for (final r in reports)
+        if (!_day(r.date).isBefore(f) && !_day(r.date).isAfter(t)) r
+    ];
+  }
+
+  /// Среднее по шкале; стресс и боль инвертированы (6 - x), выше — лучше.
+  static double? _avg(List<SelfReport> list, String scale) {
+    if (list.isEmpty) return null;
+    var sum = 0.0;
+    for (final r in list) {
+      final v = r.values[scale] ?? 0;
+      sum += SelfReport.invertedScales.contains(scale) ? 6 - v : v;
+    }
+    return sum / list.length;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = plans.where((p) => !p.done).toList();
+    if (active.isEmpty) return const SizedBox.shrink();
+    final now = _day(DateTime.now());
+    final sections = <Widget>[];
+    for (final p in active) {
+      final start = _day(p.start);
+      final duringEnd = start.add(const Duration(days: 13));
+      final duringTo = now.isBefore(duringEnd) ? now : duringEnd;
+      final before = _inPeriod(
+          reports, start.subtract(const Duration(days: 14)), start.subtract(const Duration(days: 1)));
+      final during = duringTo.isBefore(start)
+          ? const <SelfReport>[]
+          : _inPeriod(reports, start, duringTo);
+      sections.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(p.kindTitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+      ));
+      if (during.isEmpty) {
+        sections.add(Text(
+          tr('Нет отчётов самочувствия за период плана'),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: cs.onSurfaceVariant),
+        ));
+        continue;
+      }
+      for (final s in _scales) {
+        final duringAvg = _avg(during, s.$1)!;
+        final beforeAvg = _avg(before, s.$1);
+        final text = beforeAvg == null
+            ? '${s.$2}: ${duringAvg.toStringAsFixed(1)}'
+            : '${s.$2}: ${beforeAvg.toStringAsFixed(1)} → '
+                '${duringAvg.toStringAsFixed(1)} '
+                '(${duringAvg - beforeAvg >= 0 ? '+' : ''}${(duringAvg - beforeAvg).toStringAsFixed(1)})';
+        sections.add(Text(text, style: theme.textTheme.bodySmall));
+      }
+    }
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(tr('План vs самочувствие'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              tr('Средние до и во время плана; выше — лучше (стресс и боль '
+                  'инвертированы). Справочно, не диагноз.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            ...sections,
+          ],
+        ),
+      ),
+    );
+  }
 }
