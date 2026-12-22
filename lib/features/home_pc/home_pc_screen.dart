@@ -302,21 +302,14 @@ class _HomePcScreenState extends State<HomePcScreen> {
     if (_signedIn && _loadedOnce) {
       children.add(Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-        child: Row(children: [
-          Expanded(child: Text(tr('Мои компьютеры'), style: Theme.of(context).textTheme.titleSmall)),
-          TextButton.icon(
-            onPressed: _startPairing,
-            icon: const Icon(Icons.add_link, size: 20),
-            label: Text(tr('Подключить ПК')),
-          ),
-        ]),
+        child: Text(tr('Мои компьютеры'), style: Theme.of(context).textTheme.titleSmall),
       ));
       if (_hosts.isEmpty) {
         children.add(_card(ListTile(
           leading: const Icon(Icons.computer_outlined),
           title: Text(tr('Пока нет подключённых ПК')),
           subtitle: Text(tr(
-              'Нажмите «Подключить ПК» здесь и вставьте код в приложении Nexus на компьютере: Настройки → Домашний ПК.')),
+              'Нажмите кнопку настроек (шестерёнка) в шапке и вставьте код в приложении Nexus на компьютере: Настройки → Домашний ПК.')),
         )));
       }
       for (final h in _hosts) {
@@ -388,6 +381,13 @@ class _HomePcScreenState extends State<HomePcScreen> {
           tr('Домашний ПК'),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
+        actions: [
+          GlassCircleButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: tr('Подключение устройств'),
+            onTap: _startPairing,
+          ),
+        ],
       ),
       body: AppBackdrop(
         kind: 'settings',
