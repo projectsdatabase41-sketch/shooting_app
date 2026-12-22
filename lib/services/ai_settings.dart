@@ -289,9 +289,11 @@ class AiSettings {
     // тянет: уходят в рассуждение и упираются в лимит токенов. Держим
     // хвостом на случай, если верхние разом откажут: на «привет» и
     // «что умеешь» они отвечают нормально. ---
-    'cohere/north-mini-code:free',
-    'liquid/lfm-2.5-2.6b:free',
+    // Отзыв 31: cohere/north-mini-code:free и liquid/lfm-2.5-2.6b:free
+    // отдают 404 (провайдер убрал бесплатные версии) — заменены на живые
+    // из списка OpenRouter (22.12.2026); gemma-4-* отдавала 429.
     'nvidia/nemotron-3.5-lightning:free',
+    'nvidia/nemotron-3.5-super-vl:free',
   ];
 
   String _read(String key, {String fallback = ''}) {

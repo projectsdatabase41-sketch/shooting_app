@@ -412,11 +412,12 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           _card([
             SegmentedButton<AiSettingsTab>(
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: AiSettingsTab.general, label: Text('Общие')),
-                ButtonSegment(value: AiSettingsTab.memory, label: Text('Память')),
-                ButtonSegment(value: AiSettingsTab.voice, label: Text('Озвучивание')),
-                ButtonSegment(value: AiSettingsTab.vision, label: Text('Зрение')),
+              // Отзыв 31: вкладки не были обёрнуты в tr() — не переводились.
+              segments: [
+                ButtonSegment(value: AiSettingsTab.general, label: Text(tr('Общие'))),
+                ButtonSegment(value: AiSettingsTab.memory, label: Text(tr('Память'))),
+                ButtonSegment(value: AiSettingsTab.voice, label: Text(tr('Озвучивание'))),
+                ButtonSegment(value: AiSettingsTab.vision, label: Text(tr('Зрение'))),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
