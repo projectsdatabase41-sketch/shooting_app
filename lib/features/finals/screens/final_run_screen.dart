@@ -438,12 +438,12 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                   'a': avg.toStringAsFixed(1),
                   'b': best.toStringAsFixed(1),
                 }),
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 16),
+                style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 4),
               Text(
                 tr('Касание по мишени рядом с отметкой — перетащить её. Корзина — удалить выстрел.'),
-                style: theme.textTheme.labelSmall?.copyWith(fontSize: 14),
+                style: theme.textTheme.labelSmall,
               ),
               const SizedBox(height: 6),
               ConstrainedBox(
@@ -538,102 +538,89 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Отзыв 31: «слишком мелкий текст» — textScaler ×1.8 для всего дерева
-    // экрана; само дерево (PopScope/Scaffold) не меняется, только обёртка.
-    return Builder(builder: (ctx) {
-      final mq = MediaQuery.of(ctx);
-      final base = mq.textScaler.scale(1.0);
-      return MediaQuery(
-        data: mq.copyWith(textScaler: TextScaler.linear(base * 1.8)),
-        child: PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) async {
-            if (didPop) return;
-            await _leave();
-          },
-          child: Scaffold(
-            extendBodyBehindAppBar: true,
-            // Отзыв 23fb17fd: в горизонтали шапку убираем — она отнимает высоту
-            // у мишени; управление переезжает в строку действий внизу.
-            appBar: MediaQuery.orientationOf(context) == Orientation.landscape
-                ? null
-                : GlassHeader(
-              // «Назад»: с табло — на личный монитор, оттуда — выход из финала.
-              leading: IconButton(
-                tooltip: tr('Назад'),
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  if (_board) {
-                    setState(() => _board = false);
-                  } else {
-                    _leave();
-                  }
-                },
-              ),
-              title: Row(children: [
-                Expanded(
-                    child: Text(_banner(),
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, fontSize: 20),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis)),
-                Text(_time(),
-                    style: theme.textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()]),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ]),
-              actions: [
-                // Отзыв 23.11 №1/№2: переключатель «личный монитор / табло для зрителей»
-                // вместо бывшей таблицы на свайпе.
-                IconButton(
-                  tooltip: _board ? tr('Мой экран') : tr('Табло зрителей'),
-                  icon: Icon(_board ? Icons.person : Icons.tv),
-                  onPressed: () => setState(() => _board = !_board),
-                ),
-                // Удержание паузы — долгая (судьинская) пауза до «Продолжить»:
-                // отзывы 7c58a3e2 и 4013c8db (в т.ч. при исчерпанном лимите).
-                GestureDetector(
-                  onLongPress: c.paused ? null : () => c.pause(long: true),
-                  child: IconButton(
-                    tooltip: c.paused
-                        ? tr('Продолжить')
-                        : tr('Пауза (удержать — долгая пауза)'),
-                    icon: Icon(c.paused
-                        ? Icons.play_arrow
-                        : (c.longPaused ? Icons.pause_circle : Icons.pause)),
-                    onPressed: c.paused ? c.resume : c.pause,
-                  ),
-                ),
-                IconButton(
-                  tooltip: tr('Завершить финал'),
-                  icon: const Icon(Icons.close),
-                  onPressed: _finish,
-                ),
-              ],
-            ),
-            // Отзыв 23.11 №1/№2: личный монитор по умолчанию, табло — по кнопке в шапке.
-            // В горизонтальном режиме на широком экране (отзыв 23.11 №3) мишень
-            // остаётся слева, а справа — список выстрелов либо табло.
-            // Плотный фон (отзыв 26.11: «фиолетовая маска финала»): тема могла
-            // задать полупрозрачный цвет фона, и обои просвечивали через весь
-            // экран. На финале фон непрозрачный, как в тренировке.
-            body: ColoredBox(
-              color: theme.colorScheme.surface,
-              child: Stack(children: [
-                LayoutBuilder(builder: (ctx, box) {
-                  final mq = MediaQuery.of(ctx);
-                  final wide = mq.orientation == Orientation.landscape && box.maxWidth >= 700;
-                  return _body(ctx, wide: wide);
-                }),
-                // Визуальная команда поверх экрана; IgnorePointer — не мешает
-                // касаниям по мишени и кнопкам (отзыв 31 №3).
-                Positioned.fill(child: IgnorePointer(child: _commandBanner())),
-              ]),
-            ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _leave();
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        // Отзыв 23fb17fd: в горизонтали шапку убираем — она отнимает высоту
+        // у мишени; управление переезжает в строку действий внизу.
+        appBar: MediaQuery.orientationOf(context) == Orientation.landscape
+            ? null
+            : GlassHeader(
+          // «Назад»: с табло — на личный монитор, оттуда — выход из финала.
+          leading: IconButton(
+            tooltip: tr('Назад'),
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              if (_board) {
+                setState(() => _board = false);
+              } else {
+                _leave();
+              }
+            },
           ),
+          title: Row(children: [
+            Expanded(
+                child: Text(_banner(),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+            Text(_time(),
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+          actions: [
+            // Отзыв 23.11 №1/№2: переключатель «личный монитор / табло для зрителей»
+            // вместо бывшей таблицы на свайпе.
+            IconButton(
+              tooltip: _board ? tr('Мой экран') : tr('Табло зрителей'),
+              icon: Icon(_board ? Icons.person : Icons.tv),
+              onPressed: () => setState(() => _board = !_board),
+            ),
+            // Удержание паузы — долгая (судьинская) пауза до «Продолжить»:
+            // отзывы 7c58a3e2 и 4013c8db (в т.ч. при исчерпанном лимите).
+            GestureDetector(
+              onLongPress: c.paused ? null : () => c.pause(long: true),
+              child: IconButton(
+                tooltip: c.paused
+                    ? tr('Продолжить')
+                    : tr('Пауза (удержать — долгая пауза)'),
+                icon: Icon(c.paused
+                    ? Icons.play_arrow
+                    : (c.longPaused ? Icons.pause_circle : Icons.pause)),
+                onPressed: c.paused ? c.resume : c.pause,
+              ),
+            ),
+            IconButton(
+              tooltip: tr('Завершить финал'),
+              icon: const Icon(Icons.close),
+              onPressed: _finish,
+            ),
+          ],
         ),
-      );
-    });
+        // Отзыв 23.11 №1/№2: личный монитор по умолчанию, табло — по кнопке в шапке.
+        // В горизонтальном режиме на широком экране (отзыв 23.11 №3) мишень
+        // остаётся слева, а справа — список выстрелов либо табло.
+        // Плотный фон (отзыв 26.11: «фиолетовая маска финала»): тема могла
+        // задать полупрозрачный цвет фона, и обои просвечивали через весь
+        // экран. На финале фон непрозрачный, как в тренировке.
+        body: ColoredBox(
+          color: theme.colorScheme.surface,
+          child: Stack(children: [
+            LayoutBuilder(builder: (ctx, box) {
+              final mq = MediaQuery.of(ctx);
+              final wide = mq.orientation == Orientation.landscape && box.maxWidth >= 700;
+              return _body(ctx, wide: wide);
+            }),
+            // Визуальная команда поверх экрана; IgnorePointer — не мешает
+            // касаниям по мишени и кнопкам (отзыв 31 №3).
+            Positioned.fill(child: IgnorePointer(child: _commandBanner())),
+          ]),
+        ),
+      ),
+    );
   }
 
   /// Одна мишень спортсмена со своими наложениями (подпись пристрелки, пауза).
@@ -681,9 +668,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                   // Остаток времени паузы и сообщение о лимитах (ISSF 2026: 2 паузы по 120 с).
                   if (c.pauseSecondsLeft != null)
                     Text(tr('До автопродолжения: {n} с', {'n': c.pauseSecondsLeft}),
-                        style: theme.textTheme.titleSmall?.copyWith(color: Colors.white, fontSize: 18)),
+                        style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
                   if (c.pauseNotice != null)
-                    Text(c.pauseNotice!, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(color: Colors.white, fontSize: 18)),
+                    Text(c.pauseNotice!, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
                   // Отзыв 26 №9: пока финал на паузе — можно спросить тренера.
                   const SizedBox(height: 10),
                   FilledButton.tonalIcon(
@@ -705,7 +692,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(8)),
-                child: Text(c.pauseNotice!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, color: Colors.white)),
+                child: Text(c.pauseNotice!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.white)),
               ),
             ),
           ),
@@ -731,7 +718,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
               // Значения выстрелов переехали в список на мониторе (отзыв 23.11 №2),
               // поэтому дубль строкой больше не показываем.
               : (c.user.active ? tr('Ждите команды') : tr('Вы выбыли — боты продолжают')),
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 16),
+      style: Theme.of(context).textTheme.bodyMedium,
       maxLines: wide ? 2 : 3,
       overflow: TextOverflow.ellipsis,
     );
@@ -883,28 +870,29 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     }
     if (wide) {
       // Отзыв 23.11 №3: мишень слева, список выстрелов/табло справа.
-      // Владелец 24.11 («как SIUS»): на широком экране вместо плоского
-      // списка — SiusPanel с живыми данными; табло остаётся по кнопке в
-      // шапке. Портретная раскладка не меняется.
+      // Отзыв 32: кнопки — отдельной колонкой МЕЖДУ мишенью и правой
+      // колонкой (раньше висели поверх неё и перекрывали контент).
       return Column(children: [
         SizedBox(height: top),
         Expanded(
-          child: Stack(children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(flex: 6, child: _padArea(context, showZoomButtons: false)),              Expanded(
-                flex: 4,
-                child: _board
-                    ? side
-                    : Padding(
-                        // Те же отступы, что у мишени рядом.
-                        padding: const EdgeInsets.fromLTRB(0, 2, 8, 2),
-                        child: _siusPanel(),
-                      ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(flex: 6, child: _padArea(context, showZoomButtons: false)),
+            SizedBox(
+              width: 48,
+              child: Center(
+                child: SingleChildScrollView(child: _wideRail(context)),
               ),
-            ]),
-            // Отзыв 26: в горизонтали кнопки — справа (как оформлены кнопки
-            // в вертикальной тренировке), а не слева.
-            Positioned(right: 8, bottom: 8, child: _wideRail(context)),
+            ),
+            Expanded(
+              flex: 4,
+              child: _board
+                  ? side
+                  : Padding(
+                      // Те же отступы, что у мишени рядом.
+                      padding: const EdgeInsets.fromLTRB(0, 2, 8, 2),
+                      child: _siusPanel(),
+                    ),
+            ),
           ]),
         ),
       ]);
@@ -916,10 +904,27 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     // Личный монитор (портрет): мишень, затем список своих выстрелов.
     return Column(children: [
       SizedBox(height: top),
-      Text(c.user.name, style: theme.textTheme.titleSmall?.copyWith(fontSize: 20)),
       Expanded(flex: 6, child: _padArea(context)),
       _actionRow(context, wide: false),
       Expanded(flex: 4, child: side),
+      // Отзыв 32: имя и фамилия — мелко в нижнем углу, а не крупно над мишенью.
+      Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2, 10, 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Flexible(
+              child: Text(
+                c.user.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
     ]);
   }
 
