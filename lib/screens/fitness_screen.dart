@@ -383,10 +383,17 @@ class _FitnessScreenState extends State<FitnessScreen> {
             style: theme.textTheme.titleSmall
                 ?.copyWith(fontWeight: FontWeight.w700)),
         subtitle: Text('$df · $detail'),
-        trailing: IconButton(
-          tooltip: tr('Удалить'),
-          icon: Icon(Icons.delete_outline, color: cs.onSurfaceVariant),
-          onPressed: () => _delete(w),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _WorkoutSpark(all: _items, item: w, color: cs.primary),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: tr('Удалить'),
+              icon: Icon(Icons.delete_outline, color: cs.onSurfaceVariant),
+              onPressed: () => _delete(w),
+            ),
+          ],
         ),
         onTap: () => _edit(w),
       ),
@@ -2154,5 +2161,121 @@ class _WeeklyTrendPainter extends CustomPainter {
     }
     return false;
   }
+}
+
+/// План Синего (фитнес, остаток): спарклайн в списке записей — мини-линия
+/// тренда этого упражнения за 30 дней. Для записи ищем другие записи с тем
+/// же title за последние 30 дней, значение по дню: если weightKg > 0 →
+/// максимум weightKg*reps, иначе максимум reps (или durationMin если reps==0).
+/// Если точек <2 — ничего не рисуем (SizedBox.shrink).
+class _WorkoutSpark extends StatelessWidget {
+  final List<FitnessWorkout> all;
+  final FitnessWorkout item;
+  final Color color;
+  const _WorkoutSpark(
+      {required this.all, required this.item, required this.color});
+
+  double _valueOf(FitnessWorkout w) {
+    if (w.weightKg > 0) return w.reps * w.weightKg;
+    if (w.reps > 0) return w.reps.toDouble();
+    return (w.durationMin ?? 0).toDouble();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final from = now.subtract(const Duration(days: 30));
+    final same = all
+        .where((w) => w.title == item.title)
+        .where((w) => w.occurredAt.isAfter(from))
+        .toList();
+    if (same.length < 2) return const SizedBox.shrink();
+
+    // Максимум значения по каждому дню.
+    final byDay = <DateTime, double>{};
+    for (final w in same) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      final v = _valueOf(w);
+      byDay.update(d, (old) => v > old ? v : old, ifAbsent: () => v);
+    }
+    final days = byDay.keys.toList()..sort();
+    if (days.length < 2) return const SizedBox.shrink();
+
+    final values = [for (final d in days) byDay[d]!];
+    final minV = values.reduce((a, b) => b < a ? b : a);
+    final maxV = values.reduce((a, b) => b > a ? b : a);
+    final range = (maxV - minV).abs() < 0.001 ? 1.0 : maxV - minV;
+
+    return SizedBox(
+      width: 64,
+      height: 18,
+      child: CustomPaint(
+        painter: _SparkPainter(
+          values: values,
+          minV: minV,
+          range: range,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+/// Ломаная без осей: точки по дате (равные шаги по X), значение по Y.
+class _SparkPainter extends CustomPainter {
+  final List<double> values;
+  final double minV;
+  final double range;
+  final Color color;
+  const _SparkPainter({
+    required this.values,
+    required this.minV,
+    required this.range,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    const pad = 2.0;
+    final w = size.width - pad * 2;
+    final h = size.height - pad * 2;
+    final n = values.length;
+    final xStep = w / (n - 1);
+
+    double xOf(int i) => pad + xStep * i;
+    double yOf(double v) => pad + h * (1 - (v - minV) / range);
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+    for (var i = 0; i < n; i++) {
+      final x = xOf(i);
+      final y = yOf(values[i]);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, linePaint);
+
+    final dotPaint = Paint()..color = color;
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(xOf(i), yOf(values[i])), 1.5, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparkPainter oldDelegate) =>
+      oldDelegate.values.length != values.length ||
+      oldDelegate.color != color ||
+      oldDelegate.minV != minV ||
+      oldDelegate.range != range;
 }
 
