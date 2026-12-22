@@ -346,6 +346,8 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _ActivityBalanceRing(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _RpeZonesCard(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 14),
+              _WeeklyTrendCard(items: _items, theme: theme, cs: cs),
             ],
           ),
         ),
@@ -1833,3 +1835,324 @@ class _RpeZonesCard extends StatelessWidget {
     );
   }
 }
+
+/// План Синего: недельные тренды — сумма метрики за неделю (пн–вс) за последние
+/// 12 недель + скользящее среднее окна 4 недели. Недели без записей — разрыв
+/// линии (не ноль), точки только там, где есть данные. Порог: нужно ≥3 недели
+/// с записями, иначе заглушка; записей нет — SizedBox.shrink().
+class _WeeklyTrendCard extends StatefulWidget {
+  final List<FitnessWorkout> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _WeeklyTrendCard(
+      {required this.items, required this.theme, required this.cs});
+
+  @override
+  State<_WeeklyTrendCard> createState() => _WeeklyTrendCardState();
+}
+
+class _WeeklyTrendCardState extends State<_WeeklyTrendCard> {
+  String _mode = 'sets';
+
+  static const _modes = ['sets', 'reps', 'tons', 'srpe', 'min'];
+
+  String _label(String m) => switch (m) {
+        'reps' => tr('Повторы'),
+        'tons' => tr('Тоннаж'),
+        'srpe' => tr('sRPE'),
+        'min' => tr('Минуты'),
+        _ => tr('Подходы'),
+      };
+
+  double _valueOf(FitnessWorkout w, String m) => switch (m) {
+        'reps' => (w.sets * w.reps).toDouble(),
+        'tons' => w.volumeKg,
+        'srpe' => (w.rpe ?? 0) * (w.durationMin ?? 0),
+        'min' => (w.durationMin ?? 0).toDouble(),
+        _ => w.sets.toDouble(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final cs = widget.cs;
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+
+    // Последние 12 недель (пн–вс); monday — понедельник текущей недели.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday =
+        DateTime(today.year, today.month, today.day - (today.weekday - 1));
+    const weeks = 12;
+    final start =
+        DateTime(monday.year, monday.month, monday.day - (weeks - 1) * 7);
+
+    // Сумма метрики по неделям + факт наличия записей.
+    final sums = List<double>.filled(weeks, 0);
+    final hasRecords = List<bool>.filled(weeks, false);
+    for (final w in widget.items) {
+      final t = w.occurredAt;
+      final d = DateTime(t.year, t.month, t.day);
+      if (d.isBefore(start) || d.isAfter(today)) continue;
+      final idx = d.difference(start).inDays ~/ 7;
+      if (idx < 0 || idx >= weeks) continue;
+      hasRecords[idx] = true;
+      sums[idx] += _valueOf(w, _mode);
+    }
+
+    var weeksWithRecords = 0;
+    for (var i = 0; i < weeks; i++) {
+      if (hasRecords[i]) weeksWithRecords++;
+    }
+
+    // Скользящее среднее окна 4 недели — только по неделям с данными;
+    // если в окне <3 недель с данными — null (точку не рисуем).
+    final ma = List<double?>.filled(weeks, null);
+    for (var i = 0; i < weeks; i++) {
+      final window = <double>[];
+      for (var j = i - 3; j <= i; j++) {
+        if (j >= 0 && hasRecords[j]) window.add(sums[j]);
+      }
+      if (window.length >= 3) {
+        ma[i] = window.reduce((a, b) => a + b) / window.length;
+      }
+    }
+
+    /// Короткая дата понедельника недели (dd.MM).
+    String weekLabel(int i) {
+      final mon = DateTime(start.year, start.month, start.day + i * 7);
+      return '${mon.day.toString().padLeft(2, '0')}.'
+          '${mon.month.toString().padLeft(2, '0')}';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Недельные тренды (12 недель)'),
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 2),
+        Text(
+          tr('Линия — сумма за неделю, тонкая — скользящее среднее за 4 недели'),
+          style:
+              theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final m in _modes)
+            ChoiceChip(
+              label: Text(_label(m), style: const TextStyle(fontSize: 11)),
+              selected: m == _mode,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => setState(() => _mode = m),
+            ),
+        ]),
+        const SizedBox(height: 8),
+        if (weeksWithRecords < 3)
+          Text(
+            tr('Мало данных ({n}) недель с тренировками — нужно минимум 3.',
+                {'n': weeksWithRecords}),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
+          )
+        else
+          SizedBox(
+            height: 140,
+            child: CustomPaint(
+              painter: _WeeklyTrendPainter(
+                sums: sums,
+                hasRecords: hasRecords,
+                movingAverage: ma,
+                weekLabels: [for (var i = 0; i < weeks; i++) weekLabel(i)],
+                color: cs.primary,
+                maColor: cs.tertiary,
+                labelColor: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// План Синего: ломаная недельных сумм (cs.primary) с разрывами на неделях
+/// без записей + скользящее среднее окна 4 недели (cs.tertiary, тоньше).
+/// Подписи min/max на оси Y, первая и последняя дата недели (dd.MM
+/// понедельника) на оси X.
+class _WeeklyTrendPainter extends CustomPainter {
+  final List<double> sums;
+  final List<bool> hasRecords;
+  final List<double?> movingAverage;
+  final List<String> weekLabels;
+  final Color color;
+  final Color maColor;
+  final Color labelColor;
+
+  const _WeeklyTrendPainter({
+    required this.sums,
+    required this.hasRecords,
+    required this.movingAverage,
+    required this.weekLabels,
+    required this.color,
+    required this.maColor,
+    required this.labelColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = sums.length;
+    // min/max по всем рисуемым значениям (суммы и скользящее среднее).
+    var minV = double.infinity;
+    var maxV = double.negativeInfinity;
+    for (var i = 0; i < n; i++) {
+      if (hasRecords[i]) {
+        if (sums[i] < minV) minV = sums[i];
+        if (sums[i] > maxV) maxV = sums[i];
+      }
+      final m = movingAverage[i];
+      if (m != null) {
+        if (m < minV) minV = m;
+        if (m > maxV) maxV = m;
+      }
+    }
+    if (minV == double.infinity) return;
+    final range = (maxV - minV).abs() < 0.001 ? 1.0 : maxV - minV;
+
+    const leftPad = 36.0;
+    const rightPad = 8.0;
+    const topPad = 8.0;
+    const bottomPad = 18.0;
+    final w = size.width - leftPad - rightPad;
+    final h = size.height - topPad - bottomPad;
+    final xStep = w / (n - 1);
+
+    double xOf(int i) => leftPad + xStep * i;
+    double yOf(double v) => topPad + h * (1 - (v - minV) / range);
+
+    // Горизонтальная сетка.
+    final gridPaint = Paint()
+      ..color = labelColor.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 2; i++) {
+      final y = topPad + h * i / 2;
+      canvas.drawLine(
+          Offset(leftPad, y), Offset(size.width - rightPad, y), gridPaint);
+    }
+
+    // Подписи min/max на оси Y.
+    final labelStyle = TextStyle(fontSize: 9, color: labelColor);
+    final maxTp = TextPainter(
+      text: TextSpan(
+          text: maxV.toStringAsFixed(maxV >= 100 ? 0 : 1), style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    maxTp.paint(canvas, Offset(0, topPad - maxTp.height / 2));
+
+    final minTp = TextPainter(
+      text: TextSpan(
+          text: minV.toStringAsFixed(minV >= 100 ? 0 : 1), style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    minTp.paint(canvas, Offset(0, topPad + h - minTp.height / 2));
+
+    // Ломаная сумм: разрыв на неделях без записей.
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+    var penDown = false;
+    for (var i = 0; i < n; i++) {
+      if (!hasRecords[i]) {
+        penDown = false;
+        continue;
+      }
+      final x = xOf(i);
+      final y = yOf(sums[i]);
+      if (penDown) {
+        path.lineTo(x, y);
+      } else {
+        path.moveTo(x, y);
+        penDown = true;
+      }
+    }
+    canvas.drawPath(path, linePaint);
+
+    // Скользящее среднее — тонкая линия, тоже с разрывами.
+    final maPaint = Paint()
+      ..color = maColor
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final maPath = Path();
+    var maPenDown = false;
+    for (var i = 0; i < n; i++) {
+      final m = movingAverage[i];
+      if (m == null) {
+        maPenDown = false;
+        continue;
+      }
+      final x = xOf(i);
+      final y = yOf(m);
+      if (maPenDown) {
+        maPath.lineTo(x, y);
+      } else {
+        maPath.moveTo(x, y);
+        maPenDown = true;
+      }
+    }
+    canvas.drawPath(maPath, maPaint);
+
+    // Точки только там, где есть данные.
+    final dotPaint = Paint()..color = color;
+    for (var i = 0; i < n; i++) {
+      if (!hasRecords[i]) continue;
+      canvas.drawCircle(Offset(xOf(i), yOf(sums[i])), 3, dotPaint);
+    }
+    final maDotPaint = Paint()..color = maColor;
+    for (var i = 0; i < n; i++) {
+      final m = movingAverage[i];
+      if (m == null) continue;
+      canvas.drawCircle(Offset(xOf(i), yOf(m)), 2, maDotPaint);
+    }
+
+    // Даты первой и последней недели на оси X.
+    final firstTp = TextPainter(
+      text: TextSpan(text: weekLabels.first, style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    firstTp.paint(canvas, Offset(leftPad, size.height - bottomPad + 4));
+
+    final lastTp = TextPainter(
+      text: TextSpan(text: weekLabels.last, style: labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    lastTp.paint(canvas,
+        Offset(size.width - rightPad - lastTp.width, size.height - bottomPad + 4));
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeeklyTrendPainter oldDelegate) {
+    if (oldDelegate.color != color ||
+        oldDelegate.maColor != maColor ||
+        oldDelegate.labelColor != labelColor) {
+      return true;
+    }
+    if (oldDelegate.sums.length != sums.length) {
+      return true;
+    }
+    for (var i = 0; i < sums.length; i++) {
+      if (oldDelegate.sums[i] != sums[i] ||
+          oldDelegate.hasRecords[i] != hasRecords[i] ||
+          oldDelegate.movingAverage[i] != movingAverage[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
