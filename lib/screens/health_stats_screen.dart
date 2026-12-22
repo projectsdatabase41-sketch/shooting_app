@@ -43,6 +43,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
   SelfReportAverages _avg30 = SelfReportAverages.empty;
   // План Синего (фаза 1): сырые отметки самочувствия для графиков.
   List<SelfReport> _reports = const [];
+  // План Синего: тренировки для карточки связей с самочувствием.
+  List<FitnessWorkout> _workouts = const [];
 
   /// Отзыв 18 / ревью Синего: самочувствие — переключатель 7/30 дней,
   /// чтобы не занимать пол-экрана двумя списками.
@@ -60,7 +62,8 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
     _medicalCount = _medical.counts().values.fold<int>(0, (a, b) => a + b);
     _activePlans = _plans.plans().where((p) => !p.done).length;
     _testCount = _plans.tests().length;
-    final workouts = _fitness.list();
+    _workouts = _fitness.list();
+    final workouts = _workouts;
     final meals = _nutrition.list();
     _week = FitnessWeekSummary.of(workouts,
         from: DateTime.now().subtract(const Duration(days: 6)));
@@ -135,6 +138,12 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
             _WellbeingRadarCard(reports: _reports, theme: theme, cs: cs),
             const SizedBox(height: 10),
             _WellbeingBaselineCard(reports: _reports, theme: theme, cs: cs),
+            const SizedBox(height: 10),
+            _WellbeingCorrelationCard(
+                reports: _reports,
+                workouts: _workouts,
+                theme: theme,
+                cs: cs),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -1506,4 +1515,174 @@ class _BaselineTrackPainter extends CustomPainter {
       old.color != color ||
       old.trackColor != trackColor ||
       old.baseColor != baseColor;
+}
+
+/// План Синего: связи самочувствия с нагрузкой — коэффициент корреляции
+/// Пирсона по дням, где есть и отчёт самочувствия, и тренировка.
+/// Справочно: корреляция не означает причину, это не диагностика.
+class _WellbeingCorrelationCard extends StatelessWidget {
+  final List<SelfReport> reports;
+  final List<FitnessWorkout> workouts;
+  final ThemeData theme;
+  final ColorScheme cs;
+  const _WellbeingCorrelationCard({
+    required this.reports,
+    required this.workouts,
+    required this.theme,
+    required this.cs,
+  });
+
+  /// Минимум пар дней, при котором показываем коэффициент.
+  static const minPairs = 14;
+  /// |r| от которого связь считается заметной.
+  static const noticeThreshold = 0.3;
+
+  static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Коэффициент Пирсона; null, если одна из переменных константна.
+  static double? _pearson(List<double> xs, List<double> ys) {
+    final n = xs.length;
+    if (n < 2) return null;
+    var sx = 0.0;
+    var sy = 0.0;
+    for (var i = 0; i < n; i++) {
+      sx += xs[i];
+      sy += ys[i];
+    }
+    final mx = sx / n;
+    final my = sy / n;
+    var sxy = 0.0;
+    var sxx = 0.0;
+    var syy = 0.0;
+    for (var i = 0; i < n; i++) {
+      final dx = xs[i] - mx;
+      final dy = ys[i] - my;
+      sxy += dx * dy;
+      sxx += dx * dx;
+      syy += dy * dy;
+    }
+    if (sxx == 0 || syy == 0) return null;
+    return sxy / math.sqrt(sxx * syy);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // День → отчёт (последний за день wins) и суммарная нагрузка дня.
+    final reportByDay = <DateTime, SelfReport>{};
+    for (final r in reports) {
+      reportByDay[_dayOf(r.date)] = r;
+    }
+    final setsByDay = <DateTime, int>{};
+    final minutesByDay = <DateTime, int>{};
+    for (final w in workouts) {
+      final d = _dayOf(w.occurredAt);
+      setsByDay.update(d, (v) => v + w.sets, ifAbsent: () => w.sets);
+      final m = w.durationMin;
+      if (m != null) {
+        minutesByDay.update(d, (v) => v + m, ifAbsent: () => m);
+      }
+    }
+    final loadDays = <DateTime>{...setsByDay.keys, ...minutesByDay.keys};
+    final sharedDays = reportByDay.keys.where(loadDays.contains).length;
+
+    // Пара «шкала × нагрузка» по дням, где есть и отчёт, и нагрузка.
+    (String, double?, int) pair(
+        String label, String scaleKey, Map<DateTime, int> loadByDay,
+        {bool invert = false}) {
+      final xs = <double>[];
+      final ys = <double>[];
+      for (final e in reportByDay.entries) {
+        final load = loadByDay[e.key];
+        if (load == null) continue;
+        final v = e.value.values[scaleKey]!;
+        xs.add((invert ? 6 - v : v).toDouble());
+        ys.add(load.toDouble());
+      }
+      return (label, _pearson(xs, ys), xs.length);
+    }
+
+    final pairs = [
+      pair(tr('Энергия × Подходы'), 'energy', setsByDay),
+      pair(tr('Энергия × Минуты'), 'energy', minutesByDay),
+      pair(tr('Сон × Подходы'), 'sleep', setsByDay),
+      // Боль инвертирована (6 − x): «Без боли», выше — лучше.
+      pair(tr('Без боли × Подходы'), 'pain', setsByDay, invert: true),
+    ];
+    // Показываем только пары с n >= 14 и непостоянными переменными.
+    final shown = [
+      for (final p in pairs)
+        if (p.$2 != null && p.$3 >= minPairs) p
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Связи самочувствия с нагрузкой'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (shown.isEmpty)
+              Text(
+                tr('Мало данных для связей: нужно 14 дней с отчётом самочувствия и тренировкой (сейчас {n}).',
+                    {'n': sharedDays}),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              )
+            else
+              for (final p in shown) _correlationRow(p.$1, p.$2!, p.$3),
+            const SizedBox(height: 6),
+            Text(
+              tr('Коэффициент Пирсона по дням с отчётом и тренировкой. «Без боли» = 6 − боль, выше — лучше.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              tr('Корреляция не означает причину. Не для диагностики. Справочно.'),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _correlationRow(String label, double r, int n) {
+    final noticeable = r.abs() >= noticeThreshold;
+    final conclusion =
+        noticeable ? tr('связь заметна') : tr('связи не видно');
+    final color = noticeable ? cs.primary : cs.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        Expanded(
+          child: Text(label, style: theme.textTheme.labelMedium),
+        ),
+        SizedBox(
+          width: 62,
+          child: Text('r ${r.toStringAsFixed(2)}',
+              textAlign: TextAlign.right,
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ),
+        SizedBox(
+          width: 42,
+          child: Text('n $n',
+              textAlign: TextAlign.right,
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ),
+        SizedBox(
+          width: 108,
+          child: Text(conclusion,
+              textAlign: TextAlign.right,
+              style: theme.textTheme.labelMedium?.copyWith(color: color)),
+        ),
+      ]),
+    );
+  }
 }
