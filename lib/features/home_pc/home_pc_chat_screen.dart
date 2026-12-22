@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../i18n/i18n.dart';
 import '../../logic/friendly_error.dart';
 import '../../services/local_db_service.dart';
 import '../../services/supabase_auth_service.dart';
+import '../../services/voice_recorder.dart';
 import '../../widgets/app_backdrop.dart';
 import '../../widgets/glass_pill.dart';
 import 'home_pc_data.dart';
@@ -44,6 +49,13 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
   HomePcRealtime? _rt;
   bool _pcOnline = false;
 
+  // Отзыв 32: вложения (фото/файл/голосовое), ожидающие отправки.
+  final List<Map<String, dynamic>> _pending = [];
+  final VoiceRecorder _voice = VoiceRecorder();
+  bool _voiceRecording = false;
+  int _voiceSecs = 0;
+  Timer? _voiceTimer;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +91,8 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
   @override
   void dispose() {
     _rt?.dispose();
+    _voiceTimer?.cancel();
+    _voice.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -143,7 +157,8 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
+    // Можно отправить и без текста, если есть вложение.
+    if ((text.isEmpty && _pending.isEmpty) || _sending) return;
     if (!_cloud.available) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('Нет входа в личную базу — задание не отправить.'))));
@@ -151,8 +166,11 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     }
     setState(() => _sending = true);
     try {
-      await _cloud.sendMessage(widget.chat.id, text);
+      final atts = List<Map<String, dynamic>>.from(_pending);
+      final content = text.isNotEmpty ? text : '${atts.first['name'] ?? ''}';
+      await _cloud.sendMessage(widget.chat.id, content, attachments: atts);
       _input.clear();
+      if (mounted) setState(() => _pending.clear());
       _rt?.wake();
       final list = await _cloud.listMessages(widget.chat.id);
       if (mounted) _apply(list, forceScroll: true);
@@ -163,6 +181,113 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _addPending(Map<String, dynamic> attachment) {
+    setState(() => _pending.add(attachment));
+  }
+
+  void _snack(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  /// Кнопка «прикрепить»: фото (image_picker) или файл (file_picker).
+  /// Байты читаются в base64 — так вложение уезжает в jsonb `attachments`.
+  Future<void> _pickAttachment() async {
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: Text(tr('Фото')),
+              onTap: () => Navigator.pop(ctx, 'photo'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.insert_drive_file_outlined),
+              title: Text(tr('Файл')),
+              onTap: () => Navigator.pop(ctx, 'file'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mode == null || !mounted) return;
+    try {
+      if (mode == 'photo') {
+        final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+        if (x == null) return;
+        final bytes = await x.readAsBytes();
+        _addPending({
+          'kind': 'image',
+          'name': x.name.isEmpty ? 'photo.jpg' : x.name,
+          'mime': x.mimeType ?? 'image/jpeg',
+          'data': base64Encode(bytes),
+        });
+      } else {
+        final res = await FilePicker.platform.pickFiles(withData: true);
+        if (res == null || res.files.isEmpty) return;
+        final f = res.files.single;
+        final bytes = f.bytes;
+        if (bytes == null) {
+          _snack(tr('Не удалось прочитать файл'));
+          return;
+        }
+        _addPending({
+          'kind': 'file',
+          'name': f.name,
+          'mime': 'application/octet-stream',
+          'data': base64Encode(bytes),
+        });
+      }
+    } catch (e) {
+      _snack(tr('Не удалось прикрепить: {e}', {'e': friendlyError(e)}));
+    }
+  }
+
+  /// Кнопка «голосовое»: по нажатию старт/стоп записи через VoiceRecorder.
+  Future<void> _toggleVoice() async {
+    if (_voiceRecording) {
+      _voiceTimer?.cancel();
+      final clip = await _voice.stop();
+      if (mounted) setState(() => _voiceRecording = false);
+      if (clip == null) {
+        _snack(tr('Запись слишком короткая'));
+        return;
+      }
+      try {
+        final bytes = await clip.readBytes();
+        _addPending({
+          'kind': 'audio',
+          'name': 'voice.m4a',
+          'mime': 'audio/mp4',
+          'data': base64Encode(bytes),
+          'seconds': clip.seconds,
+        });
+      } catch (e) {
+        _snack(tr('Не удалось записать: {e}', {'e': friendlyError(e)}));
+      }
+      return;
+    }
+    try {
+      if (!await _voice.start()) {
+        _snack(tr('Нет доступа к микрофону — разрешите его в настройках'));
+        return;
+      }
+      setState(() {
+        _voiceRecording = true;
+        _voiceSecs = 0;
+      });
+      _voiceTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _voiceSecs = _voice.elapsedSeconds);
+      });
+    } catch (e) {
+      _snack(tr('Не удалось записать: {e}', {'e': friendlyError(e)}));
     }
   }
 
@@ -275,35 +400,74 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(
-                    hintText: tr('Напишите задание для ПК…'),
-                    filled: true,
-                    fillColor: cs.surfaceContainerHighest,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide.none,
-                    ),
+              // Вложения, готовые к отправке (фото/файл/голосовое).
+              if (_pending.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var i = 0; i < _pending.length; i++)
+                        _PendingChip(
+                          attachment: _pending[i],
+                          onDeleted: () => setState(() => _pending.removeAt(i)),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              IconButton.filled(
-                tooltip: tr('Отправить'),
-                onPressed: _sending ? null : _send,
-                icon: _sending
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.send),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: tr('Прикрепить'),
+                    onPressed: _voiceRecording ? null : _pickAttachment,
+                    icon: const Icon(Icons.attach_file),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: _voiceRecording
+                        ? _recordingIndicator(cs)
+                        : TextField(
+                            controller: _input,
+                            minLines: 1,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.newline,
+                            decoration: InputDecoration(
+                              hintText: tr('Напишите задание для ПК…'),
+                              filled: true,
+                              fillColor: cs.surfaceContainerHighest,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    tooltip: tr('Голосовое…'),
+                    onPressed: _sending ? null : _toggleVoice,
+                    style: _voiceRecording
+                        ? IconButton.styleFrom(backgroundColor: cs.errorContainer, foregroundColor: cs.onErrorContainer)
+                        : null,
+                    icon: Icon(_voiceRecording ? Icons.stop : Icons.mic),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    tooltip: tr('Отправить'),
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.send),
+                  ),
+                ],
               ),
             ],
           ),
@@ -311,6 +475,26 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
       ),
     );
   }
+
+  /// Индикатор записи голоса вместо поля ввода: микрофон + таймер.
+  Widget _recordingIndicator(ColorScheme cs) => Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: cs.errorContainer.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.mic, size: 18, color: cs.error),
+            const SizedBox(width: 8),
+            Text(
+              tr('Запись · {n} с', {'n': _voiceSecs}),
+              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      );
 }
 
 class _MessageBubble extends StatelessWidget {
@@ -340,12 +524,23 @@ class _MessageBubble extends StatelessWidget {
                 color: cs.primary,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: SelectableText(
-                message.content,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: cs.onPrimary),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final a in message.attachments)
+                    _AttachmentView(attachment: a, color: cs.onPrimary),
+                  if (message.attachments.isNotEmpty && message.content.isNotEmpty)
+                    const SizedBox(height: 6),
+                  if (message.content.isNotEmpty)
+                    SelectableText(
+                      message.content,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: cs.onPrimary),
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 3),
@@ -384,6 +579,7 @@ class _MessageBubble extends StatelessWidget {
     // Ответ ПК (ассистент) — слева, без аватара (как в личном чате
     // мессенджера), со следом инструментов.
     final err = message.error || message.status == 'error';
+    final bubbleColor = err ? cs.onErrorContainer : cs.onSurface;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -396,11 +592,23 @@ class _MessageBubble extends StatelessWidget {
               color: err ? cs.errorContainer : cs.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: SelectableText(
-              message.content,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: err ? cs.onErrorContainer : cs.onSurface,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final a in message.attachments)
+                  _AttachmentView(attachment: a, color: bubbleColor),
+                if (message.attachments.isNotEmpty && message.content.isNotEmpty)
+                  const SizedBox(height: 6),
+                if (message.content.isNotEmpty)
+                  SelectableText(
+                    message.content,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: bubbleColor),
                   ),
+              ],
             ),
           ),
           if (message.trace.isNotEmpty) _TraceList(trace: message.trace),
@@ -453,4 +661,101 @@ class _TraceList extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Chip в композиторе: вложение, ожидающее отправки, со крестиком удаления.
+class _PendingChip extends StatelessWidget {
+  final Map<String, dynamic> attachment;
+  final VoidCallback onDeleted;
+  const _PendingChip({required this.attachment, required this.onDeleted});
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = '${attachment['kind'] ?? 'file'}';
+    final icon = kind == 'image'
+        ? Icons.image_outlined
+        : kind == 'audio' ? Icons.mic : Icons.insert_drive_file_outlined;
+    final label = kind == 'audio'
+        ? tr('Голосовое · {n} с', {'n': attachment['seconds'] ?? 0})
+        : '${attachment['name'] ?? ''}';
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 220),
+      child: InputChip(
+        avatar: Icon(icon, size: 18),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        onDeleted: onDeleted,
+      ),
+    );
+  }
+}
+
+/// Вложение внутри пузыря сообщения: фото 200×200, файл или голосовое строкой.
+class _AttachmentView extends StatelessWidget {
+  final Map<String, dynamic> attachment;
+  final Color color;
+  const _AttachmentView({required this.attachment, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = '${attachment['kind'] ?? 'file'}';
+    final name = '${attachment['name'] ?? ''}';
+    if (kind == 'image') {
+      final data = '${attachment['data'] ?? ''}';
+      Uint8List? bytes;
+      try {
+        bytes = data.isEmpty ? null : base64Decode(data);
+      } catch (_) {
+        bytes = null;
+      }
+      if (bytes != null) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              bytes,
+              width: 200,
+              height: 200,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fileRow(Icons.broken_image_outlined, name),
+            ),
+          ),
+        );
+      }
+      return _fileRow(Icons.broken_image_outlined, name);
+    }
+    if (kind == 'audio') {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.mic, size: 18, color: color),
+            const SizedBox(width: 6),
+            Text(
+              tr('Голосовое · {n} с', {'n': attachment['seconds'] ?? 0}),
+              style: TextStyle(fontSize: 13, color: color),
+            ),
+          ],
+        ),
+      );
+    }
+    return _fileRow(Icons.insert_drive_file_outlined, name);
+  }
+
+  Widget _fileRow(IconData icon, String name) => Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: color)),
+            ),
+          ],
+        ),
+      );
 }

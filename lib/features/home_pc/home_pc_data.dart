@@ -72,6 +72,9 @@ class HomePcMessage {
   /// `pending` | `running` | `done` | `error`.
   final String status;
   final List<Map<String, dynamic>> trace;
+
+  /// Вложения пользователя: [{kind: 'image'|'file'|'audio', name, mime, data: base64, seconds?}].
+  final List<Map<String, dynamic>> attachments;
   final bool error;
   final DateTime? createdAt;
 
@@ -82,6 +85,7 @@ class HomePcMessage {
     required this.content,
     required this.status,
     this.trace = const [],
+    this.attachments = const [],
     this.error = false,
     this.createdAt,
   });
@@ -99,6 +103,14 @@ class HomePcMessage {
         tr = null;
       }
     }
+    dynamic at = j['attachments'];
+    if (at is String && at.trim().isNotEmpty) {
+      try {
+        at = jsonDecode(at);
+      } catch (_) {
+        at = null;
+      }
+    }
     return HomePcMessage(
       id: '${j['id']}',
       chatId: '${j['chat_id']}',
@@ -108,6 +120,11 @@ class HomePcMessage {
       trace: [
         if (tr is List)
           for (final e in tr)
+            if (e is Map) Map<String, dynamic>.from(e)
+      ],
+      attachments: [
+        if (at is List)
+          for (final e in at)
             if (e is Map) Map<String, dynamic>.from(e)
       ],
       error: j['error'] == true,
@@ -198,13 +215,15 @@ class HomePcCloud {
     ];
   }
 
-  Future<HomePcMessage> sendMessage(String chatId, String text) async {
+  Future<HomePcMessage> sendMessage(String chatId, String text,
+      {List<Map<String, dynamic>> attachments = const []}) async {
     final res = await auth.rest('POST', 'pc_messages',
         body: {
           'chat_id': chatId,
           'role': 'user',
           'content': text,
           'status': 'pending',
+          'attachments': attachments,
         },
         prefer: 'return=representation');
     final rows = (res as List? ?? const []);

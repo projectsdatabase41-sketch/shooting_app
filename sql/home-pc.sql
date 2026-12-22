@@ -37,6 +37,7 @@ create table if not exists public.pc_messages (
   content    text not null default '',
   status     text not null default 'pending' check (status in ('pending', 'running', 'done', 'error')),
   trace      jsonb not null default '[]'::jsonb,
+  attachments jsonb not null default '[]'::jsonb,
   error      boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
