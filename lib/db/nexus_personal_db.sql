@@ -2511,6 +2511,15 @@ begin
   if not found then raise exception 'Device token is invalid'; end if;
   update public.pc_hosts set last_seen_at = now() where id = v_host.id;
 
+  update public.pc_messages m
+     set status = 'pending'
+    from public.pc_chats c
+   where c.id = m.chat_id
+     and c.host_id = v_host.id
+     and m.role = 'user'
+     and m.status = 'running'
+     and m.updated_at < now() - interval '10 minutes';
+
   return query
   with picked as (
     select m.id
