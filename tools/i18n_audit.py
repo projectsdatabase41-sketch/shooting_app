@@ -69,8 +69,9 @@ def main():
             if not CYR.search(s) or len(s) < 2:
                 continue
             # уже в tr(...) — перед строкой стоит tr(
-            pre = src[max(0, m.start()):m.start(1)]
-            if 'tr(' in pre:
+            pre = src[max(0, m.start() - 40):m.start(1)]
+            # уже внутри tr(...) — в т.ч. когда строка перенесена на новую строку
+            if re.search(r'tr\(\s*$', src[:m.start(1)]):
                 continue
             # строка-ключ внутри tr("..."): тоже покрыта
             suspicious.setdefault(s, set()).add(os.path.relpath(p, ROOT))
