@@ -316,7 +316,9 @@ class DemoMode {
             'Prefer': 'return=minimal',
           },
           body: jsonEncode(b),
-        ).timeout(const Duration(seconds: 15));
+        // Отзыв 32: со скриншотом (base64) на медленной сети 15 с не хватало —
+        // «Нет сети» приходило, хотя сеть есть. Даём 30 с.
+        ).timeout(const Duration(seconds: 30));
     // Колонки app_version и demo могут быть ещё не созданы в базе (sql/app-feedback-version.sql,
     // sql/app-feedback-demo.sql) — тогда повторяем без них.
     var res = await go({...body, 'app_version': appVersion, 'demo': enabled.value});
@@ -405,8 +407,9 @@ class DemoMode {
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       });
       return res.statusCode >= 300 ? tr('Не удалось отправить (код {c})', {'c': res.statusCode}) : null;
-    } catch (_) {
-      return tr('Нет сети');
+    } catch (e) {
+      // Отзыв 32: показываем причину (таймаут/сеть), чтобы было понятно, что чинить.
+      return tr('Нет сети ({e})', {'e': '${e.runtimeType}'});
     } finally {
       client.close();
     }
