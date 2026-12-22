@@ -139,6 +139,91 @@ class _MedicalScreenState extends State<MedicalScreen> {
     _reload();
   }
 
+  /// Отзыв 31: тап по карточке открывает read-only просмотр записи;
+  /// редактирование — отдельным действием из этого окна.
+  Future<void> _viewRecord(HealthRecord r) async {
+    final edit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final dim = theme.textTheme.labelMedium
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+        final t = r.occurredAt;
+        return AlertDialog(
+          title: Text(r.title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${_fmtDate(t)} · ${t.hour.toString().padLeft(2, '0')}:'
+                  '${t.minute.toString().padLeft(2, '0')}',
+                  style: dim,
+                ),
+                const SizedBox(height: 6),
+                Text('${tr('Дисциплина')}: ${tr(r.discipline.title)}',
+                    style: theme.textTheme.labelMedium),
+                Text('${tr('Тип')}: ${tr(r.kind.title)}',
+                    style: theme.textTheme.labelMedium),
+                ..._viewFields(r, theme),
+                if (r.note.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(tr('Заметка'), style: dim),
+                  SelectableText(r.note,
+                      style: theme.textTheme.labelMedium),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Закрыть')),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.edit_outlined),
+              label: Text(tr('Редактировать')),
+            ),
+          ],
+        );
+      },
+    );
+    if (edit == true) _edit(r);
+  }
+
+  /// Структурные поля записи по её типу (read-only просмотр, отзыв 31).
+  List<Widget> _viewFields(HealthRecord r, ThemeData theme) {
+    final rows = <String>[];
+    if (r.kind == MedicalKind.vital) {
+      if (r.systolic != null || r.diastolic != null) {
+        rows.add('${tr('АД')} ${r.systolic ?? '—'}/${r.diastolic ?? '—'}');
+      }
+      if (r.pulse != null) rows.add('${tr('Пульс')}: ${r.pulse}');
+    } else if (r.kind == MedicalKind.medication) {
+      if (r.dose != null) rows.add('${tr('Доза')}: ${r.dose}');
+      if (r.frequency != null) {
+        rows.add('${tr('Частота')}: ${r.frequency}');
+      }
+      if (r.durationDays != null) {
+        rows.add('${tr('Длительность')}: ${r.durationDays} дн.');
+      }
+    } else if (r.kind == MedicalKind.diagnosis) {
+      final code = r.icd10?.trim();
+      if (code != null && code.isNotEmpty) {
+        rows.add('${tr('Код МКБ-10')}: $code');
+      }
+    }
+    return [
+      for (final row in rows)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(row, style: theme.textTheme.labelMedium),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -326,7 +411,7 @@ class _MedicalScreenState extends State<MedicalScreen> {
           ],
         ),
         isThreeLine: r.note.isNotEmpty,
-        onTap: () => _edit(r),
+        onTap: () => _viewRecord(r),
         trailing: IconButton(
           tooltip: tr('Удалить'),
           icon: Icon(Icons.delete_outline, color: cs.onSurfaceVariant),
