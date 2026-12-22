@@ -68,6 +68,25 @@ class NutritionTrendCard extends StatelessWidget {
     const weekdaysShort = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
     final balanceWeekdays = [for (final d in days) weekdaysShort[d.weekday - 1]];
 
+    // Средняя уверенность оценки (confidence > 0) по дням; null — разрыв линии.
+    double? avgConfidence(DateTime d) {
+      var sum = 0.0;
+      var n = 0;
+      for (final m in meals) {
+        if (m.occurredAt.year == d.year &&
+            m.occurredAt.month == d.month &&
+            m.occurredAt.day == d.day &&
+            m.confidence > 0) {
+          sum += m.confidence;
+          n++;
+        }
+      }
+      return n == 0 ? null : sum / n;
+    }
+
+    final confidenceValues = [for (final d in days) avgConfidence(d)];
+    final confidenceEnoughData = confidenceValues.any((v) => v != null);
+
     // Для кольца БЖУ: калории из макро за неделю (белки×4, жиры×9, углеводы×4).
     final proteinKcal = protein.fold(0.0, (a, b) => a + b) * 4;
     final fatKcal = fat.fold(0.0, (a, b) => a + b) * 9;
@@ -209,6 +228,73 @@ class NutritionTrendCard extends StatelessWidget {
           ],
           const SizedBox(height: 14),
           _MealRegularityCard(meals: meals, theme: theme, cs: cs),
+          if (daysWithMeals > 0) ...[
+            const SizedBox(height: 14),
+            Text(tr('БЖУ по дням к цели'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(
+                tr('Пунктир — цель: Б {p} · Ж {f} · У {c} г', {
+                  'p': normProtein.round(),
+                  'f': normFat.round(),
+                  'c': normCarbs.round(),
+                }),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 150,
+              child: CustomPaint(
+                painter: _MacroStackPainter(
+                  protein: protein,
+                  fat: fat,
+                  carbs: carbs,
+                  hasData: balanceHasData,
+                  weekdays: balanceWeekdays,
+                  normProtein: normProtein,
+                  normFat: normFat,
+                  normCarbs: normCarbs,
+                  proteinColor: cs.primary,
+                  fatColor: cs.tertiary,
+                  carbsColor: cs.secondary,
+                  axis: cs.onSurfaceVariant,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(children: [
+              _dotLabel(tr('Белки'), cs.primary, theme),
+              const SizedBox(width: 12),
+              _dotLabel(tr('Жиры'), cs.tertiary, theme),
+              const SizedBox(width: 12),
+              _dotLabel(tr('Углеводы'), cs.secondary, theme),
+            ]),
+          ],
+          if (confidenceEnoughData) ...[
+            const SizedBox(height: 14),
+            Text(tr('Уверенность оценки (средняя за день)'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(tr('Чем ниже — тем приблизительнее КБЖУ'),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 120,
+              child: CustomPaint(
+                painter: _ConfidenceLinePainter(
+                  values: confidenceValues,
+                  weekdays: balanceWeekdays,
+                  color: cs.primary,
+                  axis: cs.onSurfaceVariant,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ],
         ]),
       ),
     );
@@ -227,6 +313,19 @@ class NutritionTrendCard extends StatelessWidget {
       Text('$label — $pct%', style: theme.textTheme.bodySmall),
     ]);
   }
+
+  Widget _dotLabel(String label, Color color, ThemeData theme) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(label, style: theme.textTheme.labelSmall),
+        ],
+      );
 
   Widget _macroMini(BuildContext context, String title, List<double> values,
       double norm, ColorScheme cs) {
@@ -636,4 +735,244 @@ class _MealRegularityCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Стек БЖУ по дням к цели: для каждого дня столбик из белков/жиров/углеводов
+/// (граммы, цвета как в кольце БЖУ); пунктир — линии цели по каждому макро;
+/// день без приёмов пищи — серая заглушка 2px, а не нулевой столбик.
+class _MacroStackPainter extends CustomPainter {
+  _MacroStackPainter({
+    required this.protein,
+    required this.fat,
+    required this.carbs,
+    required this.hasData,
+    required this.weekdays,
+    required this.normProtein,
+    required this.normFat,
+    required this.normCarbs,
+    required this.proteinColor,
+    required this.fatColor,
+    required this.carbsColor,
+    required this.axis,
+  });
+
+  final List<double> protein;
+  final List<double> fat;
+  final List<double> carbs;
+
+  /// true, если в день были приёмы пищи (иначе — серая заглушка).
+  final List<bool> hasData;
+
+  /// Короткие названия дней недели (пн..вс).
+  final List<String> weekdays;
+
+  final double normProtein;
+  final double normFat;
+  final double normCarbs;
+  final Color proteinColor;
+  final Color fatColor;
+  final Color carbsColor;
+  final Color axis;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (protein.length != 7 || fat.length != 7 || carbs.length != 7) return;
+
+    const weekdayH = 16.0;
+    final base = size.height - weekdayH;
+
+    var maxTotal = 0.0;
+    for (var i = 0; i < 7; i++) {
+      if (!hasData[i]) continue;
+      maxTotal = math.max(maxTotal, protein[i] + fat[i] + carbs[i]);
+    }
+    final scaleMax = math.max(
+        math.max(
+                maxTotal, math.max(normProtein, math.max(normFat, normCarbs))) *
+            1.15,
+        1.0);
+
+    double y(double grams) => base - (grams / scaleMax) * base;
+
+    // Пунктирные линии цели по белкам/жирам/углеводам.
+    final normPaint = Paint()
+      ..color = axis.withValues(alpha: 0.55)
+      ..strokeWidth = 1;
+    void goalLine(double grams) {
+      final yy = y(grams);
+      var x = 0.0;
+      while (x < size.width) {
+        canvas.drawLine(
+            Offset(x, yy),
+            Offset(math.min(x + 5, size.width), yy),
+            normPaint);
+        x += 9;
+      }
+    }
+
+    goalLine(normProtein);
+    goalLine(normFat);
+    goalLine(normCarbs);
+
+    const gap = 6.0;
+    final w = (size.width - gap * 6) / 7;
+
+    for (var i = 0; i < 7; i++) {
+      final x = i * (w + gap);
+      if (!hasData[i]) {
+        // Нет приёмов пищи — серая заглушка 2px, не ноль.
+        canvas.drawRect(Rect.fromLTWH(x, base - 2, w, 2),
+            Paint()..color = axis.withValues(alpha: 0.4));
+      } else {
+        var bottom = base;
+        final segments = [
+          (protein[i], proteinColor),
+          (fat[i], fatColor),
+          (carbs[i], carbsColor),
+        ];
+        for (final (value, color) in segments) {
+          if (value <= 0) continue;
+          final h = (value / scaleMax) * base;
+          canvas.drawRect(Rect.fromLTWH(x, bottom - h, w, h),
+              Paint()..color = color.withValues(alpha: 0.85));
+          bottom -= h;
+        }
+      }
+      _drawText(canvas, weekdays[i],
+          Offset(x, size.height - weekdayH + 2), w, axis);
+    }
+  }
+
+  void _drawText(Canvas canvas, String text, Offset offset, double width,
+      Color color) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: width);
+    painter.paint(
+        canvas, Offset(offset.dx + (width - painter.width) / 2, offset.dy));
+  }
+
+  @override
+  bool shouldRepaint(_MacroStackPainter old) =>
+      old.protein != protein ||
+      old.fat != fat ||
+      old.carbs != carbs ||
+      old.hasData != hasData ||
+      old.weekdays != weekdays ||
+      old.normProtein != normProtein ||
+      old.normFat != normFat ||
+      old.normCarbs != normCarbs ||
+      old.proteinColor != proteinColor ||
+      old.fatColor != fatColor ||
+      old.carbsColor != carbsColor ||
+      old.axis != axis;
+}
+
+/// Линия средней уверенности оценки (confidence 0..1 → %) по дням недели:
+/// усреднение по приёмам пищи с confidence > 0; день без оценок — разрыв.
+class _ConfidenceLinePainter extends CustomPainter {
+  _ConfidenceLinePainter({
+    required this.values,
+    required this.weekdays,
+    required this.color,
+    required this.axis,
+  });
+
+  /// Средний confidence за день (0..1); null — день без оценок (разрыв).
+  final List<double?> values;
+
+  /// Короткие названия дней недели (пн..вс).
+  final List<String> weekdays;
+  final Color color;
+  final Color axis;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length != 7) return;
+
+    const weekdayH = 16.0;
+    const labelH = 13.0;
+    final base = size.height - weekdayH;
+    const top = labelH + 6;
+
+    double y(double v) => base - v * (base - top);
+
+    // Пунктирные сетки 50% и 100%, базовая линия 0%.
+    final gridPaint = Paint()
+      ..color = axis.withValues(alpha: 0.4)
+      ..strokeWidth = 1;
+    for (final v in [0.5, 1.0]) {
+      final yy = y(v);
+      var x = 0.0;
+      while (x < size.width) {
+        canvas.drawLine(
+            Offset(x, yy),
+            Offset(math.min(x + 5, size.width), yy),
+            gridPaint);
+        x += 9;
+      }
+    }
+    canvas.drawLine(Offset(0, base), Offset(size.width, base), gridPaint);
+
+    const gap = 6.0;
+    final w = (size.width - gap * 6) / 7;
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    final dotPaint = Paint()..color = color;
+    Offset? prev;
+    for (var i = 0; i < 7; i++) {
+      final x = i * (w + gap) + w / 2;
+      final v = values[i];
+      if (v != null) {
+        final p = Offset(x, y(v));
+        // Соединяем только соседние дни; null сбрасывает prev (разрыв).
+        if (prev != null) canvas.drawLine(prev, p, linePaint);
+        canvas.drawCircle(p, 3.5, dotPaint);
+        _drawText(canvas, '${(v * 100).round()}%',
+            Offset(x - w / 2, p.dy - labelH), w, color);
+        prev = p;
+      } else {
+        prev = null;
+      }
+      _drawText(canvas, weekdays[i],
+          Offset(i * (w + gap), size.height - weekdayH + 2), w, axis);
+    }
+  }
+
+  void _drawText(Canvas canvas, String text, Offset offset, double width,
+      Color color) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: width);
+    painter.paint(
+        canvas, Offset(offset.dx + (width - painter.width) / 2, offset.dy));
+  }
+
+  @override
+  bool shouldRepaint(_ConfidenceLinePainter old) =>
+      old.values != values ||
+      old.weekdays != weekdays ||
+      old.color != color ||
+      old.axis != axis;
 }
