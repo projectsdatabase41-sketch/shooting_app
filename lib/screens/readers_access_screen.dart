@@ -31,6 +31,10 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
   late SupabaseAuthService _auth;
   List<dynamic> _readers = const [];
 
+  /// Отзыв 32: последний выданный токен — можно закрыть окно, уйти в мессенджер
+  /// и показать токен ещё раз, не теряя его (в базе только хеш).
+  String? _lastToken;
+
   /// Отзыв 23: пространства соответствуют реальным данным приложения.
   /// «Финалы» отдельно не выдаём — это часть стрельбы; зато есть фитнес и
   /// медкарта (раньше их не было в списке). tables — что попадёт в контракт
@@ -242,6 +246,7 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
         'instructions': '',
       });
       if (!mounted) return;
+      _lastToken = token;
       await _showToken(token);
       _reload();
     } catch (e) {
@@ -257,7 +262,7 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Токен читателя')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(tr('Показываем один раз — в базе лежит только хеш.'),
+          Text(tr('В базе лежит только хеш — сам токен можно посмотреть ещё раз с этого экрана, пока он открыт.'),
               style: Theme.of(ctx).textTheme.bodySmall),
           const SizedBox(height: 8),
           SelectableText(token,
@@ -270,6 +275,10 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: Text(tr('Скопировать')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Закрыть')),
           ),
         ],
       ),
@@ -319,6 +328,20 @@ class _ReadersAccessScreenState extends State<ReadersAccessScreen> {
                         ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
+                  // Отзыв 32: закрыл окно, чтобы отправить токен в мессенджере, —
+                  // вернуться и показать его снова (не теряется до выхода с экрана).
+                  if (_lastToken != null) ...[
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Icon(Icons.key_outlined, color: cs.primary),
+                        title: Text(tr('Показать последний токен')),
+                        subtitle: Text(tr('Выдан в этой сессии — можно скопировать ещё раз')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _showToken(_lastToken!),
+                      ),
+                    ),
+                  ],
                   if (_error != null)
                     Card(
                       child: Padding(
