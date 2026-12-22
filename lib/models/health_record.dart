@@ -13,6 +13,7 @@ enum MedicalDiscipline {
   gynecology('gynecology', 'Гинекология'),
   dentistry('dentistry', 'Стоматология'),
   ophthalmology('ophthalmology', 'Офтальмология'),
+  general('general', 'Общие анализы'),
   other('other', 'Другое');
 
   final String key;

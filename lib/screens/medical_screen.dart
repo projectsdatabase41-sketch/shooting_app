@@ -298,6 +298,8 @@ class _MedicalScreenState extends State<MedicalScreen> {
               if (hasVitals) ...[
                 _LastVitalCard(items: _all, theme: theme, cs: cs),
                 const SizedBox(height: 10),
+                _VitalDeviationCard(items: _all, theme: theme, cs: cs),
+                const SizedBox(height: 10),
               ],
               _Last30DaysCard(items: _all, theme: theme, cs: cs),
               const SizedBox(height: 10),
@@ -2992,4 +2994,122 @@ class _VitalMovingAvgPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VitalMovingAvgPainter old) => true;
+}
+
+/// Отзыв 31: «Отклонения от нормы» — таблица по последним замерам АД/пульса.
+/// Для каждого параметра берётся последний по occurredAt замер со значением
+/// > 0 (может быть из разных записей). Нормы справочные; отклонение — разница
+/// с ближайшей границей. Без диагнозов и тревожных слов; при отсутствии
+/// замеров карточка скрыта.
+class _VitalDeviationCard extends StatelessWidget {
+  final List<HealthRecord> items;
+  final ThemeData theme;
+  final ColorScheme cs;
+
+  const _VitalDeviationCard({
+    required this.items,
+    required this.theme,
+    required this.cs,
+  });
+
+  /// Последнее значение параметра > 0 среди vital-записей (по occurredAt).
+  static int? _lastValue(
+    List<HealthRecord> items,
+    int? Function(HealthRecord) get,
+  ) {
+    HealthRecord? last;
+    for (final r in items) {
+      if (r.kind != MedicalKind.vital) continue;
+      final v = get(r);
+      if (v == null || v <= 0) continue;
+      if (last == null || r.occurredAt.isAfter(last.occurredAt)) last = r;
+    }
+    return last == null ? null : get(last);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sys = _lastValue(items, (r) => r.systolic);
+    final dia = _lastValue(items, (r) => r.diastolic);
+    final pulse = _lastValue(items, (r) => r.pulse);
+    if (sys == null && dia == null && pulse == null) {
+      return const SizedBox.shrink();
+    }
+
+    final titleStyle = theme.textTheme.titleSmall!
+        .copyWith(fontWeight: FontWeight.w700);
+    final dimStyle =
+        theme.textTheme.labelSmall!.copyWith(color: cs.onSurfaceVariant);
+    final bodyStyle = theme.textTheme.bodySmall!;
+
+    // (параметр, значение, нижняя граница нормы, верхняя граница нормы).
+    final rows = <(String, int, int, int)>[
+      if (sys != null) (tr('Систолическое'), sys, 90, 129),
+      if (dia != null) (tr('Диастолическое'), dia, 60, 84),
+      if (pulse != null) (tr('Пульс'), pulse, 60, 100),
+    ];
+
+    return Card(
+      color: cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('Отклонения от нормы (последние замеры)'),
+              style: titleStyle,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              tr('Справочно, не диагноз. Это не медицинское заключение.'),
+              style: dimStyle,
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              _cell(tr('Параметр'), style: dimStyle, flex: 3),
+              _cell(tr('Значение'), style: dimStyle),
+              _cell(tr('Норма (справочно)'), style: dimStyle),
+              _cell(tr('Отклонение'), style: dimStyle, flex: 3),
+            ]),
+            const Divider(height: 16),
+            for (final row in rows) ...[
+              _deviationRow(row.$1, row.$2, row.$3, row.$4, bodyStyle),
+              const SizedBox(height: 6),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(String text, {TextStyle? style, int flex = 2}) => Expanded(
+        flex: flex,
+        child: Text(text, style: style ?? theme.textTheme.bodySmall),
+      );
+
+  Widget _deviationRow(
+    String name,
+    int value,
+    int low,
+    int high,
+    TextStyle bodyStyle,
+  ) {
+    final inNorm = value >= low && value <= high;
+    final deviation = inNorm
+        ? tr('в норме')
+        : value > high
+            ? tr('выше на {n}', {'n': value - high})
+            : tr('ниже на {n}', {'n': low - value});
+    final devStyle = bodyStyle.copyWith(
+      color: inNorm ? cs.primary : cs.error,
+      fontWeight: FontWeight.w600,
+    );
+    return Row(children: [
+      _cell(name, flex: 3),
+      _cell('$value'),
+      _cell('$low–$high'),
+      _cell(deviation, style: devStyle, flex: 3),
+    ]);
+  }
 }
