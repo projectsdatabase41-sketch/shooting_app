@@ -255,15 +255,18 @@ class SettingsScreen extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => const NetworkDiagnosticsScreen()),
               ),
             ),
-          const Divider(height: 24),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: Text(tr('Политика конфиденциальности')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+          // Отзыв: политика конфиденциальности — только в режиме разработчика.
+          if (context.watch<PersonalizationViewModel>().devMode) ...[
+            const Divider(height: 24),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: Text(tr('Политика конфиденциальности')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+              ),
             ),
-          ),
+          ],
           const _UpdateTile(),
         ],
       ),
