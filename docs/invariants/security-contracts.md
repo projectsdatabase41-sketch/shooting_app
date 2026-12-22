@@ -141,3 +141,22 @@ GRANT: anon — execute на manifest/data, authenticated — на revoke.
 - Бакет и политики создаются в `sql/miniapps.sql`; `table_docs.miniapps`
   (контракт для ИИ) правится там же, `docs/ai/nexus_ai_guide.md` —
   `tools/sync_ai_guide.ps1`.
+
+## 6. Домашний ПК (`pc_hosts` / `pc_chats` / `pc_messages`)
+
+- Таблицы только для владельца (RLS `owner_id = auth.uid()`); anon на таблицы
+  не грантуется. Телефон работает с ними от имени пользователя.
+- Приложение Nexus на ПК ходит по anon key только через SECURITY DEFINER RPC:
+  `pc_claim_host(p_code)` (одноразовый код, 15 минут), `pc_poll(p_token)`,
+  `pc_reply(p_token, …)`. Device token в базе — только sha256 (`token_hash`);
+  на ПК — в защищённом хранилище Windows (`remote_device_token`), не в
+  `remote.json` и не в логах. `pc_create_host` — только authenticated.
+- `pc_poll` отдаёт только pending-сообщения пользователя для хоста этого
+  токена и помечает их `running` (`for update skip locked`). `pc_reply` пишет
+  только в чат своего хоста. Не расширять эти RPC на чтение других таблиц.
+- Каждое задание ПК выполняет через обычный `AiService.chat` (инструменты и
+  политики ПК, включая `update_ui`); после ответа оболочка перечитывает
+  настройки. Код подключения (base64url `{v,u,a,c}`) содержит anon key личной
+  базы и одноразовый код — это не service key; в чатах и логах его не хранить.
+- SQL — `sql/home-pc.sql` (`tools/build_personal_sql.py`, `DbSetupCheck.tables`);
+  см. `docs/home-pc.md`.

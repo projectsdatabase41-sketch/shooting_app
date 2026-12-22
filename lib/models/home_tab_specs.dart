@@ -37,6 +37,7 @@ const allTabIds = [
   'nutrition', // модуль «Питание · калории»
   'medical', // модуль «Медкарта»
   'settings',
+  'homepc', // «Домашний ПК»: подключение к Nexus на ПК, чаты-задания
 ];
 
 /// Нельзя скрыть: без «Настроек» вкладки неоткуда вернуть.
@@ -85,6 +86,8 @@ const Map<String, HomeTabSpec> homeTabSpecs = {
   // ячейка принимала перетаскивание. Теперь у неё есть значок и подпись.
   'services': HomeTabSpec(
       icon: Icons.widgets_outlined, label: /*tr*/ 'Сервисы'),
+  'homepc': HomeTabSpec(
+      icon: Icons.computer_outlined, label: /*tr*/ 'Домашний ПК'),
   'health': HomeTabSpec(
       icon: Icons.monitor_heart_outlined, label: /*tr*/ 'Здоровье'),
   'medical': HomeTabSpec(

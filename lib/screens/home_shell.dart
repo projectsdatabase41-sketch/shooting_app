@@ -27,6 +27,7 @@ import '../models/training_session.dart';
 import '../services/custom_services_repository.dart';
 import '../features/miniapps/mini_app_screen.dart';
 import '../features/miniapps/mini_apps_installed_store.dart';
+import '../features/home_pc/home_pc_screen.dart';
 import '../services/chat_auth_service.dart';
 import '../services/chat_background_poll.dart';
 import '../services/coach_access_service.dart';
@@ -436,6 +437,7 @@ class _HomeShellState extends State<HomeShell> {
       'medical' => const MedicalScreen(),
       'pdf' => const PdfToolsScreen(),
       'services' => SettingsServicesScreen(repo: _services),
+      'homepc' => HomePcScreen(db: store.db),
       // Экран модуля озвучки: движок (пакет/ИИ/TTS) и скачивание пакетов.
       voiceTabId => VoiceModuleScreen(db: store.db),
       'messenger' => ChatHomeScreen(

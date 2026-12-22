@@ -47,6 +47,7 @@ class DbSetupCheck {
     'shot_note_templates',
     'task_drafts',
     'miniapps',
+    'pc_hosts', 'pc_chats', 'pc_messages',
   ];
 
   static const functions = <String>[

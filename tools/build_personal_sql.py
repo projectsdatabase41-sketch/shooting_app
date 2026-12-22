@@ -43,6 +43,7 @@ PARTS = [
     ('09 shot note templates: ready-made shot review phrases (synced with the app)', 'sql/shot-note-templates.sql'),
     ('10 task drafts: free-form task ideas for the AI to assemble + table_docs for tasks', 'sql/task-drafts.sql'),
     ('11 miniapps: HTML mini-apps stored in Supabase (code + JSON data in one row)', 'sql/miniapps.sql'),
+    ('12 home pc: pair the phone with the Nexus PC app, chats and task history', 'sql/home-pc.sql'),
 ]
 
 # Russian literals in code -> English; each must occur exactly once in puls_install.sql.
@@ -78,6 +79,7 @@ TABLES = [
     'shot_note_templates',
     'task_drafts',
     'miniapps',
+    'pc_hosts', 'pc_chats', 'pc_messages',
 ]
 FUNCTIONS = [
     'list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table',
@@ -87,6 +89,7 @@ FUNCTIONS = [
     'shot_note_templates_touch',
     'task_drafts_touch',
     'miniapps_touch',
+    'pc_messages_touch', 'pc_token_hash', 'pc_create_host', 'pc_claim_host', 'pc_poll', 'pc_reply',
 ]
 
 HEADER = """-- ============================================================================
