@@ -114,7 +114,7 @@ class _Bubble extends StatelessWidget {
     required this.highlight,
   });
 
-  static const double _imageMaxWidth = 260;
+  /// Отзыв 31: фото и подпись — не шире 78% экрана (было 260 px).
 
   /// Иконка вызова — меняется по статусу (см. класс-докстринг
   /// `ChatMessage.callStatus`), чтобы "висящий" вызов, "тренер идёт" и
@@ -530,7 +530,8 @@ class _Bubble extends StatelessWidget {
         child: withDownloadButton(GestureDetector(
           onTap: openFullscreen,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _imageMaxWidth),
+            constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.78),
             child: Image(
                 image: ChatMediaUtils.imageOf(
                     message.id, message.attachmentBase64!),
@@ -552,7 +553,8 @@ class _Bubble extends StatelessWidget {
               child: withDownloadButton(GestureDetector(
                 onTap: openFullscreen,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _imageMaxWidth),
+                  constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.78),
                   child: Image(
                       image: ChatMediaUtils.imageOf(
                           message.id, message.attachmentBase64!),
@@ -566,14 +568,19 @@ class _Bubble extends StatelessWidget {
               decoration: decoration.copyWith(
                   borderRadius:
                       BorderRadius.vertical(bottom: Radius.circular(radius))),
-              child: captionContent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+                child: captionContent,
+              ),
             ),
           ],
         ),
       );
     } else {
       frame = Container(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.78),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration:
             decoration.copyWith(borderRadius: BorderRadius.circular(radius)),
