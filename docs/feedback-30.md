@@ -162,3 +162,5 @@
 - ИИ-ассистент: SQL-инструмент (lib/services/ai_sql_tool.dart) — ассистент пишет `sql SELECT`, приложение выполняет только чтение по локальной SQLite (запрет DML/DDL/PRAGMA/ATTACH и нескольких операторов, до 60 строк), результат возвращается ассистенту следующим сообщением (авто-продолжение в ai_chat_view_model.send). В промпт добавлена упрощённая схема тренировок (training_sessions, shots, exercises, target_faces, comments, training_notes, self_reports...). Тест test/ai_sql_tool_test.dart.
 
 - Отзывы 31: tools/i18n_audit.py — аудит переводов (tr()-ключи без перевода + русские строки в UI без tr()); ai_settings_screen — вкладки «Общие/Память/Озвучивание/Зрение» обёрнуты в tr(); uk.json — переводы пространств/модулей (Общение, ИИ, Знания, builtIn и др.) и вкладок; ai_settings.defaultModels — убраны мёртвые cohere/north-mini-code:free и liquid/lfm-2.5-2.6b:free (404), добавлены живые nemotron-3.5-lightning/super-vl.
+
+- Отзыв 31: экран «Политика конфиденциальности» (lib/screens/privacy_policy_screen.dart, текст по docs/PRIVACY-POLICY.md) + пункт в Настройках. (Vibe)

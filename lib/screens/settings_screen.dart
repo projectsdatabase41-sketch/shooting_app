@@ -49,6 +49,7 @@ import '../services/chat_sync_service.dart';
 import '../services/coach_link.dart';
 import '../services/modules_settings.dart';
 import 'readers_access_screen.dart';
+import 'privacy_policy_screen.dart';
 
 /// Настройки (раздел 9 ТЗ) — сгруппированы по назначению в отдельные
 /// "папки" (решение пользователя), вместо одного длинного списка:
@@ -255,6 +256,14 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           const Divider(height: 24),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: Text(tr('Политика конфиденциальности')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+            ),
+          ),
           const _UpdateTile(),
         ],
       ),
