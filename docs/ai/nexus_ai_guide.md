@@ -47,7 +47,7 @@ Nexus — личная база приложения (Android / Web / Windows). 
 • self_reports: id, day, mood, energy, sleep, stress, pain, appetite, focus, note, field_versions — одна строка на день, unique(owner_id, day).
 • health_plans: id, kind ('gain'|'loss'|'maintain'), start, end, target, done, created_at.
 • test_results: id, kind, value, unit, occurred_at, note.
-• health_records: id, occurred_at, discipline, kind, title, note, source, icd10, sys, dia, pulse, dose, frequency, days, created_at. discipline ТОЛЬКО ключи: gastroenterology | psychology | cardiology | neurology | endocrinology | pulmonology | orthopedics | dermatology | urology | gynecology | dentistry | ophthalmology | other. kind ТОЛЬКО: complaint (жалоба/состояние) | diagnosis (заключение/анализ) | medication (назначение) | vital (показатель). Русские слова ('стоматология', 'запись', 'снимок') НЕ годятся. Для kind='vital' нужны sys/dia/pulse.
+• health_records: id, occurred_at, discipline, kind, title, note, source, icd10, sys, dia, pulse, dose, frequency, days, created_at. discipline ТОЛЬКО ключи: gastroenterology | psychology | cardiology | neurology | endocrinology | pulmonology | orthopedics | dermatology | urology | gynecology | dentistry | ophthalmology | general (Общие анализы) | other. kind ТОЛЬКО: complaint (жалоба/состояние) | diagnosis (заключение/анализ) | medication (назначение) | vital (показатель). Русские слова ('стоматология', 'запись', 'снимок') НЕ годятся. Для kind='vital' нужны sys/dia/pulse.
 • ДАТЫ: occurred_at — реальная дата события из текста заметки/файла, не now(). Даты нет — время создания заметки (inbox_items.created_at). Относительные «вчера» / «3-й день» считай от даты заметки.
 • Единицы: рост/вес и т.п. — в note или health_records (vital: sys/dia/pulse — только давление/пульс).
 
@@ -59,6 +59,15 @@ Nexus — личная база приложения (Android / Web / Windows). 
  д) если цель неверна — поменяй target_table / ai_payload у applied-строки: триггер удалит старую запись и вставит в новую, в inbox_apply_log останется след;
  е) статусы: new → classified → applied | needs_review. РУЧНОЙ status='applied' БЕЗ работы триггера недопустим (так Кими пометил 19 строк — applied_table остался пустым).
  Файлы: в inbox_files ИИ заполняет только ai_title / ai_folder (и может status='classified'); очередь drive_archive_queue и перенос — детерминированный воркер (приложение / Edge Function), не ИИ.
+
+ Правила обработки файлов и фото (отзыв 31):
+ • ИИ получает сам файл, а не только его имя: inbox_files.storage_path → bucket inbox-files (Storage API / signed URL) или ссылка на Google Диск после архивации. Прочитай файл/фото, извлеки из него текст/данные, выполни задание из raw_text/transcript пользователя.
+ • Пользовательский текст ДО обработки не теряй: он остаётся в inbox_items.raw_text (без изменений); в ai_note можно сохранить его дословно или краткий комментарий — исходник не переписывай.
+ • ai_payload — ПОЛНЫЕ извлечённые данные целевой таблицы (все найденные показатели/строки), а не только заголовок. Ничего не выдумывай: чего нет в файле — не пиши.
+ • Файл/фото переименовывай по содержимому: inbox_files.ai_title — короткое простое имя (например «Анализ крови 2026-12-20»); ai_folder — ключ из drive_folders (куда положить). Переименование делает воркер по ai_title.
+ • Google Диск (после классификации, делает воркер/приложение): папка = название записи (ai_title / запись), внутри подпапка с датой (YYYY-MM-DD); в неё кладётся текстовый документ «извлечённые данные + исходное сообщение пользователя дословно» и переименованные файлы (имя + дата при необходимости). drive_file_id / drive_url сохраняются в inbox_files — по ним другой ИИ сможет перечитать сырьё и переделать запись при ошибке.
+ • После того как ai_payload заполнен и status='classified' (триггер применил запись) — заметка ушла в нужную таблицу/строку; файлы — на Диск.
+
 
 1.6 Память, знания, заметки
 • notes — база знаний (создана другим ИИ): чтение/вставка/правка открыты; DELETE намеренно не выдан (rule:protection).
