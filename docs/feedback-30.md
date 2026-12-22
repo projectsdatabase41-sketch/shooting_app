@@ -164,3 +164,5 @@
 - Отзывы 31: tools/i18n_audit.py — аудит переводов (tr()-ключи без перевода + русские строки в UI без tr()); ai_settings_screen — вкладки «Общие/Память/Озвучивание/Зрение» обёрнуты в tr(); uk.json — переводы пространств/модулей (Общение, ИИ, Знания, builtIn и др.) и вкладок; ai_settings.defaultModels — убраны мёртвые cohere/north-mini-code:free и liquid/lfm-2.5-2.6b:free (404), добавлены живые nemotron-3.5-lightning/super-vl.
 
 - Отзыв 31: экран «Политика конфиденциальности» (lib/screens/privacy_policy_screen.dart, текст по docs/PRIVACY-POLICY.md) + пункт в Настройках. (Vibe)
+
+- Отзывы 31 (FinalRunScreen, Vibe): визуальные команды — крупный анимированный текст «Заряжай/Старт/Стоп/Пристрелка/Финал окончен» по центру ~1.4 с (fade+scale, IgnorePointer); плавное появление строк табло результатов (AnimatedSwitcher+SlideTransition, ключ по id участника).

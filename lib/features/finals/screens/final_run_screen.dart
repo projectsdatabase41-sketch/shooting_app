@@ -63,6 +63,12 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   final List<Offset> _sightingMarks = []; // мм, пристрелка не идёт в зачёт
   bool _saved = false;
 
+  // Визуальная команда («Заряжай», «Старт», «Стоп»): крупный текст по центру
+  // экрана ~1.4 с при смене фазы (отзыв 31 №3).
+  String? _commandText;
+  Timer? _commandTimer;
+  bool _lastAnnouncing = false;
+
   // Отзыв 23.11 №1: вид «Табло» для зрителей вместо бывшей таблицы на свайпе.
   bool _board = false;
 
@@ -83,6 +89,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     super.initState();
     c.addListener(_onChange);
     _lastPhase = c.phase;
+    _lastAnnouncing = c.announcing;
     // Продолжение отложенного финала: таймер и команды уже идут, кнопку
     // «Готов» второй раз не показываем.
     _started = widget.resumed;
@@ -104,6 +111,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
   void _onChange() {
     if (!mounted) return;
     if (_lastPhase != c.phase) {
+      final prevPhase = _lastPhase;
       final leftTest = _lastPhase == RunPhase.test;
       final leftSighting = _lastPhase == RunPhase.sighting;
       if (leftTest || leftSighting) {
@@ -111,6 +119,14 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
       }
       if (leftTest) _started = c.phase != RunPhase.test;
       _lastPhase = c.phase;
+      _flashCommand(_commandForTransition(prevPhase, c.phase));
+    }
+    // Конец комментария диктора внутри фазы loading — пора команды «Заряжай».
+    if (_lastAnnouncing != c.announcing) {
+      _lastAnnouncing = c.announcing;
+      if (!c.announcing && c.phase == RunPhase.loading) {
+        _flashCommand(tr('Заряжай'));
+      }
     }
     if (c.phase == RunPhase.finished && !_saved) {
       _saved = true;
@@ -146,6 +162,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     VoiceControl.instance.unregister(this);
     FinalsAnnouncer.stop();
     _timer?.cancel();
+    _commandTimer?.cancel();
     _padScale.dispose();
     c.removeListener(_onChange);
     super.dispose();
@@ -185,6 +202,70 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
         if (l == 'open') return tr('С колена и лёжа: 20 выстрелов');
         return finalRoundLabel(c.format.id, l);
     }
+  }
+
+  /// Визуальная команда по смене фазы (отзыв 31 №3): «Старт» при входе в
+  /// стрельбу, «Стоп» при выходе из неё, «Заряжай» перед раундом,
+  /// «Пристрелка» / «Финал окончен» — по входу в фазу.
+  String? _commandForTransition(RunPhase? from, RunPhase to) {
+    if (to == RunPhase.shooting) return tr('Старт');
+    if (from == RunPhase.shooting) return tr('Стоп');
+    if (to == RunPhase.loading) return c.announcing ? null : tr('Заряжай');
+    if (to == RunPhase.sighting) return tr('Пристрелка');
+    if (to == RunPhase.finished) return tr('Финал окончен');
+    return null;
+  }
+
+  /// Показать крупную команду по центру экрана на ~1.4 с (отзыв 31 №3).
+  void _flashCommand(String? text) {
+    _commandTimer?.cancel();
+    if (text == null || text.isEmpty) return;
+    _commandText = text;
+    _commandTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _commandText = null);
+    });
+  }
+
+  /// Крупная визуальная команда («Заряжай», «Старт», «Стоп») по центру
+  /// экрана: fade+scale через AnimatedSwitcher. Обёрнута в IgnorePointer
+  /// снаружи — баннер не перехватывает касания по мишени и кнопкам.
+  Widget _commandBanner() {
+    final text = _commandText;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.75, end: 1).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutBack)),
+          child: child,
+        ),
+      ),
+      child: text == null
+          ? const SizedBox.shrink(key: ValueKey<String>('hide'))
+          : Center(
+              key: ValueKey<String>(text),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 36,
+                      ),
+                ),
+              ),
+            ),
+    );
   }
 
   String _time() {
@@ -357,12 +438,12 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                   'a': avg.toStringAsFixed(1),
                   'b': best.toStringAsFixed(1),
                 }),
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 16),
               ),
               const SizedBox(height: 4),
               Text(
                 tr('Касание по мишени рядом с отметкой — перетащить её. Корзина — удалить выстрел.'),
-                style: theme.textTheme.labelSmall,
+                style: theme.textTheme.labelSmall?.copyWith(fontSize: 14),
               ),
               const SizedBox(height: 6),
               ConstrainedBox(
@@ -485,7 +566,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
           title: Row(children: [
             Expanded(
                 child: Text(_banner(),
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, fontSize: 20), overflow: TextOverflow.ellipsis)),
             Text(_time(),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
@@ -527,11 +608,16 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
         // экран. На финале фон непрозрачный, как в тренировке.
         body: ColoredBox(
           color: theme.colorScheme.surface,
-          child: LayoutBuilder(builder: (ctx, box) {
-            final mq = MediaQuery.of(ctx);
-            final wide = mq.orientation == Orientation.landscape && box.maxWidth >= 700;
-            return _body(ctx, wide: wide);
-          }),
+          child: Stack(children: [
+            LayoutBuilder(builder: (ctx, box) {
+              final mq = MediaQuery.of(ctx);
+              final wide = mq.orientation == Orientation.landscape && box.maxWidth >= 700;
+              return _body(ctx, wide: wide);
+            }),
+            // Визуальная команда поверх экрана; IgnorePointer — не мешает
+            // касаниям по мишени и кнопкам (отзыв 31 №3).
+            Positioned.fill(child: IgnorePointer(child: _commandBanner())),
+          ]),
         ),
       ),
     );
@@ -582,9 +668,9 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
                   // Остаток времени паузы и сообщение о лимитах (ISSF 2026: 2 паузы по 120 с).
                   if (c.pauseSecondsLeft != null)
                     Text(tr('До автопродолжения: {n} с', {'n': c.pauseSecondsLeft}),
-                        style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
+                        style: theme.textTheme.titleSmall?.copyWith(color: Colors.white, fontSize: 18)),
                   if (c.pauseNotice != null)
-                    Text(c.pauseNotice!, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(color: Colors.white)),
+                    Text(c.pauseNotice!, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(color: Colors.white, fontSize: 18)),
                   // Отзыв 26 №9: пока финал на паузе — можно спросить тренера.
                   const SizedBox(height: 10),
                   FilledButton.tonalIcon(
@@ -606,7 +692,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(8)),
-                child: Text(c.pauseNotice!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.white)),
+                child: Text(c.pauseNotice!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, color: Colors.white)),
               ),
             ),
           ),
@@ -632,7 +718,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
               // Значения выстрелов переехали в список на мониторе (отзыв 23.11 №2),
               // поэтому дубль строкой больше не показываем.
               : (c.user.active ? tr('Ждите команды') : tr('Вы выбыли — боты продолжают')),
-      style: Theme.of(context).textTheme.bodyMedium,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 16),
       maxLines: wide ? 2 : 3,
       overflow: TextOverflow.ellipsis,
     );
@@ -687,7 +773,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
         spacing: 8,
         runSpacing: 4,
         children: [
-          SizedBox(width: wide ? 260 : double.infinity, child: status),
+          SizedBox(width: wide ? 300 : double.infinity, child: status),
           ...buttons,
         ],
       ),
@@ -817,7 +903,7 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     // Личный монитор (портрет): мишень, затем список своих выстрелов.
     return Column(children: [
       SizedBox(height: top),
-      Text(c.user.name, style: theme.textTheme.titleSmall),
+      Text(c.user.name, style: theme.textTheme.titleSmall?.copyWith(fontSize: 20)),
       Expanded(flex: 6, child: _padArea(context)),
       _actionRow(context, wide: false),
       Expanded(flex: 4, child: side),
@@ -1436,7 +1522,26 @@ class _BoardView extends StatelessWidget {
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
           itemCount: rows.length,
-          itemBuilder: (ctx, i) => _BoardRow(c: c, row: rows[i], index: i),
+          itemBuilder: (ctx, i) => AnimatedSwitcher(
+            // Строки табло плавно переезжают при смене мест (отзыв 31 №2):
+            // строка участника с ключом по id crossfade+сдвигом уступает
+            // место новой, без резкой перестановки.
+            duration: const Duration(milliseconds: 350),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                        begin: const Offset(0.05, 0), end: Offset.zero)
+                    .animate(CurvedAnimation(
+                        parent: animation, curve: Curves.easeInOut)),
+                child: child,
+              ),
+            ),
+            child:
+                _BoardRow(key: ValueKey(rows[i].c.id), c: c, row: rows[i], index: i),
+          ),
         ),
       ),
       _BoardTargets(c: c),
@@ -1526,7 +1631,7 @@ class _BoardRow extends StatelessWidget {
   final FinalRunController c;
   final LiveRow row;
   final int index;
-  const _BoardRow({required this.c, required this.row, required this.index});
+  const _BoardRow({super.key, required this.c, required this.row, required this.index});
 
   @override
   Widget build(BuildContext context) {
