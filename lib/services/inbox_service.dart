@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Directory, File, Platform;
 import 'dart:math';
 import 'dart:typed_data';
@@ -282,15 +283,69 @@ class InboxArchiveWorker {
         final storagePath = '${file['storage_path'] ?? ''}';
         if (storagePath.isEmpty) throw Exception('нет storage_path у файла');
         final bytes = await svc.downloadStored(storagePath);
-        final name = '${row['file_name'] ?? file['original_name'] ?? 'файл'}';
+        final name = '${row['file_name'] ?? file['ai_title'] ?? file['original_name'] ?? 'файл'}';
         final mime = '${file['mime'] ?? 'application/octet-stream'}';
         final iso = DateTime.now().toUtc().toIso8601String();
 
         if (dest == 'drive') {
           if (!driveOk) throw Exception('Google Диск не подключён');
           final drive = GDriveService(db);
-          final folder = await drive.ensurePath('${row['folder_path'] ?? 'Nexus/Разное'}');
-          final item = await drive.put(folder, name, mime, bytes);
+
+          // Заметка inbox_items, связанная с файлом (если есть): её разметка ИИ
+          // и исходный текст идут в текстовый документ рядом с файлом (отзыв 31).
+          Map<String, dynamic>? note;
+          try {
+            final items = await auth.rest(
+                'GET', 'inbox_items?file_id=eq.$fileId&limit=1&select=*') as List;
+            if (items.isNotEmpty) {
+              note = Map<String, dynamic>.from(items.first as Map);
+            }
+          } catch (_) {
+            note = null; // заметки нет — архивируем файл без документа
+          }
+
+          String sanitize(String s) =>
+              s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '').trim();
+          final base = '${row['folder_path'] ?? 'Nexus/Разное'}';
+          final title = sanitize('${note?['ai_title'] ?? ''}');
+          DateTime day = DateTime.now();
+          final occurred = note?['occurred_at'] ?? note?['created_at'];
+          final parsed = occurred == null ? null : DateTime.tryParse('$occurred');
+          if (parsed != null) day = parsed;
+          final date =
+              '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+          final folderPath = title.isEmpty ? '$base/$date' : '$base/$title/$date';
+          final folder = await drive.ensurePath(folderPath);
+
+          // Текстовый документ: заголовок, разметка ИИ и исходное сообщение 1:1.
+          // Ошибка записи документа не глотается — уходит в общий catch/retry.
+          final rawText = '${note?['raw_text'] ?? ''}';
+          final payload = note?['ai_payload'];
+          final aiNote = '${note?['ai_note'] ?? ''}'.trim();
+          final buf = StringBuffer();
+          if (title.isNotEmpty) {
+            buf.writeln(title);
+            buf.writeln();
+          }
+          if (payload is String) {
+            if (payload.isNotEmpty) {
+              buf.writeln(payload);
+              buf.writeln();
+            }
+          } else if (payload != null) {
+            buf.writeln(const JsonEncoder.withIndent('  ').convert(payload));
+            buf.writeln();
+          }
+          if (aiNote.isNotEmpty) {
+            buf.writeln('Примечание ИИ: $aiNote');
+            buf.writeln();
+          }
+          buf.write('Исходное сообщение пользователя:\n');
+          buf.write(rawText);
+          await drive.put(folder, 'Извлечённые данные.txt', 'text/plain',
+              utf8.encode(buf.toString()));
+
+          final item = await drive.put(folder, sanitize(name), mime, bytes);
           await _updateQueue(id, {
             'status': 'archived',
             'attempts': attempts,
