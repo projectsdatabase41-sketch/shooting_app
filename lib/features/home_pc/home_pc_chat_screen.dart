@@ -194,7 +194,32 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
         kind: 'settings',
         child: Column(
           children: [
-            Expanded(child: _buildList(topInset)),
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildList(topInset),
+                  // Отзыв 32: мягкое затемнение под шапкой, чтобы контент,
+                  // уходящий под GlassHeader, не спорил с стеклянными плитками.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Container(
+                        height: topInset + GlassHeader.height + 16,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.black26, Colors.transparent],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             _buildComposer(),
           ],
         ),
@@ -310,43 +335,43 @@ class _MessageBubble extends StatelessWidget {
           children: [
             Container(
               constraints: BoxConstraints(maxWidth: maxW),
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: cs.primary,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(18),
-                  topRight: Radius.circular(18),
-                  bottomLeft: Radius.circular(18),
-                  bottomRight: Radius.circular(5),
-                ),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: SelectableText(
                 message.content,
-                style: TextStyle(color: cs.onPrimary, fontSize: 15, height: 1.3),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: cs.onPrimary),
               ),
             ),
             const SizedBox(height: 3),
+            // Как в мессенджере: время + галочки статуса под пузырём.
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text(_time(),
+                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                  const SizedBox(width: 6),
                   if (message.pending) ...[
-                    Icon(Icons.schedule, size: 12, color: cs.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Text(tr('отправлено'), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                    // Одна приглушённая галочка — задание отправлено.
+                    Icon(Icons.done, size: 14, color: cs.onSurfaceVariant),
                   ] else if (message.running) ...[
                     SizedBox(width: 10, height: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: cs.primary)),
                     const SizedBox(width: 5),
                     Text(tr('ПК выполняет…'), style: TextStyle(fontSize: 11, color: cs.primary)),
                   ] else if (message.status == 'error') ...[
-                    Icon(Icons.error_outline, size: 12, color: cs.error),
+                    Icon(Icons.error_outline, size: 14, color: cs.error),
                     const SizedBox(width: 4),
                     Text(tr('не выполнено'), style: TextStyle(fontSize: 11, color: cs.error)),
-                  ],
-                  if (!message.pending && !message.running) ...[
-                    const SizedBox(width: 5),
-                    Text(_time(), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                  ] else ...[
+                    // Две синие галочки — задание выполнено.
+                    const Icon(Icons.done_all, size: 14, color: Color(0xFF34B7F1)),
                   ],
                 ],
               ),
@@ -356,52 +381,32 @@ class _MessageBubble extends StatelessWidget {
       );
     }
 
-    // Ответ ПК (ассистент) — слева, с аватаром и следом инструментов.
+    // Ответ ПК (ассистент) — слева, без аватара (как в личном чате
+    // мессенджера), со следом инструментов.
     final err = message.error || message.status == 'error';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 14,
-            backgroundColor: err ? cs.errorContainer : cs.secondaryContainer,
-            child: Icon(Icons.computer_outlined,
-                size: 16, color: err ? cs.onErrorContainer : cs.onSecondaryContainer),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  constraints: BoxConstraints(maxWidth: maxW),
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  decoration: BoxDecoration(
-                    color: err ? cs.errorContainer : cs.surfaceContainerHigh,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(5),
-                      topRight: Radius.circular(18),
-                      bottomLeft: Radius.circular(18),
-                      bottomRight: Radius.circular(18),
-                    ),
-                  ),
-                  child: SelectableText(
-                    message.content,
-                    style: TextStyle(
-                      color: err ? cs.onErrorContainer : cs.onSurface,
-                      fontSize: 15,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-                if (message.trace.isNotEmpty) _TraceList(trace: message.trace),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, top: 2),
-                  child: Text(_time(), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-                ),
-              ],
+          Container(
+            constraints: BoxConstraints(maxWidth: maxW),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: err ? cs.errorContainer : cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
             ),
+            child: SelectableText(
+              message.content,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: err ? cs.onErrorContainer : cs.onSurface,
+                  ),
+            ),
+          ),
+          if (message.trace.isNotEmpty) _TraceList(trace: message.trace),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 2),
+            child: Text(_time(), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
           ),
         ],
       ),
