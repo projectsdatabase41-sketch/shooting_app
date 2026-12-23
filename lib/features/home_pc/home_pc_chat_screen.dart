@@ -48,6 +48,11 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
   String? _error;
   HomePcRealtime? _rt;
   bool _pcOnline = false;
+  // Эфемерный прогресс с ПК: message_id → последний broadcast `progress`.
+  final Map<String, HomePcProgress> _progress = {};
+  // Задания, по которым пользователь уже нажал «Стоп» (ждём подтверждения).
+  final Set<String> _stopRequested = {};
+  final Map<String, Timer> _stopTimers = {};
 
   // Отзыв 32: вложения (фото/файл/голосовое), ожидающие отправки.
   final List<Map<String, dynamic>> _pending = [];
@@ -78,7 +83,12 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
         _rt?.wake();
       },
       onEvent: (event, payload) {
-        if (event == 'reply' || event == 'message') _refresh();
+        if (event == 'reply' || event == 'message') {
+          _refresh();
+        } else if (event == 'progress') {
+          final p = HomePcProgress.fromPayload(payload, chatId: widget.chat.id);
+          if (p != null) _applyProgress(p);
+        }
       },
       onPresence: (online) {
         if (mounted) setState(() => _pcOnline = online);
@@ -91,6 +101,10 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
   @override
   void dispose() {
     _rt?.dispose();
+    for (final t in _stopTimers.values) {
+      t.cancel();
+    }
+    _stopTimers.clear();
     _voiceTimer?.cancel();
     _voice.dispose();
     _input.dispose();
@@ -140,8 +154,62 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     if (sig == _signature) return;
     final hadMessages = _messages.isNotEmpty;
     _signature = sig;
+    // Прогресс и «останавливаю…» эфемерны: как только задание стало
+    // терминальным (done/error) или исчезло — забываем их.
+    final alive = {
+      for (final m in list)
+        if (m.isUser && (m.pending || m.running)) m.id,
+    };
+    final dropped = [
+      ..._progress.keys.where((id) => !alive.contains(id)),
+      ..._stopRequested.where((id) => !alive.contains(id)),
+    ];
+    for (final id in dropped) {
+      _progress.remove(id);
+      _stopRequested.remove(id);
+      _stopTimers.remove(id)?.cancel();
+    }
     setState(() => _messages = list);
     if (forceScroll || hadMessages) _scrollToBottom();
+  }
+
+  void _applyProgress(HomePcProgress p) {
+    if (!mounted) return;
+    final idx = _messages.indexWhere((m) => m.id == p.messageId);
+    if (idx >= 0) {
+      final m = _messages[idx];
+      if (!m.isUser || !(m.pending || m.running)) return;
+    }
+    setState(() {
+      _progress[p.messageId] = p;
+      if (p.stopping) {
+        _stopRequested.add(p.messageId);
+        _stopTimers.remove(p.messageId)?.cancel();
+      }
+    });
+    // Прогресс мог опередить обновление статуса в базе — перечитываем
+    // историю, чтобы кнопка «Стоп» появилась у уже выполняющегося задания.
+    if (idx < 0 || !_messages[idx].running) _refresh();
+  }
+
+  void _stopTask(HomePcMessage m) {
+    if (_stopRequested.contains(m.id)) return;
+    final sent =
+        _rt?.stopTask(chatId: widget.chat.id, messageId: m.id) ?? false;
+    if (!sent) {
+      _snack(tr('Нет связи с ПК — попробуйте ещё раз'));
+      return;
+    }
+    _stopTimers.remove(m.id)?.cancel();
+    setState(() => _stopRequested.add(m.id));
+    // Если ПК не подтвердил остановку (не прислал progress со stopping=true
+    // и задание не завершилось), через несколько секунд даём повторить.
+    _stopTimers[m.id] = Timer(const Duration(seconds: 8), () {
+      if (!mounted) return;
+      _stopTimers.remove(m.id);
+      if (_progress[m.id]?.stopping == true) return;
+      if (_stopRequested.remove(m.id)) setState(() {});
+    });
   }
 
   void _scrollToBottom() {
@@ -160,8 +228,9 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     // Можно отправить и без текста, если есть вложение.
     if ((text.isEmpty && _pending.isEmpty) || _sending) return;
     if (!_cloud.available) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Нет входа в личную базу — задание не отправить.'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:
+              Text(tr('Нет входа в личную базу — задание не отправить.'))));
       return;
     }
     setState(() => _sending = true);
@@ -190,7 +259,8 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
 
   void _snack(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -305,11 +375,16 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
               widget.chat.displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
             if (widget.hostName.isNotEmpty)
               Text(
-                _pcOnline ? '${widget.hostName} · ${tr('на связи')}' : widget.hostName,
+                _pcOnline
+                    ? '${widget.hostName} · ${tr('на связи')}'
+                    : widget.hostName,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ],
@@ -358,14 +433,16 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     }
     if (_messages.isEmpty) {
       return ListView(
-        padding: EdgeInsets.fromLTRB(24, topInset + GlassHeader.height + 30, 24, 24),
+        padding:
+            EdgeInsets.fromLTRB(24, topInset + GlassHeader.height + 30, 24, 24),
         children: [
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(_error!, textAlign: TextAlign.center),
             ),
-          Icon(Icons.computer_outlined, size: 48, color: Theme.of(context).hintColor),
+          Icon(Icons.computer_outlined,
+              size: 48, color: Theme.of(context).hintColor),
           const SizedBox(height: 12),
           Text(
             tr('Напишите задание для вашего ПК'),
@@ -383,123 +460,151 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
     }
     return ListView.builder(
       controller: _scroll,
-      padding: EdgeInsets.fromLTRB(10, topInset + GlassHeader.height + 8, 10, 12),
+      padding:
+          EdgeInsets.fromLTRB(10, topInset + GlassHeader.height + 8, 10, 12),
       itemCount: _messages.length,
-      itemBuilder: (context, i) => _MessageBubble(message: _messages[i]),
+      itemBuilder: (context, i) {
+        final m = _messages[i];
+        final p = _progress[m.id];
+        final active = m.isUser && (m.pending || m.running);
+        final executing = active && (m.running || p != null);
+        return _MessageBubble(
+          message: m,
+          progress: active ? p : null,
+          stopRequested: _stopRequested.contains(m.id),
+          onStop: executing ? () => _stopTask(m) : null,
+        );
+      },
     );
   }
 
   Widget _buildComposer() {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.92),
-        border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4))),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Вложения, готовые к отправке (фото/файл/голосовое).
-              if (_pending.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (var i = 0; i < _pending.length; i++)
-                        _PendingChip(
-                          attachment: _pending[i],
-                          onDeleted: () => setState(() => _pending.removeAt(i)),
-                        ),
-                    ],
-                  ),
+    // Отзыв 33: стиль поля ввода как в мессенджере (chat_thread_screen) —
+    // стеклянная «таблетка» GlassPill с кнопкой вложения внутри и круглые
+    // кнопки микрофона/отправки справа.
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Вложения, готовые к отправке (фото/файл/голосовое).
+            if (_pending.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (var i = 0; i < _pending.length; i++)
+                      _PendingChip(
+                        attachment: _pending[i],
+                        onDeleted: () => setState(() => _pending.removeAt(i)),
+                      ),
+                  ],
                 ),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: tr('Прикрепить'),
-                    onPressed: _voiceRecording ? null : _pickAttachment,
-                    icon: const Icon(Icons.attach_file),
-                  ),
-                  const SizedBox(width: 2),
-                  Expanded(
-                    child: _voiceRecording
-                        ? _recordingIndicator(cs)
-                        : TextField(
-                            controller: _input,
-                            minLines: 1,
-                            maxLines: 4,
-                            textInputAction: TextInputAction.newline,
-                            decoration: InputDecoration(
-                              hintText: tr('Напишите задание для ПК…'),
-                              filled: true,
-                              fillColor: cs.surfaceContainerHighest,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(22),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    tooltip: tr('Голосовое…'),
-                    onPressed: _sending ? null : _toggleVoice,
-                    style: _voiceRecording
-                        ? IconButton.styleFrom(backgroundColor: cs.errorContainer, foregroundColor: cs.onErrorContainer)
-                        : null,
-                    icon: Icon(_voiceRecording ? Icons.stop : Icons.mic),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    tooltip: tr('Отправить'),
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send),
-                  ),
-                ],
               ),
             ],
-          ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: GlassPill(
+                    radius: 25,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          tooltip: tr('Прикрепить'),
+                          onPressed: _voiceRecording ? null : _pickAttachment,
+                          icon: const Icon(Icons.attach_file),
+                        ),
+                        Expanded(
+                          child: _voiceRecording
+                              ? _recordingIndicator(cs)
+                              : TextField(
+                                  controller: _input,
+                                  minLines: 1,
+                                  maxLines: 5,
+                                  textInputAction: TextInputAction.newline,
+                                  decoration: InputDecoration(
+                                    hintText:
+                                        tr('Напишите задание для ПК…'),
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                    contentPadding:
+                                        const EdgeInsets.symmetric(
+                                            vertical: 14),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GlassCircleButton(
+                  tooltip: tr('Голосовое…'),
+                  color: _voiceRecording ? cs.errorContainer : null,
+                  onTap: _sending ? null : _toggleVoice,
+                  icon: Icon(
+                    _voiceRecording ? Icons.stop : Icons.mic,
+                    color:
+                        _voiceRecording ? cs.onErrorContainer : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GlassCircleButton(
+                  tooltip: tr('Отправить'),
+                  color: cs.primary.withValues(alpha: 0.85),
+                  onTap: _sending ? null : _send,
+                  icon: _sending
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: cs.onPrimary))
+                      : Icon(Icons.send, color: cs.onPrimary),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
   /// Индикатор записи голоса вместо поля ввода: микрофон + таймер.
-  Widget _recordingIndicator(ColorScheme cs) => Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: cs.errorContainer.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.mic, size: 18, color: cs.error),
-            const SizedBox(width: 8),
-            Text(
-              tr('Запись · {n} с', {'n': _voiceSecs}),
-              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-            ),
-          ],
-        ),
+  /// Рисуется внутри GlassPill composer, собственного фона не нужно.
+  Widget _recordingIndicator(ColorScheme cs) => Row(
+        children: [
+          Icon(Icons.mic, size: 18, color: cs.error),
+          const SizedBox(width: 8),
+          Text(
+            tr('Запись · {n} с', {'n': _voiceSecs}),
+            style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+          ),
+        ],
       );
 }
 
 class _MessageBubble extends StatelessWidget {
   final HomePcMessage message;
-  const _MessageBubble({required this.message});
+  final HomePcProgress? progress;
+  final bool stopRequested;
+  final VoidCallback? onStop;
+
+  const _MessageBubble({
+    required this.message,
+    this.progress,
+    this.stopRequested = false,
+    this.onStop,
+  });
 
   String _time() {
     final d = message.createdAt;
@@ -512,6 +617,9 @@ class _MessageBubble extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final maxW = MediaQuery.sizeOf(context).width * 0.82;
     if (message.isUser) {
+      final active = message.pending || message.running;
+      final executing = active && (message.running || progress != null);
+      final stopping = stopRequested || (progress?.stopping ?? false);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
@@ -530,7 +638,8 @@ class _MessageBubble extends StatelessWidget {
                 children: [
                   for (final a in message.attachments)
                     _AttachmentView(attachment: a, color: cs.onPrimary),
-                  if (message.attachments.isNotEmpty && message.content.isNotEmpty)
+                  if (message.attachments.isNotEmpty &&
+                      message.content.isNotEmpty)
                     const SizedBox(height: 6),
                   if (message.content.isNotEmpty)
                     SelectableText(
@@ -551,26 +660,40 @@ class _MessageBubble extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(_time(),
-                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                      style:
+                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
                   const SizedBox(width: 6),
                   if (message.pending) ...[
                     // Одна приглушённая галочка — задание отправлено.
                     Icon(Icons.done, size: 14, color: cs.onSurfaceVariant),
                   ] else if (message.running) ...[
-                    SizedBox(width: 10, height: 10, child: CircularProgressIndicator(strokeWidth: 1.5, color: cs.primary)),
-                    const SizedBox(width: 5),
-                    Text(tr('ПК выполняет…'), style: TextStyle(fontSize: 11, color: cs.primary)),
+                    SizedBox(
+                        width: 10,
+                        height: 10,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 1.5, color: cs.primary)),
                   ] else if (message.status == 'error') ...[
                     Icon(Icons.error_outline, size: 14, color: cs.error),
                     const SizedBox(width: 4),
-                    Text(tr('не выполнено'), style: TextStyle(fontSize: 11, color: cs.error)),
+                    Text(tr('не выполнено'),
+                        style: TextStyle(fontSize: 11, color: cs.error)),
                   ] else ...[
                     // Две синие галочки — задание выполнено.
-                    const Icon(Icons.done_all, size: 14, color: Color(0xFF34B7F1)),
+                    const Icon(Icons.done_all,
+                        size: 14, color: Color(0xFF34B7F1)),
                   ],
                 ],
               ),
             ),
+            if (executing)
+              Padding(
+                padding: const EdgeInsets.only(right: 4, top: 5),
+                child: _TaskProgressLine(
+                  progress: progress,
+                  stopping: stopping,
+                  onStop: onStop,
+                ),
+              ),
           ],
         ),
       );
@@ -598,7 +721,8 @@ class _MessageBubble extends StatelessWidget {
               children: [
                 for (final a in message.attachments)
                   _AttachmentView(attachment: a, color: bubbleColor),
-                if (message.attachments.isNotEmpty && message.content.isNotEmpty)
+                if (message.attachments.isNotEmpty &&
+                    message.content.isNotEmpty)
                   const SizedBox(height: 6),
                 if (message.content.isNotEmpty)
                   SelectableText(
@@ -614,10 +738,79 @@ class _MessageBubble extends StatelessWidget {
           if (message.trace.isNotEmpty) _TraceList(trace: message.trace),
           Padding(
             padding: const EdgeInsets.only(left: 4, top: 2),
-            child: Text(_time(), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+            child: Text(_time(),
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Строка статуса под заданием: что делает ПК, сколько прошло и «Стоп».
+class _TaskProgressLine extends StatelessWidget {
+  final HomePcProgress? progress;
+  final bool stopping;
+  final VoidCallback? onStop;
+
+  const _TaskProgressLine({
+    this.progress,
+    this.stopping = false,
+    this.onStop,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final action = (progress?.action ?? '').trim();
+    final elapsed = progress?.elapsedLabel ?? '';
+    final String text;
+    if (stopping) {
+      text = tr('Останавливаю…');
+    } else {
+      final head = action.isEmpty ? tr('ПК выполняет…') : action;
+      text = elapsed.isEmpty ? head : '$head · $elapsed';
+    }
+    final color = stopping ? cs.onSurfaceVariant : cs.primary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (stopping)
+          Icon(Icons.hourglass_top, size: 13, color: color)
+        else
+          SizedBox(
+            width: 11,
+            height: 11,
+            child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
+          ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: color),
+          ),
+        ),
+        if (onStop != null) ...[
+          const SizedBox(width: 2),
+          TextButton.icon(
+            onPressed: stopping ? null : onStop,
+            icon: const Icon(Icons.stop_circle_outlined, size: 15),
+            label: Text(tr('Стоп')),
+            style: TextButton.styleFrom(
+              foregroundColor: cs.error,
+              disabledForegroundColor: cs.onSurfaceVariant,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              textStyle:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -674,7 +867,9 @@ class _PendingChip extends StatelessWidget {
     final kind = '${attachment['kind'] ?? 'file'}';
     final icon = kind == 'image'
         ? Icons.image_outlined
-        : kind == 'audio' ? Icons.mic : Icons.insert_drive_file_outlined;
+        : kind == 'audio'
+            ? Icons.mic
+            : Icons.insert_drive_file_outlined;
     final label = kind == 'audio'
         ? tr('Голосовое · {n} с', {'n': attachment['seconds'] ?? 0})
         : '${attachment['name'] ?? ''}';
@@ -717,7 +912,8 @@ class _AttachmentView extends StatelessWidget {
               width: 200,
               height: 200,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _fileRow(Icons.broken_image_outlined, name),
+              errorBuilder: (_, __, ___) =>
+                  _fileRow(Icons.broken_image_outlined, name),
             ),
           ),
         );

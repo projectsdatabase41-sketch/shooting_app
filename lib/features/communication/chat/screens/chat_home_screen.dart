@@ -34,6 +34,7 @@ import '../../../../services/push_service.dart';
 import '../../../../services/remote_config.dart';
 import '../../../../services/supabase_auth_service.dart';
 import '../../../../state/app_data_store.dart';
+import '../../../../state/personalization_view_model.dart';
 import '../../../../widgets/chat_avatar.dart';
 import '../../../../widgets/empty_state.dart';
 import '../../../../widgets/glass_pill.dart';
@@ -587,12 +588,15 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Отзыв 33: группы (список чатов и «Новая группа») — в режиме разработчика.
+    final devMode = context.watch<PersonalizationViewModel>().devMode;
     // Диалоги с историей — по времени последнего сообщения, без истории —
     // в конце по алфавиту (порядок из repo.listContacts).
     final last = {for (final c in contacts) c.id: repo.lastForContact(c.id)};
     // Здесь — только переписки (и группы); все контакты — в «Контактах».
     // Главный экран: те, с кем есть переписка, группы и все друзья; без чёрного списка.
     final sorted = contacts
+        .where((c) => devMode || !c.isGroup)
         .where((c) =>
             c.isGroup ||
             last[c.id] != null ||
@@ -713,14 +717,15 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
                   _openDirectory(context);
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.group_add_outlined),
-                title: Text(tr('Новая группа')),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  _newGroup(context);
-                },
-              ),
+              if (devMode)
+                ListTile(
+                  leading: const Icon(Icons.group_add_outlined),
+                  title: Text(tr('Новая группа')),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _newGroup(context);
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.block),
                 title: Text(tr('Чёрный список')),
