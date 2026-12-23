@@ -188,6 +188,13 @@ class AppTheme {
     return base.copyWith(
       textTheme: textTheme,
       scaffoldBackgroundColor: background ?? cs.surface,
+      // Отзыв 33: выделение текста и «ухватки» были цвета темы и пропадали
+      // при похожей теме — берём цвет текста (контрастен фону) и полупрозрачный.
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: cs.primary,
+        selectionColor: cs.onSurface.withValues(alpha: 0.30),
+        selectionHandleColor: cs.onSurface,
+      ),
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
       appBarTheme: base.appBarTheme.copyWith(

@@ -686,8 +686,19 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   }
 
   Future<void> _pdf(layout) async {
-    final base = await PdfGoogleFonts.notoSansRegular();
-    final bold = await PdfGoogleFonts.notoSansBold();
+    // Отзыв 33: PDF «не создаётся» — PdfGoogleFonts качал шрифты с Google
+    // (в РФ/без VPN висит). Берём Roboto из APK; сеть — только фолбэк с таймаутом.
+    pw.Font base;
+    pw.Font bold;
+    try {
+      base = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
+      bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-bold.ttf'));
+    } catch (_) {
+      base = await PdfGoogleFonts.notoSansRegular()
+          .timeout(const Duration(seconds: 12));
+      bold = await PdfGoogleFonts.notoSansBold()
+          .timeout(const Duration(seconds: 12));
+    }
     final doc = pw.Document();
     final counting = layout.countingShots.toList();
     final total = counting.fold<double>(0, (a, sh) => a + sh.score);
