@@ -12,6 +12,7 @@ import '../services/health_sync_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import 'anthropometry_screen.dart';
 
 /// «Медкарта» (модуль `medical`): жалобы, диагнозы, назначения, показатели и
 /// приёмы врача с фильтром по дисциплине.
@@ -268,6 +269,20 @@ class _MedicalScreenState extends State<MedicalScreen> {
               32),
           children: [
             _privacyBanner(theme, cs),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.straighten),
+                title: Text(tr('Антропометрия')),
+                subtitle: Text(
+                    tr('Рост, вес, обхваты — гибкий шаблон параметров')),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const AnthropometryScreen()),
+                ),
+              ),
+            ),
             const SizedBox(height: 10),
             // Сводки по всем записям медкарты (не только отфильтрованным).
             if (_all.isNotEmpty) ...[

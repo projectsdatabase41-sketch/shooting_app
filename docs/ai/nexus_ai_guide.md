@@ -49,7 +49,8 @@ Nexus — личная база приложения (Android / Web / Windows). 
 • test_results: id, kind, value, unit, occurred_at, note.
 • health_records: id, occurred_at, discipline, kind, title, note, source, icd10, sys, dia, pulse, dose, frequency, days, created_at. discipline ТОЛЬКО ключи: gastroenterology | psychology | cardiology | neurology | endocrinology | pulmonology | orthopedics | dermatology | urology | gynecology | dentistry | ophthalmology | general (Общие анализы) | other. kind ТОЛЬКО: complaint (жалоба/состояние) | diagnosis (заключение/анализ) | medication (назначение) | vital (показатель). Русские слова ('стоматология', 'запись', 'снимок') НЕ годятся. Для kind='vital' нужны sys/dia/pulse.
 • ДАТЫ: occurred_at — реальная дата события из текста заметки/файла, не now(). Даты нет — время создания заметки (inbox_items.created_at). Относительные «вчера» / «3-й день» считай от даты заметки.
-• Единицы: рост/вес и т.п. — в note или health_records (vital: sys/dia/pulse — только давление/пульс).
+• Единицы: рост/вес/обхваты и любые свои параметры тела — в anthropometry (гибкий шаблон, ниже); health_records (vital) — только sys/dia/pulse (давление/пульс).
+• anthropometry: гибкий шаблон антропометрических параметров пользователя: id, owner_id, measured_at (реальная дата замера, не now()), name, value, unit, grp, note, source ('user' — введено пользователем в приложении, 'ai' — заполнено ИИ), created_at, updated_at. Одна строка = одно измерение одного параметра. ИИ может заполнять name, value, unit, measured_at, grp, note, source='ai' — из фото/файлов/сообщений пользователя; не выдумывать значения: чего нет в источнике — не пиши.
 
 1.5 «Бардак» = inbox_items (status='new'). Правильный порядок (не вставляй напрямую в целевые таблицы!):
  а) прочитай строку: raw_text / transcript; файл — inbox_files (storage_path в bucket inbox-files);
@@ -94,7 +95,7 @@ access_grants, access_events, readers, reader_audit, contracts, scope_sources, s
 2. ЧТО УМЕЕТ ИИ (сценарии)
 2.1 Импорт тренировки из PDF/фото/таблицы → rule:import-procedure (прочитать все rule:* и target_faces; спросить упражнение/мишень/дату; проверить по rule:import-checks; писать в порядке из процедуры; идемпотентно).
 2.2 Заметки/фото/голос из «бардака» → конвейер inbox (1.5).
-2.3 Здоровье/питание/тренировки/жалобы → таблицы 1.4 (nutrition_meals, fitness_workouts, health_records и т.д.).
+2.3 Здоровье/питание/тренировки/жалобы/антропометрия → таблицы 1.4 (nutrition_meals, fitness_workouts, health_records, anthropometry и т.д.).
 2.4 Задание из черновика → 1.3 (task_drafts → tasks → task_stages → task_steps).
 2.5 Мини-приложения → table_docs.miniapps (1.9).
 2.6 SQL-математика: НЕ считай агрегаты вручную и не пиши свои SQL-формулы — вызывай готовые объекты:

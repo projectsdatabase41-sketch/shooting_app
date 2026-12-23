@@ -612,3 +612,24 @@ CREATE TABLE IF NOT EXISTS task_drafts (
   updated_at        TEXT,
   deleted_at        TEXT
 );
+
+-- Антропометрия (модули fitness и medical): гибкий шаблон параметров
+-- тела. Пользователь сам добавляет параметры (рост, вес, обхваты — или
+-- любые свои), а ИИ потом может заполнять их по фото/файлам. Одна строка
+-- — одно измерение одного параметра; мягкое удаление через deleted_at.
+CREATE TABLE IF NOT EXISTS anthropometry (
+  id          TEXT PRIMARY KEY,
+  measured_at TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  value       REAL NOT NULL,
+  unit        TEXT NOT NULL DEFAULT '',
+  grp         TEXT NOT NULL DEFAULT '',
+  note        TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'user',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT,
+  deleted_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_anthropometry_name
+  ON anthropometry(name, measured_at);

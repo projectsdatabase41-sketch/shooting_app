@@ -12,6 +12,7 @@ import '../services/personal_health_sync.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
+import 'anthropometry_screen.dart';
 
 /// Дневник нагрузки пространства «Здоровье» (модуль `fitness`).
 ///
@@ -348,6 +349,18 @@ class _FitnessScreenState extends State<FitnessScreen> {
               _RpeZonesCard(items: _items, theme: theme, cs: cs),
               const SizedBox(height: 14),
               _WeeklyTrendCard(items: _items, theme: theme, cs: cs),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.straighten),
+                title: Text(tr('Антропометрия')),
+                subtitle: Text(
+                    tr('Рост, вес, обхваты — гибкий шаблон параметров')),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const AnthropometryScreen()),
+                ),
+              ),
             ],
           ),
         ),

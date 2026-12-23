@@ -791,6 +791,25 @@ CREATE TABLE IF NOT EXISTS task_drafts (
   deleted_at        TEXT
 );
 
+-- Антропометрия (модули fitness и medical): гибкий шаблон параметров
+-- тела (то же, что в local_schema.sql).
+CREATE TABLE IF NOT EXISTS anthropometry (
+  id          TEXT PRIMARY KEY,
+  measured_at TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  value       REAL NOT NULL,
+  unit        TEXT NOT NULL DEFAULT '',
+  grp         TEXT NOT NULL DEFAULT '',
+  note        TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'user',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT,
+  deleted_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_anthropometry_name
+  ON anthropometry(name, measured_at);
+
 -- Справочник мишеней — сидируется один раз при первом запуске
 -- (см. LocalDbService.seedTargetFaces), приложение стартует иначе
 -- полностью пустым (раздел 10 ТЗ: без демо-тренировок и упражнений).
