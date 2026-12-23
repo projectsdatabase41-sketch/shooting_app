@@ -429,12 +429,16 @@ class SeriesBarsPainter extends CustomPainter {
 }
 
 /// График результатов по сериям: каждая серия — своя ломаная,
-/// X — номер выстрела внутри серии, Y — результат (0..10.9).
+/// X — номер выстрела внутри серии, Y — результат.
 ///
 /// Отзыв 30 №10: вместо списка кнопок «серия · сумма» нужен график,
 /// где видна прогрессия — старые серии тусклее, последняя ярче, плюс
-/// средняя линия цвета кнопок. Тап по кнопкам-легенде под графиком
-/// по-прежнему открывает список выстрелов серии.
+/// средняя линия цвета кнопок.
+///
+/// Отзыв 33 (зум под серию): когда в `series` ровно один элемент и заданы
+/// свои `minY`/`maxY`, painter рисует ТОЛЬКО эту серию в её масштабе —
+/// со точками; средняя линия в этом режиме не рисуется (она совпала бы
+/// с самой серией).
 ///
 /// Средняя линия сплошная (а не пунктир): в этой версии Flutter нет
 /// `PathMetric.getSegment` для пунктира, а цвет `cs.primary` и так
@@ -453,7 +457,8 @@ class SeriesGraphPainter extends CustomPainter {
 
   final Color axisColor;
 
-  /// Верх шкалы Y — максимум одного выстрела.
+  /// Верх шкалы Y — максимум одного выстрела (или верх зумированной
+  /// шкалы, когда заданы `minY`/`maxY`).
   final double maxY;
 
   /// Низ шкалы Y. `null` — посчитать по данным (`axisMin`).
@@ -514,13 +519,23 @@ class SeriesGraphPainter extends CustomPainter {
       ..color = axisColor
       ..strokeWidth = 1.2;
 
-    const yTicks = [8.0, 9.0, 10.0];
+    // Сетка по Y с подписями. В обзоре всех серий — как раньше
+    // (8/9/10); в зуме под одну серию шкала своя (`minY` задан), и шаг
+    // подбирается по размаху, иначе подписей было бы одна-две.
+    final yTicks = minY == null
+        ? [for (final v in const [8.0, 9.0, 10.0]) if (v >= lo && v <= maxY) v]
+        : _yTicks(lo, maxY);
     for (final v in yTicks) {
-      if (v < lo || v > maxY) continue;
       final py = plotBottom - ((v - lo) / span) * plotHeight;
       canvas.drawLine(Offset(plotLeft, py), Offset(plotRight, py), gridPaint);
-      _drawText(canvas, v.toStringAsFixed(0), Offset(plotLeft - 5, py), axisColor, 10,
-          align: TextAlign.right, centerY: true);
+      _drawText(
+          canvas,
+          v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1),
+          Offset(plotLeft - 5, py),
+          axisColor,
+          10,
+          align: TextAlign.right,
+          centerY: true);
     }
 
     // Оси.
@@ -589,36 +604,56 @@ class SeriesGraphPainter extends CustomPainter {
       }
     }
 
-    // Средняя линия: для каждой позиции — среднее по всем сериям, у
-    // которых есть выстрел на этой позиции. Сплошная линия цвета кнопок —
-    // контрастирует с янтарными сериями.
-    final meanPaint = Paint()
-      ..color = meanColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final meanPath = Path();
-    var meanStarted = false;
-    for (var i = 0; i < maxLen; i++) {
-      var sum = 0.0;
-      var cnt = 0;
-      for (final s in series) {
-        if (i < s.length) {
-          sum += s[i];
-          cnt++;
+    // Средняя линия (только в обзоре всех серий — в зуме под одну серию
+    // она совпала бы с самой серией): для каждой позиции — среднее по
+    // всем сериям, у которых есть выстрел на этой позиции. Сплошная
+    // линия цвета кнопок — контрастирует с янтарными сериями.
+    if (n > 1) {
+      final meanPaint = Paint()
+        ..color = meanColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2;
+      final meanPath = Path();
+      var meanStarted = false;
+      for (var i = 0; i < maxLen; i++) {
+        var sum = 0.0;
+        var cnt = 0;
+        for (final s in series) {
+          if (i < s.length) {
+            sum += s[i];
+            cnt++;
+          }
+        }
+        if (cnt == 0) continue;
+        final p = Offset(xAt(i), yAt(sum / cnt));
+        if (!meanStarted) {
+          meanPath.moveTo(p.dx, p.dy);
+          meanStarted = true;
+        } else {
+          meanPath.lineTo(p.dx, p.dy);
         }
       }
-      if (cnt == 0) continue;
-      final p = Offset(xAt(i), yAt(sum / cnt));
-      if (!meanStarted) {
-        meanPath.moveTo(p.dx, p.dy);
-        meanStarted = true;
-      } else {
-        meanPath.lineTo(p.dx, p.dy);
+      if (meanStarted) {
+        canvas.drawPath(meanPath, meanPaint);
       }
     }
-    if (meanStarted) {
-      canvas.drawPath(meanPath, meanPaint);
+  }
+
+  /// Подписи сетки Y для зумированной шкалы: шаг из «хороших» значений,
+  /// чтобы на шкале было 3–5 подписей.
+  static List<double> _yTicks(double lo, double hi) {
+    const steps = [0.2, 0.5, 1.0, 2.0, 5.0];
+    final span = hi - lo;
+    var step = steps.last;
+    for (final s in steps) {
+      if (span / s <= 5) {
+        step = s;
+        break;
+      }
     }
+    final first = (lo / step).ceil() * step;
+    final count = ((hi - first) / step).floor();
+    return [for (var i = 0; i <= count; i++) first + i * step];
   }
 
   @override

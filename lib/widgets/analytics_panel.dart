@@ -89,9 +89,8 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   /// срез он не должен.
   int _mode = 0;
 
-  /// Открытая (раскрытая под кнопками) серия. `null` — списка не видно.
-  /// Одна за раз: два открытых списка отбрасывают кнопки далеко вниз и на
-  /// телефоне уводят весь блок статистики за экран.
+  /// Выбранная серия: график зумируется под неё (отзыв 33). `null` —
+  /// на графике все серии сразу.
   int? _openSeries;
 
   void _toggleSeries(int seriesNo) {
@@ -237,12 +236,12 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
             ),
           ),
         )),      ('series', _block(
-          // Отзыв 30 №10: вместо списка кнопок — график, где каждая серия
-          // отдельной ломаной (старые тусклее, последняя ярче) плюс
-          // средняя линия цвета кнопок. Кнопки под графиком — легенда:
-          // по тапу открывается список выстрелов серии.
+          // Отзыв 30 №10 + отзыв 33: график, где каждая серия — своя
+          // ломаная (старые тусклее, последняя ярче) плюс средняя линия
+          // цвета кнопок. Тап по кнопке зумит график под выбранную
+          // серию; на кнопках — КПД серии в % от лучшей.
           title: tr('Результат по сериям'),
-          subtitle: tr('Линии — серии, средняя — цветом кнопок'),
+          subtitle: '',
           child: _SeriesButtons(shots: shots, openSeries: _openSeries, onToggle: _toggleSeries),
         )),
     ];
@@ -554,18 +553,21 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   }
 }
 
-/// График результатов по сериям + ряд кнопок-легенды с раскрывающимся
-/// списком выстрелов.
+/// График результатов по сериям + ряд кнопок-легенды.
 ///
 /// Отзыв 30 №10: вместо списка кнопок «серия · сумма» нужен график,
 /// где видна прогрессия — каждая серия отдельной ломаной (X — номер
 /// выстрела внутри серии, Y — результат), старые тусклее, последняя
-/// ярче, плюс средняя линия цвета кнопок. Кнопки под графиком остаются
-/// как легенда: по тапу открывается список выстрелов серии.
+/// ярче, плюс средняя линия цвета кнопок.
+///
+/// Отзыв 33: тап по кнопке зумит график под выбранную серию — показана
+/// ТОЛЬКО она, крупно (260 вместо 180) и в масштабе её значений;
+/// повторный тап возвращает все серии. На кнопках вместо суммы — КПД серии в %
+/// от лучшей (средний результат / максимальный средний × 100).
 class _SeriesButtons extends StatelessWidget {
   final List<Shot> shots;
 
-  /// Номер открытой серии; `null` — список выстрелов не показан.
+  /// Номер выбранной серии; `null` — на графике все серии.
   final int? openSeries;
 
   /// Переключение открытой серии — состоянием владеет панель, чтобы
@@ -580,8 +582,7 @@ class _SeriesButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = Theme.of(context).colorScheme;
     final accent = AppTheme.accentFor(cs);
 
     // Группировка та же, что в `ShotAnalytics.seriesStats`, но здесь нужны
@@ -602,10 +603,32 @@ class _SeriesButtons extends StatelessWidget {
         ],
     ];
 
-    // Открытая серия может исчезнуть вместе со сменой среза — тогда
-    // показываем только кнопки, а не падаем на null.
-    final openRow = openSeries == null ? null : bySeries[openSeries];
-    final opened = openRow == null ? const <Shot>[] : ([...openRow]..sort((x, y) => x.shotNumber.compareTo(y.shotNumber)));
+    // Выбранная серия может исчезнуть вместе со сменой среза — тогда
+    // показываем все серии, а не падаем на null.
+    final selected = openSeries != null && bySeries.containsKey(openSeries) ? openSeries! : null;
+
+    // КПД серии (отзыв 33): средний результат серии в % от лучшей серии.
+    final avgOf = <int, double>{
+      for (final n in nos)
+        n: bySeries[n]!.fold<double>(0, (acc, s) => acc + s.score) / bySeries[n]!.length,
+    };
+    final bestAvg = avgOf.values.fold<double>(0, (a, b) => math.max(a, b));
+    int kpiOf(int n) => bestAvg <= 0 ? 0 : ((avgOf[n]! / bestAvg) * 100).round();
+
+    // Зум под выбранную серию (отзыв 33): только её ломаная, в масштабе
+    // её значений с запасом — не 0..10.9, иначе разница незаметна.
+    List<double>? zoomed;
+    double? zoomMinY;
+    double? zoomMaxY;
+    if (selected != null) {
+      zoomed = seriesScores[nos.indexOf(selected)];
+      final lo = zoomed.reduce((a, b) => math.min(a, b));
+      final hi = zoomed.reduce((a, b) => math.max(a, b));
+      final range = hi - lo;
+      final pad = range < 0.4 ? 0.4 : range * 0.15;
+      zoomMinY = lo - pad;
+      zoomMaxY = hi + pad;
+    }
 
     return Card(
       child: Padding(
@@ -613,16 +636,19 @@ class _SeriesButtons extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // График: каждая серия — своя ломаная, старые тусклее,
-            // последняя ярче; сплошная средняя линия цвета кнопок.
+            // График: все серии — свои ломаные, старые тусклее, последняя
+            // ярче; сплошная средняя линия цвета кнопок. При выбранной
+            // серии — только она, крупно, с точками.
             SizedBox(
-              height: 180,
+              height: selected == null ? 180 : 260,
               child: CustomPaint(
                 painter: SeriesGraphPainter(
-                  series: seriesScores,
+                  series: zoomed == null ? seriesScores : [zoomed],
                   lineColor: accent,
                   meanColor: cs.primary,
                   axisColor: cs.onSurfaceVariant,
+                  minY: zoomMinY,
+                  maxY: zoomMaxY ?? 10.9,
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -630,34 +656,26 @@ class _SeriesButtons extends StatelessWidget {
             const SizedBox(height: 12),
             // Кнопки-легенда идут друг за другом с переносом: серий бывает
             // и шесть, и десять, а `Row` на телефоне даёт переполнение.
+            // На кнопке — номер серии и её КПД в % от лучшей.
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final n in nos) _seriesButton(context, n, bySeries[n]!),
+                for (final n in nos) _seriesButton(context, n, kpiOf(n)),
               ],
             ),
-            if (opened.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                tr('Выстрелы серии {n}', {'n': openSeries}),
-                style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 6),
-              for (final s in opened) _shotRow(context, s),
-            ],
           ],
         ),
       ),
     );
   }
 
-  /// Кнопка серии: номер и сумма с десятыми. Нажатая подсвечивается
-  /// акцентом темы — иначе непонятно, к какой кнопке относится список ниже.
-  Widget _seriesButton(BuildContext context, int seriesNo, List<Shot> row) {
+  /// Кнопка серии: номер и КПД в % от лучшей серии («1 · 92%»).
+  /// Нажатая подсвечивается акцентом темы — иначе непонятно, какая
+  /// серия сейчас зумирована на графике.
+  Widget _seriesButton(BuildContext context, int seriesNo, int kpi) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final sum = row.fold<double>(0, (acc, s) => acc + s.score);
     final active = openSeries == seriesNo;
 
     return OutlinedButton(
@@ -673,8 +691,8 @@ class _SeriesButtons extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusMedium)),
       ),
       child: Text(
-        // Номер серии и сумма с десятыми — «1 · 105.2» (пункт 3 отзыва).
-        '$seriesNo · ${sum.toStringAsFixed(1)}',
+        // Номер серии и КПД в % от лучшей серии — «1 · 92%» (отзыв 33).
+        '$seriesNo · $kpi%',
         style: theme.textTheme.labelLarge?.copyWith(
           fontWeight: FontWeight.w600,
           letterSpacing: 0,
@@ -682,53 +700,6 @@ class _SeriesButtons extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// Строка списка: номер выстрела, результат и — если координаты реально
-  /// есть — X/Y в мм. У синтетических точек координат нет, поэтому нули
-  /// не печатаем: «0.0 / 0.0 мм» читалось бы как настоящая пробоина в
-  /// центре.
-  Widget _shotRow(BuildContext context, Shot s) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final base = theme.textTheme.bodySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    final hasMm = s.xMm != 0 || s.yMm != 0;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 32,
-            child: Text('${s.shotNumber}', style: base?.copyWith(color: cs.onSurfaceVariant)),
-          ),
-          SizedBox(
-            width: 46,
-            child: Text(
-              s.score.toStringAsFixed(1),
-              style: base?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              hasMm ? tr('{x} / {y} мм', {'x': _signed(s.xMm), 'y': _signed(s.yMm)}) : '',
-              textAlign: TextAlign.right,
-              overflow: TextOverflow.ellipsis,
-              style: base?.copyWith(color: cs.onSurfaceVariant),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Знак координаты: плюс показываем явно, минус — типографский (в столбце
-  /// цифр дефис читается как перенос). Порог 0.05 — как в `_meanXyText`.
-  static String _signed(double v) {
-    final s = v.abs().toStringAsFixed(1);
-    if (v > 0.05) return '+$s';
-    if (v < -0.05) return '−$s';
-    return '0.0';
   }
 }
 
