@@ -135,7 +135,12 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
     }
   }
 
-  void _reload() => setState(() => _notes = _repo.notes());
+  // Отзыв 33: _reload зовётся после await (_add/_push) — если экран уже закрыт,
+  // setState падал с «Null check operator used on a null value».
+  void _reload() {
+    if (!mounted) return;
+    setState(() => _notes = _repo.notes());
+  }
 
   /// Отзывы 24 (запись 12): дата записи не должна становиться «сегодняшней».
   /// Берём её из ответа ИИ (occurred_at / date / day), иначе — из времени
@@ -300,6 +305,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
                 'Заметка сохранена на устройстве, но не отправлена в базу: {e}',
                 {'e': pushError}))));
     }
+    if (!mounted) return;
     _reload();
     // Запись остаётся в бардаке (health_inbox) неструктурированной. ИИ её
     // не разбирает сама: структурирование запускается позже — с телефона,
