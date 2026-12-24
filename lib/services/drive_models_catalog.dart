@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
 import 'call_service.dart';
+import 'model_name_overrides.dart';
 import 'remote_config.dart';
 
 /// Каталог 3D-моделей с Google Drive.
@@ -168,6 +169,10 @@ class DriveCatalogModel {
 
   /// Отображаемое название (имя файла без расширения).
   final String name;
+
+  /// Имя для показа пользователю: его переименование (отзыв 34), если
+  /// задано, иначе исходное [name] из каталога.
+  String get displayName => ModelNameOverrides.get(id) ?? name;
 
   /// Имя файла в Drive-папке, например `G1.stp` (для поиска).
   final String fileName;

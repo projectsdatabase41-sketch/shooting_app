@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../../../i18n/i18n.dart';
 import '../../../services/drive_models_catalog.dart';
+import '../../../services/model_name_overrides.dart';
 import '../../../widgets/app_backdrop.dart';
 import '../../../widgets/app_loader.dart';
+import '../../../widgets/glass_route.dart';
 
 import '../../../widgets/glass_pill.dart';
 import 'step_viewer_common.dart' show catalogErrorView;
@@ -158,6 +160,8 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
       _loading = true;
       _loadFailed = false;
     });
+    // Переименования читаем один раз — дальше они в памяти сервиса.
+    await ModelNameOverrides.load();
     final ok = await DriveModelsCatalog.load();
     if (!mounted) return;
     setState(() {
@@ -185,7 +189,7 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
       for (final m in all)
         if ((_category == null || m.category == _category) &&
             (q.isEmpty ||
-                m.name.toLowerCase().contains(q) ||
+                m.displayName.toLowerCase().contains(q) ||
                 m.fileName.toLowerCase().contains(q) ||
                 m.category.toLowerCase().contains(q)))
           m,
@@ -396,20 +400,39 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                   )
                 else
                   _previewPlaceholder(cs),
-                // Отправить модель в мессенджер ссылкой: файл не пересылаем,
-                // получатель откроет её в своём модуле моделей (решение 12.12).
+                // Меню карточки (отзыв 34): переименовать модель или
+                // отправить ссылку в мессенджер. Кнопка «⋮» в правом
+                // нижнем углу превью — не спорит с пометкой «общее
+                // превью» в правом верхнем углу.
                 Positioned(
-                  left: 6,
-                  top: 6,
+                  right: 6,
+                  bottom: 6,
                   child: Material(
                     color: cs.surface.withValues(alpha: 0.85),
                     shape: const CircleBorder(),
-                    child: IconButton(
-                      tooltip: tr('Отправить в мессенджер'),
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.share_outlined, size: 18, color: cs.onSurface),
-                      onPressed: () => shareModelToMessenger(
-                          context, DriveModelsCatalog.modelUrl(m.id)),
+                    child: PopupMenuButton<String>(
+                      tooltip: tr('Меню'),
+                      icon: Icon(Icons.more_vert,
+                          size: 18, color: cs.onSurface),
+                      onSelected: (v) {
+                        switch (v) {
+                          case 'rename':
+                            _rename(m);
+                          case 'share':
+                            // Отправить модель в мессенджер ссылкой: файл не
+                            // пересылаем, получатель откроет её в своём модуле
+                            // моделей (решение 12.12).
+                            shareModelToMessenger(context,
+                                DriveModelsCatalog.modelUrl(m.id));
+                        }
+                      },
+                      itemBuilder: (ctx) => [
+                        PopupMenuItem(
+                            value: 'rename',
+                            child: Text(tr('Переименовать'))),
+                        PopupMenuItem(
+                            value: 'share', child: Text(tr('Поделиться'))),
+                      ],
                     ),
                   ),
                 ),
@@ -438,7 +461,7 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    m.name,
+                    m.displayName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -479,6 +502,41 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
         ),
       ),
     );
+  }
+
+  /// Переименование модели (отзыв 34): диалог с полем, предзаполненным
+  /// текущим отображаемым именем. Пустое значение — сброс к имени из
+  /// каталога. Сохраняется в [ModelNameOverrides], карточка перерисовывается.
+  Future<void> _rename(DriveCatalogModel m) async {
+    final ctrl = TextEditingController(text: m.displayName);
+    final value = await showGlassDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Переименовать модель')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: tr('Название'),
+            hintText: tr('Пусто — вернуть исходное имя'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr('Отмена')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: Text(tr('Сохранить')),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (value == null || !mounted) return;
+    await ModelNameOverrides.set(m.id, value);
+    if (mounted) setState(() {});
   }
 
   /// Заглушка вместо превью: иконка 3D на фоне surfaceContainer (в

@@ -168,6 +168,58 @@ class _ServiceTileScreenState extends State<ServiceTileScreen> {
     setState(() => _service = _withDisplaySpec(null));
   }
 
+  /// Переименование плитки (отзыв 34): имя хранится в таблице
+  /// custom_services, поэтому меняем через репозиторий — остальные
+  /// поля (адрес, заголовки, вид с ИИ) не трогаем.
+  Future<void> _renameService() async {
+    final ctrl = TextEditingController(text: _service.name);
+    final value = await showGlassDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Переименовать плитку')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(labelText: tr('Название')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr('Отмена')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: Text(tr('Сохранить')),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    final name = value?.trim();
+    if (name == null || name.isEmpty || !mounted) return;
+    widget.repo.update(
+      _service.id,
+      name: name,
+      iconName: _service.iconName,
+      url: _service.url,
+      method: _service.method,
+      headers: _service.headers,
+      body: _service.body,
+    );
+    setState(() {
+      _service = CustomService(
+        id: _service.id,
+        name: name,
+        iconName: _service.iconName,
+        url: _service.url,
+        method: _service.method,
+        headers: _service.headers,
+        body: _service.body,
+        displaySpec: _service.displaySpec,
+      );
+    });
+  }
+
   /// "Второй уровень" ИИ (решение пользователя) — свободный запрос вроде
   /// "покажи все про долги" вместо смены вида. ИИ не видит сами записи
   /// (см. `ServiceDisplayAi.suggestFilter`), только выбирает поле и
@@ -324,6 +376,8 @@ class _ServiceTileScreenState extends State<ServiceTileScreen> {
                 tooltip: tr('Меню'),
                 onSelected: (v) {
                   switch (v) {
+                    case 'rename':
+                      _renameService();
                     case 'ask':
                       _askAiFilter();
                     case 'configure':
