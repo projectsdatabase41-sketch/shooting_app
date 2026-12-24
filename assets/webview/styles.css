@@ -445,6 +445,34 @@ html[data-theme="light"] .chip {
 
 .settings-row-cache .btn { padding: 5px 10px; font-size: 11px; }
 
+/* ---------- линейка-измеритель (отзыв 34) ---------- */
+
+.measure-panel {
+  position: fixed;
+  top: 64px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgba(15, 19, 27, 0.97);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--shadow);
+  z-index: 14;
+}
+
+.measure-panel[hidden] { display: none; }
+
+.measure-info {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+html[data-theme="light"] .measure-panel { background: rgba(255, 255, 255, 0.92); }
+
 /* ---------- панель массы ---------- */
 
 .mass-panel {

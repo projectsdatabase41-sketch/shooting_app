@@ -105,6 +105,10 @@ const dom = {
   rulerBtn: document.getElementById('ruler-btn'),
   ruler: document.getElementById('ruler'),
   rulerLabel: document.getElementById('ruler-label'),
+  measureBtn: document.getElementById('measure-btn'),
+  measurePanel: document.getElementById('measure-panel'),
+  measureInfo: document.getElementById('measure-info'),
+  measureResetBtn: document.getElementById('measure-reset'),
   // Блок ракурсов ([data-view]) убран из разметки (замечание 1 владельца
   // 24.11: виды могут быть перепутаны) — отдельного dom-поля больше нет.
   empty: document.getElementById('empty'),
@@ -1260,6 +1264,170 @@ function setRuler(on) {
     rulerCalInput.value = String(Number((rulerRawMm() * rulerCalibration()).toFixed(2)));
   }
 }
+/* ------------------------------------------------------------------ */
+/* Линейка-измеритель (отзыв 34)                                       */
+/* Два клика по модели — между точками линия и подпись с расстоянием.  */
+/* Модель в сцене уже в мм (STEP не нормализуется, см. installGroup),  */
+/* поэтому расстояние в world-единицах = миллиметры. В режиме          */
+/* измерителя вращение отключено: клик точки не крутит модель.         */
+/* ------------------------------------------------------------------ */
+
+const measureGroup = new THREE.Group();
+measureGroup.name = 'measure';
+scene.add(measureGroup);
+
+const measureState = {
+  on: false,
+  points: [],
+  line: null,
+  dots: null,
+  label: null,
+};
+
+const measureRaycaster = new THREE.Raycaster();
+const MEASURE_COLOR = 0xff7a1a;
+
+function measureHint() {
+  dom.measureInfo.textContent = t('Кликните по модели две точки');
+}
+
+function measureDistanceText() {
+  const d = measureState.points[0].distanceTo(measureState.points[1]);
+  return `${t('Расстояние')}: ${formatNumber(d)} ${t('мм')}`;
+}
+
+/** Подпись с расстоянием — спрайт в плоскости экрана (не масштабируется зумом). */
+function makeMeasureLabel(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(10, 13, 18, 0.78)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '40px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    depthTest: false,
+    depthWrite: false,
+    sizeAttenuation: false,
+  }));
+  sprite.renderOrder = 1000;
+  const h = 0.055;
+  sprite.scale.set(h * (canvas.width / canvas.height), h, 1);
+  return sprite;
+}
+
+function disposeMeasureLabel() {
+  if (!measureState.label) return;
+  measureGroup.remove(measureState.label);
+  measureState.label.material.map?.dispose();
+  measureState.label.material.dispose();
+  // Геометрия Sprite в three.js общая на все спрайты — dispose() не вызываем
+  measureState.label = null;
+}
+
+function clearMeasure() {
+  measureState.points = [];
+  for (const obj of [measureState.line, measureState.dots]) {
+    if (!obj) continue;
+    measureGroup.remove(obj);
+    obj.geometry.dispose();
+    obj.material.dispose();
+  }
+  measureState.line = null;
+  measureState.dots = null;
+  disposeMeasureLabel();
+  measureHint();
+  renderer.render(scene, camera);
+}
+
+function addMeasurePoint(point) {
+  if (measureState.points.length >= 2) clearMeasure(); // третий клик — заново
+  measureState.points.push(point.clone());
+
+  if (measureState.dots) {
+    measureGroup.remove(measureState.dots);
+    measureState.dots.geometry.dispose();
+    measureState.dots.material.dispose();
+  }
+  measureState.dots = new THREE.Points(
+    new THREE.BufferGeometry().setFromPoints(measureState.points),
+    new THREE.PointsMaterial({ color: MEASURE_COLOR, size: 12, sizeAttenuation: false, depthTest: false })
+  );
+  measureState.dots.renderOrder = 999;
+  measureGroup.add(measureState.dots);
+
+  if (measureState.points.length === 2) {
+    measureState.line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(measureState.points),
+      new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
+    );
+    measureState.line.renderOrder = 999;
+    measureGroup.add(measureState.line);
+
+    disposeMeasureLabel();
+    measureState.label = makeMeasureLabel(measureDistanceText());
+    measureState.label.position.copy(
+      measureState.points[0].clone().add(measureState.points[1]).multiplyScalar(0.5)
+    );
+    measureGroup.add(measureState.label);
+
+    dom.measureInfo.textContent = measureDistanceText();
+  } else {
+    measureHint();
+  }
+  renderer.render(scene, camera);
+}
+
+/** Перерисовать подсказку/подпись после смены языка (setTranslations). */
+function measureRefresh() {
+  if (!measureState.on) return;
+  if (measureState.points.length === 2) {
+    dom.measureInfo.textContent = measureDistanceText();
+    if (measureState.label) {
+      const position = measureState.label.position.clone();
+      disposeMeasureLabel();
+      measureState.label = makeMeasureLabel(measureDistanceText());
+      measureState.label.position.copy(position);
+      measureGroup.add(measureState.label);
+    }
+  } else {
+    measureHint();
+  }
+}
+
+function setMeasureOn(on) {
+  measureState.on = on;
+  dom.measureBtn?.classList.toggle('is-on', on);
+  if (dom.measurePanel) dom.measurePanel.hidden = !on;
+  controls.enabled = !on; // клик по модели не должен вращать её
+  if (on) measureHint();
+  else clearMeasure();
+}
+
+dom.measureBtn?.addEventListener('click', () => setMeasureOn(!measureState.on));
+dom.measureResetBtn?.addEventListener('click', () => clearMeasure());
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (!measureState.on || !state.modelGroup) return;
+  if (event.button !== undefined && event.button !== 0) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  measureRaycaster.setFromCamera(ndc, camera);
+  const hit = measureRaycaster.intersectObject(state.modelGroup, true)
+    .find((h) => h.object.isMesh); // рёбра и точки измерителя не участвуют
+  if (hit) addMeasurePoint(hit.point);
+});
+
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
   // Google Диске), ни время генерации. Только состав модели.
@@ -1457,6 +1625,7 @@ function disposeObject(object) {
 
 function disposeModel() {
   massTools.clear();
+  clearMeasure(); // точки измерителя привязаны к старой модели
   state.modelGroup = null;
   state.edgeSources = [];
   state.edges = null;
@@ -1893,6 +2062,7 @@ window.NexusViewer = {
   setTranslations: (map) => {
     __translations = map && typeof map === 'object' ? map : {};
     applyTranslations();
+    measureRefresh();
   },
 };
 

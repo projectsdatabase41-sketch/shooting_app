@@ -66,6 +66,23 @@ Future<void> main(List<String> args) async {
   for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
     if (f.path.endsWith('.dart')) keys.addAll(extractKeys(f.readAsStringSync()));
   }
+  // Вьюер (assets/webview) переведён тем же словарём через window.NexusViewer
+  // .setTranslations: ключи — t('…') в app.js и data-i18n в index.html.
+  // Без этого сканирования чистка выше удалила бы их из словарей.
+  final appJs = File('assets/webview/app.js');
+  if (appJs.existsSync()) {
+    final call = RegExp(r"\bt\(\s*'((?:[^'\\]|\\.)*)'");
+    for (final m in call.allMatches(appJs.readAsStringSync())) {
+      keys.add(_unescape(m[1]!));
+    }
+  }
+  final viewerHtml = File('assets/webview/index.html');
+  if (viewerHtml.existsSync()) {
+    final attr = RegExp(r'data-i18n(?:-title|-aria)?="([^"]+)"');
+    for (final m in attr.allMatches(viewerHtml.readAsStringSync())) {
+      keys.add(m[1]!);
+    }
+  }
   print('Строк в коде: ${keys.length}');
 
   final apiKey = Platform.environment['OPENROUTER_KEY'] ?? '';

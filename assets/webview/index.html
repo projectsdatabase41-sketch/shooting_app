@@ -61,6 +61,10 @@
       <button id="ruler-btn" class="btn" type="button" title="Линейка: масштаб сцены в миллиметрах (R)" data-i18n-title="Линейка: масштаб сцены в миллиметрах (R)"><span data-i18n="Линейка">Линейка</span></button>
     </span>
 
+    <!-- Отзыв 34: измеритель расстояний — два клика по модели. Отличается от
+         «Линейки» в группе «Отображение»: та показывает масштаб 1:1 на экране. -->
+    <button id="measure-btn" class="btn" type="button" title="Линейка: измерить расстояние между двумя точками" data-i18n-title="Линейка: измерить расстояние между двумя точками"><span data-i18n="Линейка">Линейка</span></button>
+
     <button id="quality-btn" class="btn" type="button" hidden title="SD — быстрый черновик, HD — полная точность" data-i18n-title="SD — быстрый черновик, HD — полная точность">SD</button>
 
     <span class="grow" aria-hidden="true"></span>
@@ -82,6 +86,12 @@
   <label class="ruler-cal" title="Сколько миллиметров полоса занимает на самом деле (по настоящей линейке)" data-i18n-title="Сколько миллиметров полоса занимает на самом деле (по настоящей линейке)"><span data-i18n="Калибровка, мм">Калибровка, мм</span>
     <input id="ruler-cal-input" type="number" inputmode="decimal" step="0.1" min="0.1" placeholder="—">
   </label>
+</aside>
+
+<!-- Отзыв 34: панель измерителя — подсказка/результат и сброс точек. -->
+<aside id="measure-panel" class="measure-panel" hidden>
+  <div id="measure-info" class="measure-info" data-i18n="Кликните по модели две точки">Кликните по модели две точки</div>
+  <button id="measure-reset" class="btn" type="button"><span data-i18n="Сброс">Сброс</span></button>
 </aside>
 
 <!-- Низ: детали модели (скрыть/показать) и масса. -->
