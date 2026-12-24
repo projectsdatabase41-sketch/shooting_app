@@ -466,13 +466,14 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
       itemBuilder: (context, i) {
         final m = _messages[i];
         final p = _progress[m.id];
-        final active = m.isUser && (m.pending || m.running);
-        final executing = active && (m.running || p != null);
+        // «Стоп» доступен, пока задание не завершено: и в очереди (pending),
+        // и в работе (running), в т.ч. до первого progress от ПК.
+        final active = m.pending || m.running;
         return _MessageBubble(
           message: m,
           progress: active ? p : null,
           stopRequested: _stopRequested.contains(m.id),
-          onStop: executing ? () => _stopTask(m) : null,
+          onStop: active ? () => _stopTask(m) : null,
         );
       },
     );
@@ -548,28 +549,45 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                GlassCircleButton(
-                  tooltip: tr('Голосовое…'),
-                  color: _voiceRecording ? cs.errorContainer : null,
-                  onTap: _sending ? null : _toggleVoice,
-                  icon: Icon(
-                    _voiceRecording ? Icons.stop : Icons.mic,
-                    color:
-                        _voiceRecording ? cs.onErrorContainer : null,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                GlassCircleButton(
-                  tooltip: tr('Отправить'),
-                  color: cs.primary.withValues(alpha: 0.85),
-                  onTap: _sending ? null : _send,
-                  icon: _sending
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: cs.onPrimary))
-                      : Icon(Icons.send, color: cs.onPrimary),
+                // Как в мессенджере: одна круглая кнопка 50 px — микрофон,
+                // когда поле пустое, «отправить», когда есть текст/вложение.
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _input,
+                  builder: (_, v, __) {
+                    final empty =
+                        v.text.trim().isEmpty && _pending.isEmpty;
+                    if (_voiceRecording) {
+                      return GlassCircleButton(
+                        size: 50,
+                        tooltip: tr('Завершить запись'),
+                        color: cs.errorContainer,
+                        onTap: _sending ? null : _toggleVoice,
+                        icon: Icon(Icons.stop, color: cs.onErrorContainer),
+                      );
+                    }
+                    if (empty && !_sending) {
+                      return GlassCircleButton(
+                        size: 50,
+                        tooltip: tr('Голосовое…'),
+                        color: cs.primary.withValues(alpha: 0.85),
+                        onTap: _toggleVoice,
+                        icon: Icon(Icons.mic, color: cs.onPrimary),
+                      );
+                    }
+                    return GlassCircleButton(
+                      size: 50,
+                      tooltip: tr('Отправить'),
+                      color: cs.primary.withValues(alpha: 0.85),
+                      onTap: _sending ? null : _send,
+                      icon: _sending
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: cs.onPrimary))
+                          : Icon(Icons.send, color: cs.onPrimary),
+                    );
+                  },
                 ),
               ],
             ),
@@ -618,7 +636,6 @@ class _MessageBubble extends StatelessWidget {
     final maxW = MediaQuery.sizeOf(context).width * 0.82;
     if (message.isUser) {
       final active = message.pending || message.running;
-      final executing = active && (message.running || progress != null);
       final stopping = stopRequested || (progress?.stopping ?? false);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -642,7 +659,9 @@ class _MessageBubble extends StatelessWidget {
                       message.content.isNotEmpty)
                     const SizedBox(height: 6),
                   if (message.content.isNotEmpty)
-                    SelectableText(
+                    // Text, не SelectableText: тот растягивается на всю
+                    // доступную ширину и раздувает пузырь (отзыв 34).
+                    Text(
                       message.content,
                       style: Theme.of(context)
                           .textTheme
@@ -685,12 +704,13 @@ class _MessageBubble extends StatelessWidget {
                 ],
               ),
             ),
-            if (executing)
+            if (active)
               Padding(
                 padding: const EdgeInsets.only(right: 4, top: 5),
                 child: _TaskProgressLine(
                   progress: progress,
                   stopping: stopping,
+                  queued: message.pending && progress == null,
                   onStop: onStop,
                 ),
               ),
@@ -725,7 +745,7 @@ class _MessageBubble extends StatelessWidget {
                     message.content.isNotEmpty)
                   const SizedBox(height: 6),
                 if (message.content.isNotEmpty)
-                  SelectableText(
+                  Text(
                     message.content,
                     style: Theme.of(context)
                         .textTheme
@@ -751,11 +771,14 @@ class _MessageBubble extends StatelessWidget {
 class _TaskProgressLine extends StatelessWidget {
   final HomePcProgress? progress;
   final bool stopping;
+  /// Задание ещё в очереди: ПК его не взял, progress не приходил.
+  final bool queued;
   final VoidCallback? onStop;
 
   const _TaskProgressLine({
     this.progress,
     this.stopping = false,
+    this.queued = false,
     this.onStop,
   });
 
@@ -767,16 +790,20 @@ class _TaskProgressLine extends StatelessWidget {
     final String text;
     if (stopping) {
       text = tr('Останавливаю…');
+    } else if (queued) {
+      text = tr('В очереди у ПК…');
     } else {
       final head = action.isEmpty ? tr('ПК выполняет…') : action;
       text = elapsed.isEmpty ? head : '$head · $elapsed';
     }
-    final color = stopping ? cs.onSurfaceVariant : cs.primary;
+    final color = stopping || queued ? cs.onSurfaceVariant : cs.primary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (stopping)
           Icon(Icons.hourglass_top, size: 13, color: color)
+        else if (queued)
+          Icon(Icons.schedule, size: 13, color: color)
         else
           SizedBox(
             width: 11,
@@ -793,20 +820,25 @@ class _TaskProgressLine extends StatelessWidget {
           ),
         ),
         if (onStop != null) ...[
-          const SizedBox(width: 2),
-          TextButton.icon(
-            onPressed: stopping ? null : onStop,
-            icon: const Icon(Icons.stop_circle_outlined, size: 15),
-            label: Text(tr('Стоп')),
-            style: TextButton.styleFrom(
-              foregroundColor: cs.error,
-              disabledForegroundColor: cs.onSurfaceVariant,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              minimumSize: const Size(0, 28),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              textStyle:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          const SizedBox(width: 4),
+          // Отзыв 34: заметная кнопка — крупная иконка «стоп» с подсказкой
+          // «Остановить» и подписью, а не мелкая иконка 15 px.
+          Tooltip(
+            message: tr('Остановить'),
+            child: TextButton.icon(
+              onPressed: stopping ? null : onStop,
+              icon: const Icon(Icons.stop_circle, size: 22),
+              label: Text(tr('Стоп')),
+              style: TextButton.styleFrom(
+                foregroundColor: cs.error,
+                disabledForegroundColor: cs.onSurfaceVariant,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ],
