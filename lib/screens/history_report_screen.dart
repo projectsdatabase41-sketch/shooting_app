@@ -49,7 +49,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     final cs = theme.colorScheme;
     final layout = layoutExercise(widget.exercise, widget.session.shots);
     final counting = layout.countingShots.toList();
-    final total = counting.fold<double>(0, (a, s) => a + s.score);
+    final total = counting.fold<double>(0.0, (a, s) => a + s.score);
     final avg = counting.isEmpty ? 0.0 : total / counting.length;
     final best = counting.isEmpty
         ? 0.0
@@ -411,12 +411,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                           x: layout.series[i].isEmpty
                               ? 0.0
                               : layout.series[i].fold<double>(
-                                      0, (a, sh) => a + sh.xMm) /
+                                      0.0, (a, sh) => a + sh.xMm) /
                                   layout.series[i].length,
                           y: layout.series[i].isEmpty
                               ? 0.0
                               : layout.series[i].fold<double>(
-                                      0, (a, sh) => a + sh.yMm) /
+                                      0.0, (a, sh) => a + sh.yMm) /
                                   layout.series[i].length,
                         )
                       ],
@@ -616,7 +616,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
 
   Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots,
       {String? label, bool muted = false}) {
-    final sum = shots.fold<double>(0, (a, s) => a + (s.score as num).toDouble());
+    final sum = shots.fold<double>(0.0, (a, s) => a + (s.score as num).toDouble());
     final avg = shots.isEmpty ? 0.0 : sum / shots.length;
     final cs = theme.colorScheme;
     // Данные крупнее (отзыв 12: «сделать более видимой для чтения»): строка
@@ -644,7 +644,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   }
 
   Widget _seriesHeader(ThemeData theme, int no, List<dynamic> shots) {
-    final sum = shots.fold<double>(0, (a, s) => a + (s.score as num).toDouble());
+    final sum = shots.fold<double>(0.0, (a, s) => a + (s.score as num).toDouble());
     final avg = shots.isEmpty ? 0.0 : sum / shots.length;
     // СТП серии: средние координаты.
     var x = 0.0, y = 0.0;
@@ -685,7 +685,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     ]);
   }
 
-  Future<void> _pdf(layout) async {
+  Future<void> _pdf(SeriesLayout layout) async {
+    // Не dynamic: при dynamic-вызове fold<double> получает непроверенный
+    // int в seed и dynamic-замыкание — падало «type 'int' is not a subtype
+    // of type 'double' of 'initialValue'» (отзыв 24.12).
     // Отзыв 33: PDF «не создаётся» — PdfGoogleFonts качал шрифты с Google
     // (в РФ/без VPN висит). Берём Roboto из APK; сеть — только фолбэк с таймаутом.
     pw.Font base;
@@ -701,7 +704,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     }
     final doc = pw.Document();
     final counting = layout.countingShots.toList();
-    final total = counting.fold<double>(0, (a, sh) => a + sh.score);
+    final total = counting.fold<double>(0.0, (a, sh) => a + sh.score);
     final avg = counting.isEmpty ? 0.0 : total / counting.length;
     final best = counting.isEmpty
         ? 0.0
@@ -740,8 +743,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
 
     String stpOf(List<dynamic> shots) {
       if (shots.isEmpty) return '—';
-      final mx = shots.fold<double>(0, (a, sh) => a + sh.xMm) / shots.length;
-      final my = shots.fold<double>(0, (a, sh) => a + sh.yMm) / shots.length;
+      final mx = shots.fold<double>(0.0, (a, sh) => a + sh.xMm) / shots.length;
+      final my = shots.fold<double>(0.0, (a, sh) => a + sh.yMm) / shots.length;
       return '${mx.toStringAsFixed(1)} / ${my.toStringAsFixed(1)}';
     }
 
@@ -788,12 +791,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             row([
               '${i + 1}',
               layout.series[i]
-                  .fold<double>(0, (a, sh) => a + sh.score)
+                  .fold<double>(0.0, (a, sh) => a + sh.score)
                   .toStringAsFixed(1),
               layout.series[i].isEmpty
                   ? '—'
                   : (layout.series[i]
-                              .fold<double>(0, (a, sh) => a + sh.score) /
+                              .fold<double>(0.0, (a, sh) => a + sh.score) /
                           layout.series[i].length)
                       .toStringAsFixed(2),
               stpOf(layout.series[i]),
@@ -801,12 +804,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         ]),
         if (layout.sighting.isNotEmpty) ...[
           pw.SizedBox(height: 8),
-          pw.Text('${tr('Пристрелка')}: ${layout.sighting.fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+          pw.Text('${tr('Пристрелка')}: ${layout.sighting.fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
         ],
         if (layout.extra.isNotEmpty) ...[
           pw.SizedBox(height: 4),
-          pw.Text('${tr('Лишние')}: ${layout.extra.fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+          pw.Text('${tr('Лишние')}: ${layout.extra.fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
         ],
         pw.SizedBox(height: 16),
@@ -816,7 +819,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
           pw.SizedBox(height: 8),
           pw.Text(
               '${tr('Серия {n}', {'n': i + 1})} · '
-              '${layout.series[i].fold<double>(0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
+              '${layout.series[i].fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
               style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 2),
           pw.Table(children: [
@@ -891,11 +894,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       ..writeln(widget.exercise.label)
       ..writeln(tr('Отчёт по тренировке'));
     final counting = layout.countingShots.toList();
-    final total = counting.fold<double>(0, (a, s) => a + s.score);
+    final total = counting.fold<double>(0.0, (a, s) => a + s.score);
     buf.writeln(tr('Итог: {p}', {'p': total.toStringAsFixed(1)}));
     for (var i = 0; i < layout.series.length; i++) {
       final shots = layout.series[i];
-      final sum = shots.fold<double>(0, (a, s) => a + s.score);
+      final sum = shots.fold<double>(0.0, (a, s) => a + s.score);
       buf.writeln(tr('Серия {n}: {p}', {
         'n': i + 1,
         'p': sum.toStringAsFixed(1),
