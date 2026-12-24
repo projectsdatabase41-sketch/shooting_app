@@ -9,6 +9,8 @@ import '../i18n/i18n.dart';
 import '../models/health_plan.dart';
 import '../models/self_report.dart';
 import '../models/test_norms.dart';
+import '../models/user_test_norm.dart';
+import '../services/user_test_norm_repository.dart';
 import '../services/health_plan_repository.dart';
 import '../services/self_report_repository.dart';
 import '../services/personal_health_sync.dart';
@@ -59,6 +61,8 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
   late HealthPlanRepository _repo;
   List<HealthPlan> _plans = const [];
   List<TestResult> _tests = const [];
+  /// Отзыв: свои нормативы пользователя (приоритетнее ГТО/справочных).
+  Map<String, UserTestNorm> _norms = const {};
   List<SelfReport> _reports = const [];
 
   @override
@@ -78,6 +82,7 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
   void _reload() => setState(() {
         _plans = _repo.plans();
         _tests = _repo.tests();
+    _norms = UserTestNormRepository(_repo.db).byKind();
         _reports = SelfReportRepository(_repo.db).list();
       });
 
@@ -257,7 +262,8 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
             ),
             if (_tests.isNotEmpty) ...[
               _TestProgressCard(
-                  tests: _tests, theme: theme, cs: cs, age: age, gender: gender),
+                  tests: _tests, theme: theme, cs: cs, age: age, gender: gender,
+                  norms: _norms, onEditNorm: _editTestNorm),
               const SizedBox(height: 12),
             ],
             if (_tests.isEmpty)
@@ -297,6 +303,44 @@ class _HealthPlansScreenState extends State<HealthPlansScreen> {
       ),
     );
   }
+  Future<void> _editTestNorm(String kind, String unit) async {
+    final repo = UserTestNormRepository(_repo.db);
+    final cur = repo.byKind()[kind];
+    final val = TextEditingController(
+        text: cur == null ? '' : (cur.value == cur.value.roundToDouble() ? '${cur.value.toStringAsFixed(0)}' : '${cur.value}'));
+    final unitCtl = TextEditingController(
+        text: (cur != null && cur.unit.isNotEmpty) ? cur.unit : unit);
+    final note = TextEditingController(text: cur?.note ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Своя норма · {k}', {'k': kind})),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: val, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Значение нормы'))),
+          TextField(controller: unitCtl, decoration: InputDecoration(labelText: tr('Единица'))),
+          TextField(controller: note, decoration: InputDecoration(labelText: tr('Заметка'))),
+        ]),
+        actions: [
+          if (cur != null)
+            TextButton(
+                onPressed: () { repo.delete(kind); Navigator.pop(ctx, false); },
+                child: Text(tr('Удалить свою норму'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Отмена'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Сохранить'))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final v = double.tryParse(val.text.trim().replaceAll(',', '.'));
+      if (v != null) {
+        repo.upsert(UserTestNorm(
+            id: cur?.id ?? UserTestNormRepository.newId(),
+            kind: kind, value: v, unit: unitCtl.text.trim(), note: note.text.trim()));
+      }
+    }
+    if (mounted) setState(() { _norms = repo.byKind(); });
+  }
+
 }
 
 /// Отзыв 25 (2): окно статистики и графика по плану (открывается по нажатию
@@ -784,12 +828,16 @@ class _TestProgressCard extends StatelessWidget {
   final ColorScheme cs;
   final int? age; // лет, из профиля (birthDateOf/birthYearOf)
   final String gender; // 'm' | 'f' | '' (UserProfile.genderOf)
+  final Map<String, UserTestNorm> norms;
+  final void Function(String kind, String unit) onEditNorm;
   const _TestProgressCard(
       {required this.tests,
       required this.theme,
       required this.cs,
       required this.age,
-      required this.gender});
+      required this.gender,
+      required this.norms,
+      required this.onEditNorm});
 
   @override
   Widget build(BuildContext context) {
@@ -802,25 +850,39 @@ class _TestProgressCard extends StatelessWidget {
       final list = [...e.value]
         ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
       final last = list.last;
-      // Справочный норматив по возрасту/полу профиля (docs/test-norms.md).
-      final normLabel = age == null
-          ? null
-          : normText(kind: e.key, gender: gender, age: age!);
+      // Отзыв: приоритет — своя норма → ГТО/справочная по возрасту-полу.
+      final own = norms[e.key];
+      final normLabel = own != null
+          ? 'своя · ${own.value.toStringAsFixed(1)} ${own.unit}'.trim()
+          : (age == null
+              ? null
+              : normText(kind: e.key, gender: gender, age: age!));
       final norm = age == null
           ? null
           : normFor(kind: e.key, gender: gender, age: age!);
       // Линия нормы на графике — только если единицы совпадают (у женщин
       // «Подтягивания» — вис в секундах, а не разы).
-      final normValue =
-          norm != null && norm.unit == last.unit ? norm.referenceValue : null;
+      final normValue = own != null && (own.unit.isEmpty || own.unit == last.unit)
+          ? own.value
+          : (norm != null && norm.unit == last.unit ? norm.referenceValue : null);
       sections.add(Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text([
-          '${e.key} · ${last.value.toStringAsFixed(1)} ${last.unit}',
-          if (normLabel != null) '· норма: $normLabel',
-        ].join(' '),
-            style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+        child: Row(children: [
+          Expanded(
+            child: Text([
+              '${e.key} · ${last.value.toStringAsFixed(1)} ${last.unit}',
+              if (normLabel != null) '· норма: $normLabel',
+            ].join(' '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
+          ),
+          IconButton(
+            tooltip: tr('Своя норма'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.tune, size: 18),
+            onPressed: () => onEditNorm(e.key, last.unit),
+          ),
+        ]),
       ));
       if (list.length < 2) {
         sections.add(Text(
