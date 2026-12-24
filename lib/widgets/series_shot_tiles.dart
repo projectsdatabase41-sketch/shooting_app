@@ -176,7 +176,11 @@ class SingleShotInfo extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'x ${shot.xMm.toStringAsFixed(1)} · y ${shot.yMm.toStringAsFixed(1)} · $hour ч',
+                    tr('x {x} · y {y} · {h} ч', {
+                      'x': shot.xMm.toStringAsFixed(1),
+                      'y': shot.yMm.toStringAsFixed(1),
+                      'h': '$hour',
+                    }),
                     style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
                 ]),

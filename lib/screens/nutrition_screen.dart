@@ -832,7 +832,7 @@ class _PickDishDialog extends StatelessWidget {
                           TextButton(
                             onPressed: () => Navigator.pop(
                                 context, (dish: d, grams: g)),
-                            child: Text('${g.toStringAsFixed(0)} г'),
+                            child: Text(tr('{n} г', {'n': '${g.toStringAsFixed(0)}'})),
                           ),
                       ]),
                     ),

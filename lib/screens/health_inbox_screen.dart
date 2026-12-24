@@ -735,7 +735,7 @@ class _HealthInboxScreenState extends State<HealthInboxScreen>
               Row(children: [
                 Icon(Icons.graphic_eq, size: 16, color: cs.primary),
                 const SizedBox(width: 6),
-                Text('${(n.audioMs / 1000).toStringAsFixed(1)} с',
+                Text(tr('{n} с', {'n': '${(n.audioMs / 1000).toStringAsFixed(1)}'}),
                     style: theme.textTheme.labelSmall),
                 const SizedBox(width: 8),
                 TextButton(
@@ -1024,7 +1024,7 @@ class _NoteDialogState extends State<_NoteDialog> {
                     Icon(Icons.graphic_eq,
                         size: 18, color: Theme.of(context).colorScheme.primary),
                     const SizedBox(width: 6),
-                    Text('${_clip!.seconds.toStringAsFixed(1)} с',
+                    Text(tr('{n} с', {'n': '${_clip!.seconds.toStringAsFixed(1)}'}),
                         style: Theme.of(context).textTheme.labelSmall),
                     IconButton(
                       visualDensity: VisualDensity.compact,

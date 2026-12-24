@@ -185,7 +185,7 @@ class _TaskDraftDialogState extends State<TaskDraftDialog> {
                           size: 18,
                           color: Theme.of(context).colorScheme.primary),
                       const SizedBox(width: 6),
-                      Text('${_clip!.seconds.toStringAsFixed(1)} с',
+                      Text(tr('{n} с', {'n': '${_clip!.seconds.toStringAsFixed(1)}'}),
                           style: Theme.of(context).textTheme.labelSmall),
                       IconButton(
                         visualDensity: VisualDensity.compact,

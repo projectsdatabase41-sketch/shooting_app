@@ -370,7 +370,7 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
                         Text(_meanXyText(a),
                             style: theme.textTheme.headlineMedium?.copyWith(color: accent)),
                         const SizedBox(width: 6),
-                        Text('${_clockHour(a.meanPoint)} ч',
+                        Text(tr('{n} ч', {'n': '${_clockHour(a.meanPoint)}'}),
                             style: theme.textTheme.titleSmall
                                 ?.copyWith(color: cs.onSurfaceVariant)),
                       ]),
@@ -490,7 +490,7 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
                 child: Icon(Icons.north, size: 16, color: cs.primary),
               ),
               const SizedBox(width: 4),
-              Text(zero ? txt : '$txt · ${_clockHour(a.meanPoint)} ч',
+              Text(zero ? txt : tr('{t} · {n} ч', {'t': txt, 'n': '${_clockHour(a.meanPoint)}'}),
                   style: theme.textTheme.titleSmall?.copyWith(color: accent)),
             ],
           ),

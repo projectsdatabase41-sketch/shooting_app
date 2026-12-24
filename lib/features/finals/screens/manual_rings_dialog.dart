@@ -115,7 +115,7 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
                 min: _minGroup,
                 max: _maxR - 1,
                 divisions: math.max(1, ((_maxR - 1 - _minGroup) * 10).round()),
-                label: '${_group.toStringAsFixed(1)} мм',
+                label: tr('{n} мм', {'n': '${_group.toStringAsFixed(1)}'}),
                 onChanged: (v) => setState(() {
                   _group = v;
                   if (_flyer < _group + 1) _flyer = math.min(_maxR, _group + 1);
@@ -130,7 +130,7 @@ class _ManualRingsDialogState extends State<_ManualRingsDialog> {
                 min: math.min(_group + 1, _maxR),
                 max: _maxR,
                 divisions: math.max(1, ((_maxR - _group - 1) * 10).round()),
-                label: '${_flyer.toStringAsFixed(1)} мм',
+                label: tr('{n} мм', {'n': '${_flyer.toStringAsFixed(1)}'}),
                 onChanged: (v) => setState(() => _flyer = v),
               ),
               Text(

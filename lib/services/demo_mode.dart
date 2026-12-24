@@ -604,6 +604,10 @@ class _DemoFeedbackOverlayState extends State<DemoFeedbackOverlay> {
     var structure = false;
     // Отзыв 05.12: к отзыву нужен скриншот экрана. Снимаем до открытия
     // диалога, иначе на кадре будет сам диалог; PNG остаётся в памяти.
+    // Отзыв 33: кадр снимался слишком рано (анимации/перерисовка не успевали —
+    // скриншот обрезался) — ждём 2 секунды перед снимком.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!ctx.mounted) return;
     final shot = await DiagnosticMode.capturePng();
     if (!ctx.mounted) return;
     var attachShot = shot != null;

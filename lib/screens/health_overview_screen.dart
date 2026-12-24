@@ -403,7 +403,10 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
                   leading: const Icon(Icons.restaurant_outlined),
                   title: Text(m.description),
                   subtitle: Text(
-                      '${_df(m.occurredAt)} · ${m.kcal.toStringAsFixed(0)} ккал'
+                      tr('{d} · {k} ккал', {
+                        'd': '${_df(m.occurredAt)}',
+                        'k': '${m.kcal.toStringAsFixed(0)}',
+                      }) +
                       '${m.approximate ? ' · ≈' : ''}'),
                   onTap: () => _open(const NutritionScreen()),
                 ),

@@ -227,7 +227,7 @@ class _NetworkDiagnosticsScreenState extends State<NetworkDiagnosticsScreen> {
                     subtitle: Text(s.details, style: theme.textTheme.bodySmall),
                     trailing: s.latency == Duration.zero
                         ? null
-                        : Text('${s.latency.inMilliseconds} мс', style: theme.textTheme.labelSmall),
+                        : Text(tr('{n} мс', {'n': '${s.latency.inMilliseconds}'}), style: theme.textTheme.labelSmall),
                   ),
                 ),
               const SizedBox(height: 12),

@@ -432,7 +432,7 @@ class PdfToolsScreenState extends State<PdfToolsScreen> {
                   dense: true,
                   leading: const Icon(Icons.picture_as_pdf_outlined),
                   title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${(f.bytes.length / 1024).round()} КБ'),
+                  subtitle: Text(tr('{n} КБ', {'n': '${(f.bytes.length / 1024).round()}'})),
                 ),
             ],
             if (_message != null) ...[
