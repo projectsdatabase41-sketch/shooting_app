@@ -40,32 +40,32 @@
        «Фон» и «Рёбра» стоят рядом — это одна группа отображения, «Масса»
        переехала вниз (к редактированию деталей), качество называется
        SD/HD, шестерёнка настроек — справа. -->
-  <div class="toolbar" role="toolbar" aria-label="Управление просмотром">
-    <button id="catalog-btn" class="btn" type="button" hidden title="Каталог 3D-моделей">
+  <div class="toolbar" role="toolbar" aria-label="Управление просмотром" data-i18n-aria="Управление просмотром">
+    <button id="catalog-btn" class="btn" type="button" hidden title="Каталог 3D-моделей" data-i18n-title="Каталог 3D-моделей">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h4.5v4.5H2.5ZM9 2.5h4.5v4.5H9ZM2.5 9h4.5v4.5H2.5ZM9 9h4.5v4.5H9Z"/></svg>
-      Каталог
+      <span data-i18n="Каталог">Каталог</span>
     </button>
 
     <button id="open-btn" class="btn btn-primary" type="button">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.7l1.2 1.6h4.6A1.5 1.5 0 0 1 13.5 6v5.5A1.5 1.5 0 0 1 12 13H3.5A1.5 1.5 0 0 1 2 11.5v-7Z"/></svg>
-      Открыть STEP
+      <span data-i18n="Открыть STEP">Открыть STEP</span>
     </button>
     <input id="file-input" type="file" accept=".stp,.step,.glb,.gltf,application/step,model/gltf-binary,text/plain" hidden>
 
     <span class="sep" aria-hidden="true"></span>
 
     <!-- Группа отображения: рёбра и фон — один блок. -->
-    <span class="seg" role="group" aria-label="Отображение">
-      <button id="edges-btn" class="btn is-on" type="button" title="Показывать рёбра (E)">Рёбра</button>
-      <button id="theme-btn" class="btn" type="button" title="Светлый / тёмный фон (T)">Фон</button>
-      <button id="ruler-btn" class="btn" type="button" title="Линейка: масштаб сцены в миллиметрах (R)">Линейка</button>
+    <span class="seg" role="group" aria-label="Отображение" data-i18n-aria="Отображение">
+      <button id="edges-btn" class="btn is-on" type="button" title="Показывать рёбра (E)" data-i18n-title="Показывать рёбра (E)"><span data-i18n="Рёбра">Рёбра</span></button>
+      <button id="theme-btn" class="btn" type="button" title="Светлый / тёмный фон (T)" data-i18n-title="Светлый / тёмный фон (T)"><span data-i18n="Фон">Фон</span></button>
+      <button id="ruler-btn" class="btn" type="button" title="Линейка: масштаб сцены в миллиметрах (R)" data-i18n-title="Линейка: масштаб сцены в миллиметрах (R)"><span data-i18n="Линейка">Линейка</span></button>
     </span>
 
-    <button id="quality-btn" class="btn" type="button" hidden title="SD — быстрый черновик, HD — полная точность">SD</button>
+    <button id="quality-btn" class="btn" type="button" hidden title="SD — быстрый черновик, HD — полная точность" data-i18n-title="SD — быстрый черновик, HD — полная точность">SD</button>
 
     <span class="grow" aria-hidden="true"></span>
 
-    <button id="settings-btn" class="btn btn-icon" type="button" title="Настройки: чувствительность вращения и кэш">⚙</button>
+    <button id="settings-btn" class="btn btn-icon" type="button" title="Настройки: чувствительность вращения и кэш" data-i18n-title="Настройки: чувствительность вращения и кэш">⚙</button>
   </div>
 </header>
 
@@ -79,124 +79,124 @@
   <div id="ruler-label" class="ruler-label">—</div>
   <!-- Отзыв 24 (13): калибровка — введите, сколько миллиметров полоса
        реально занимает по настоящей линейке; масштаб запомнится. -->
-  <label class="ruler-cal" title="Сколько миллиметров полоса занимает на самом деле (по настоящей линейке)">Калибровка, мм
+  <label class="ruler-cal" title="Сколько миллиметров полоса занимает на самом деле (по настоящей линейке)" data-i18n-title="Сколько миллиметров полоса занимает на самом деле (по настоящей линейке)"><span data-i18n="Калибровка, мм">Калибровка, мм</span>
     <input id="ruler-cal-input" type="number" inputmode="decimal" step="0.1" min="0.1" placeholder="—">
   </label>
 </aside>
 
 <!-- Низ: детали модели (скрыть/показать) и масса. -->
 <aside id="bottombar" class="bottombar">
-  <div id="parts-strip" class="parts-strip" aria-label="Детали модели"></div>
+  <div id="parts-strip" class="parts-strip" aria-label="Детали модели" data-i18n-aria="Детали модели"></div>
   <div class="bottombar-line">
     <div id="info" class="info is-empty" aria-live="polite">
-      <div id="info-title" class="info-title">Модель не загружена</div>
-      <div id="info-stats" class="info-stats">Откройте .stp / .step / .glb файл</div>
+      <div id="info-title" class="info-title" data-i18n="Модель не загружена">Модель не загружена</div>
+      <div id="info-stats" class="info-stats" data-i18n="Откройте .stp / .step / .glb файл">Откройте .stp / .step / .glb файл</div>
     </div>
-    <button id="mass-btn" class="btn" type="button" hidden title="Масса и центр тяжести (M)">Масса</button>
+    <button id="mass-btn" class="btn" type="button" hidden title="Масса и центр тяжести (M)" data-i18n-title="Масса и центр тяжести (M)"><span data-i18n="Масса">Масса</span></button>
   </div>
 </aside>
 
 <aside id="mass-panel" class="mass-panel" hidden>
   <header class="mass-panel-head">
-    <div class="mass-panel-title">Масса и центр тяжести</div>
-    <button id="mass-close" class="mass-close" type="button" title="Закрыть">×</button>
+    <div class="mass-panel-title" data-i18n="Масса и центр тяжести">Масса и центр тяжести</div>
+    <button id="mass-close" class="mass-close" type="button" title="Закрыть" data-i18n-title="Закрыть">×</button>
   </header>
 
   <div class="mass-controls">
-    <label class="mass-field">Единицы
+    <label class="mass-field"><span data-i18n="Единицы">Единицы</span>
       <select id="mass-units">
-        <option value="mm" selected>мм</option>
-        <option value="cm">см</option>
-        <option value="m">м</option>
-        <option value="inch">дюйм</option>
+        <option value="mm" selected data-i18n="мм">мм</option>
+        <option value="cm" data-i18n="см">см</option>
+        <option value="m" data-i18n="м">м</option>
+        <option value="inch" data-i18n="дюйм">дюйм</option>
       </select>
     </label>
-    <label class="mass-field" id="mass-contrast-field" hidden>Контраст
+    <label class="mass-field" id="mass-contrast-field" hidden><span data-i18n="Контраст">Контраст</span>
       <input type="range" id="mass-contrast" min="0.2" max="4" step="0.1" value="1.2">
     </label>
-    <label class="mass-field" id="mass-opacity-field" hidden>Прозрачность
+    <label class="mass-field" id="mass-opacity-field" hidden><span data-i18n="Прозрачность">Прозрачность</span>
       <input type="range" id="mass-opacity" min="0.05" max="1" step="0.05" value="0.85">
       <output id="mass-opacity-out">85%</output>
     </label>
-    <label class="mass-field" id="mass-fill-field" hidden>Заливка
+    <label class="mass-field" id="mass-fill-field" hidden><span data-i18n="Заливка">Заливка</span>
       <input type="range" id="mass-fill" min="0" max="1" step="0.05" value="0.35">
       <output id="mass-fill-out">35%</output>
     </label>
-    <button id="mass-solid" class="btn mass-solid" type="button" hidden title="Заполнить деталь целиком: зазор 0 и полная заливка">Сплошная заливка</button>
-    <label class="mass-field">Вид
+    <button id="mass-solid" class="btn mass-solid" type="button" hidden title="Заполнить деталь целиком: зазор 0 и полная заливка" data-i18n-title="Заполнить деталь целиком: зазор 0 и полная заливка"><span data-i18n="Сплошная заливка">Сплошная заливка</span></button>
+    <label class="mass-field"><span data-i18n="Вид">Вид</span>
       <select id="mass-view">
-        <option value="off" selected>Обычный</option>
-        <option value="cloud">Дым (объём)</option>
-        <option value="points">Частицы (объём)</option>
-        <option value="walls">Стенки (прозрачность)</option>
+        <option value="off" selected data-i18n="Обычный">Обычный</option>
+        <option value="cloud" data-i18n="Дым (объём)">Дым (объём)</option>
+        <option value="points" data-i18n="Частицы (объём)">Частицы (объём)</option>
+        <option value="walls" data-i18n="Стенки (прозрачность)">Стенки (прозрачность)</option>
       </select>
     </label>
   </div>
 
   <div id="mass-note" class="mass-note" hidden></div>
   <div id="mass-legend" class="mass-legend" hidden>
-    <span>мало массы</span>
+    <span data-i18n="мало массы">мало массы</span>
     <span class="mass-legend-bar"></span>
-    <span>много массы</span>
+    <span data-i18n="много массы">много массы</span>
     <div id="mass-legend-text" class="mass-legend-text"></div>
   </div>
   <div id="mass-table" class="mass-table"></div>
   <div id="mass-totals" class="mass-totals"></div>
 
   <footer class="mass-panel-foot">
-    <button id="mass-copy" class="btn" type="button">Скопировать отчёт</button>
+    <button id="mass-copy" class="btn" type="button"><span data-i18n="Скопировать отчёт">Скопировать отчёт</span></button>
   </footer>
 </aside>
 
 <div class="hint">
-  <span><b>ЛКМ</b> — вращать</span>
-  <span><b>ПКМ / wheel‑клик</b> — панорама</span>
-  <span><b>Колесо</b> — масштаб</span>
+  <span><b data-i18n="ЛКМ">ЛКМ</b><span data-i18n=" — вращать"> — вращать</span></span>
+  <span><b data-i18n="ПКМ / wheel‑клик">ПКМ / wheel‑клик</b><span data-i18n=" — панорама"> — панорама</span></span>
+  <span><b data-i18n="Колесо">Колесо</b><span data-i18n=" — масштаб"> — масштаб</span></span>
 </div>
 
 <div id="empty" class="empty">
   <div class="empty-card">
-    <div class="empty-title">Откройте STEP‑файл</div>
-    <div id="empty-sub" class="empty-sub">Кнопка «Открыть STEP» или перетащите файл (.stp / .step / .glb) — всё обрабатывается локально, на устройстве</div>
+    <div class="empty-title" data-i18n="Откройте STEP‑файл">Откройте STEP‑файл</div>
+    <div id="empty-sub" class="empty-sub" data-i18n="Кнопка «Открыть STEP» или перетащите файл (.stp / .step / .glb) — всё обрабатывается локально, на устройстве">Кнопка «Открыть STEP» или перетащите файл (.stp / .step / .glb) — всё обрабатывается локально, на устройстве</div>
   </div>
 </div>
 
 <div id="overlay" class="overlay" hidden>
   <div class="overlay-box">
     <div class="overlay-n" aria-hidden="true">N</div>
-    <div id="overlay-text" class="overlay-text">Читаю STEP…</div>
+    <div id="overlay-text" class="overlay-text" data-i18n="Читаю STEP…">Читаю STEP…</div>
     <div id="overlay-tip" class="overlay-tip"></div>
     <div id="overlay-sub" class="overlay-sub"></div>
   </div>
 </div>
 
 <aside id="settings-panel" class="settings-panel" hidden>
-  <div class="settings-title">Чувствительность мыши</div>
-  <label class="settings-row">Вращение
+  <div class="settings-title" data-i18n="Чувствительность мыши">Чувствительность мыши</div>
+  <label class="settings-row"><span data-i18n="Вращение">Вращение</span>
     <input type="range" id="sensitivity-rotate" min="0.2" max="2.5" step="0.05" value="1">
     <output id="sensitivity-rotate-out">1.0</output>
   </label>
-  <label class="settings-row">Панорама
+  <label class="settings-row"><span data-i18n="Панорама">Панорама</span>
     <input type="range" id="sensitivity-pan" min="0.2" max="2.5" step="0.05" value="1">
     <output id="sensitivity-pan-out">1.0</output>
   </label>
-  <label class="settings-row">Зум
+  <label class="settings-row"><span data-i18n="Зум">Зум</span>
     <input type="range" id="sensitivity-zoom" min="0.2" max="2.5" step="0.05" value="1">
     <output id="sensitivity-zoom-out">1.0</output>
   </label>
   <div class="settings-actions">
-    <button id="sensitivity-reset" class="btn" type="button">Сбросить</button>
+    <button id="sensitivity-reset" class="btn" type="button"><span data-i18n="Сбросить">Сбросить</span></button>
   </div>
-  <div class="settings-title">Кэш геометрии</div>
+  <div class="settings-title" data-i18n="Кэш геометрии">Кэш геометрии</div>
   <div class="settings-row settings-row-cache">
-    <span id="cache-info">пусто</span>
-    <button id="cache-clear" class="btn" type="button">Очистить</button>
+    <span id="cache-info" data-i18n="пусто">пусто</span>
+    <button id="cache-clear" class="btn" type="button"><span data-i18n="Очистить">Очистить</span></button>
   </div>
 </aside>
 
 <div id="toast" class="toast" hidden></div>
 
-<div id="drop-hint" class="drop-hint"><div>Отпустите файл, чтобы открыть</div></div>
+<div id="drop-hint" class="drop-hint"><div data-i18n="Отпустите файл, чтобы открыть">Отпустите файл, чтобы открыть</div></div>
 
 <script src="./vendor/occt-import-js.js"></script>
 <script type="module" src="./app.js"></script>

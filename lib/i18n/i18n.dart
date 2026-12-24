@@ -41,6 +41,10 @@ class I18n {
   /// Текущий язык интерфейса ('ru', 'en', …).
   static String get code => _code;
 
+  /// Полный словарь текущего языка (ключ — русский текст, значение — перевод).
+  /// Пустой для русского языка и пока не загруженного словаря.
+  static Map<String, String> get dict => Map.unmodifiable(_dict);
+
   /// Подгрузить словарь под выбор пользователя (null — язык устройства).
   static Future<void> apply(LocalDbService db, String? localeCode) async {
     final code = localeCode ?? PlatformDispatcher.instance.locale.languageCode;

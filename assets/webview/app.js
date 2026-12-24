@@ -26,6 +26,38 @@ const MAX_EDGE_FLOATS = 9_000_000;
 const MAX_EDGE_TRIS = 2_500_000;
 const MAX_FILE_BYTES = 220 * 1024 * 1024;
 
+/* ------------------------------------------------------------------ */
+/* Локализация UI: Dart передаёт карту «русская строка → перевод»      */
+/* через window.NexusViewer.setTranslations(). Элементы с data-i18n    */
+/* (текст), data-i18n-title (title), data-i18n-aria (aria-label)       */
+/* переключаются при применении карты. Динамические строки в JS        */
+/* проходят через t().                                                 */
+/* ------------------------------------------------------------------ */
+
+let __translations = {};
+
+function t(ru) {
+  return __translations[ru] || ru;
+}
+
+function applyTranslations() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const ru = el.getAttribute('data-i18n');
+    const tr = __translations[ru];
+    if (tr) el.textContent = tr;
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const ru = el.getAttribute('data-i18n-title');
+    const tr = __translations[ru];
+    if (tr) el.setAttribute('title', tr);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const ru = el.getAttribute('data-i18n-aria');
+    const tr = __translations[ru];
+    if (tr) el.setAttribute('aria-label', tr);
+  });
+}
+
 // Две темы 3D-сцены: тёмная под светлые детали, светлая под тёмные (например, чёрный анодированный металл).
 const THEMES = {
   dark: { bg: 0x0a0d12, gridCenter: 0x3d4f6b, gridLine: 0x232d3c },
@@ -1101,7 +1133,7 @@ const LOADING_TIPS = [
   'Упрощаю сетку для быстрого показа…',
   'Тяжёлая сборка — это нормально, ждём до 4 минут…',
   'Почти готово: собираю сцену…',
-];
+].map((s) => s); // переведём при показе через t()
 let overlayTipTimer = 0;
 let overlayTipIndex = 0;
 
@@ -1109,13 +1141,13 @@ function startOverlayTips() {
   const tipEl = document.getElementById('overlay-tip');
   if (!tipEl) return;
   overlayTipIndex = 0;
-  tipEl.textContent = LOADING_TIPS[0];
+  tipEl.textContent = t(LOADING_TIPS[0]);
   clearInterval(overlayTipTimer);
   // Отзыв владельца 26.11: подсказки меняются раз в 10 секунд, чтобы при
   // тяжёлом файле не казалось, что приложение зависло.
   overlayTipTimer = setInterval(() => {
     overlayTipIndex = (overlayTipIndex + 1) % LOADING_TIPS.length;
-    tipEl.textContent = LOADING_TIPS[overlayTipIndex];
+    tipEl.textContent = t(LOADING_TIPS[overlayTipIndex]);
   }, 10000);
 }
 
@@ -1125,7 +1157,7 @@ function stopOverlayTips() {
 }
 
 function showOverlay(text, sub) {
-  dom.overlayText.textContent = text || '';
+  dom.overlayText.textContent = text ? t(text) : '';
   dom.overlaySub.textContent = sub || '';
   dom.overlay.hidden = false;
   startOverlayTips();
@@ -1144,11 +1176,11 @@ let elapsedLabel = '';
 function startElapsed(label, bytes) {
   elapsedLabel = label;
   elapsedStart = performance.now();
-  showOverlay(label, formatBytes(bytes));
+  showOverlay(t(label), formatBytes(bytes));
   stopElapsed(false);
   elapsedTimer = setInterval(() => {
     const seconds = (performance.now() - elapsedStart) / 1000;
-    dom.overlaySub.textContent = `${formatBytes(bytes)} · ${seconds.toFixed(0)} с`;
+    dom.overlaySub.textContent = `${formatBytes(bytes)} · ${seconds.toFixed(0)} ${t('с')}`;
   }, 250);
 }
 
@@ -1163,7 +1195,7 @@ function stopElapsed(clearSub = true) {
 let toastTimer = 0;
 
 function showToast(message) {
-  dom.toast.textContent = message;
+  dom.toast.textContent = t(message);
   dom.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -1231,7 +1263,7 @@ function setRuler(on) {
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
   // Google Диске), ни время генерации. Только состав модели.
-  dom.infoTitle.textContent = state.parts ? 'Модель загружена' : 'Модель не загружена';
+  dom.infoTitle.textContent = t(state.parts ? 'Модель загружена' : 'Модель не загружена');
   dom.infoTitle.title = '';
 
   const parts = formatNumber(state.parts);
@@ -1239,20 +1271,20 @@ function updateInfo(elapsedMs) {
   const box = state.bbox;
   if (box && !box.isEmpty()) {
     const s = box.getSize(new THREE.Vector3());
-    dims = ` · габарит ${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)}`;
+    dims = ` · ${t('габарит')} ${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)}`;
   }
 
   let extra = '';
   if (state.modelKind === 'step') {
     extra += state.quality === 'draft' ? ' · SD' : ' · HD';
-    if (state.cacheHit) extra += ' · из кэша';
+    if (state.cacheHit) extra += ` · ${t('из кэша')}`;
   }
 
   // Отзыв 12: вместо числа треугольников — габаритные размеры модели (число
   // треугольников человеку ничего не говорит о размере детали).
   dom.infoStats.textContent = state.parts
-    ? `${parts} деталей${dims}${extra}`
-    : 'Откройте .stp / .step / .glb файл';
+    ? `${parts} ${t('деталей')}${dims}${extra}`
+    : t('Откройте .stp / .step / .glb файл');
   dom.info.classList.remove('is-empty');
   buildPartsStrip();
 }
@@ -1274,14 +1306,15 @@ function buildPartsStrip() {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'part-chip' + (hidden ? ' is-hidden' : '');
-    chip.title = mesh.name || `Деталь ${index + 1}`;
-    chip.textContent = `${hidden ? '◌' : '◉'} ${mesh.name || `Деталь ${index + 1}`}`;
+    const partLabel = mesh.name || (t('Деталь') + ' ' + (index + 1));
+    chip.title = partLabel;
+    chip.textContent = `${hidden ? '◌' : '◉'} ${partLabel}`;
     // Отзыв 12: у детали нужны габариты, а не число треугольников.
     if (mesh.geometry && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const bb = mesh.geometry && mesh.geometry.boundingBox;
     if (bb && !bb.isEmpty()) {
       const s = bb.getSize(new THREE.Vector3());
-      const size = `${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)} мм`;
+      const size = `${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)} ${t('мм')}`;
       chip.title = `${chip.title} · ${size}`;
       const sizeEl = document.createElement('span');
       sizeEl.className = 'part-size';
@@ -1854,6 +1887,13 @@ window.NexusViewer = {
     loadUrl(url.trim(), name || undefined);
     return true;
   },
+
+  /** Карта переводов «русская строка → перевод» от Dart (словарь I18n):
+   * запоминает её и сразу переключает data-i18n-элементы (applyTranslations). */
+  setTranslations: (map) => {
+    __translations = map && typeof map === 'object' ? map : {};
+    applyTranslations();
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -1865,7 +1905,12 @@ window.NexusViewer = {
 // поэтому подсказку о «примерах» в этой сборке тоже убираем.)
 if (window.matchMedia && window.matchMedia('(hover: none)').matches) {
   const sub = document.getElementById('empty-sub');
-  if (sub) sub.textContent = 'Нажмите «Открыть STEP» — файл обрабатывается локально, на устройстве';
+  if (sub) {
+    // data-i18n продублирован вместе с текстом: иначе applyTranslations()
+    // (вызов setTranslations от Dart) вернёт десктопную подсказку из index.html.
+    sub.setAttribute('data-i18n', 'Нажмите «Открыть STEP» — файл обрабатывается локально, на устройстве');
+    sub.textContent = t('Нажмите «Открыть STEP» — файл обрабатывается локально, на устройстве');
+  }
 }
 
 const params = new URLSearchParams(window.location.search);

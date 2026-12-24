@@ -145,6 +145,12 @@ class _ViewerState extends State<_Viewer> {
           onLoadStop: (controller, url) {
             _controller = controller;
             _pageReady = true;
+            // Отзыв 34: переводы интерфейса 3D-вьюера (data-i18n / t()).
+            final i18nDict = I18n.dict;
+            if (i18nDict.isNotEmpty) {
+              controller.evaluateJavascript(
+                  source: 'window.NexusViewer && window.NexusViewer.setTranslations ? window.NexusViewer.setTranslations(${jsonEncode(i18nDict)}) : null');
+            }
             // Отдаём мост экрану: с этого момента доступны
             // `NexusViewer.load/edges/mass/display/openFile`.
             widget.onJs?.call(StepViewerJs(
