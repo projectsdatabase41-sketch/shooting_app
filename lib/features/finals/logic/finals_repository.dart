@@ -53,46 +53,60 @@ class FinalsRepository {
 }
 
 /// Настройки финалов (в локальной базе).
+///
+/// Параметр `role` включает индивидуальные настройки роли ('host', 'athlete',
+/// 'coach', 'helper', 'spectator', 'chief'): ключ `= ${base}_$role`
+/// (например `finals_voice_spectator`). Если ключа роли ещё нет, при чтении
+/// берётся общий ключ — так настройки хоста из лобби наследуются, пока роль
+/// их не переопределила своими переключателями. Вызовы без `role` работают
+/// как раньше — с общим ключом.
 class FinalsPrefs {
   FinalsPrefs._();
   static const _kLayout = 'finals_layout';
+  static const _kVoice = 'finals_voice';
+  static const _kVoiceAll = 'finals_voice_all';
+
+  static String _key(String base, String role) => role.isEmpty ? base : '${base}_$role';
+
+  /// Значение ключа; при непустом [role] и отсутствии ключа роли — общий ключ.
+  static String? _read(LocalDbService db, String base, String role) {
+    final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_key(base, role)]);
+    if (rows.isNotEmpty) return '${rows.first['hex']}';
+    if (role.isNotEmpty) {
+      final common = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [base]);
+      if (common.isNotEmpty) return '${common.first['hex']}';
+    }
+    return null;
+  }
 
   /// 'classic' — мишень сверху, боты сеткой; 'side' — рядом с большой мишенью
   /// три мишени ботов, остальные рядами по три.
-  static String layout(LocalDbService db) {
-    final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_kLayout]);
-    final v = rows.isEmpty ? '' : '${rows.first['hex']}';
+  static String layout(LocalDbService db, {String role = ''}) {
+    final v = _read(db, _kLayout, role) ?? '';
     return (v == 'side' || v == 'table') ? v : 'classic';
   }
 
-  static const _kVoice = 'finals_voice';
-
   /// Озвучка рейтингов диктором (по умолчанию включена).
-  static bool voice(LocalDbService db) {
-    final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_kVoice]);
-    return rows.isEmpty || '${rows.first['hex']}' != '0';
+  static bool voice(LocalDbService db, {String role = ''}) {
+    final v = _read(db, _kVoice, role);
+    return v == null || v != '0';
   }
-
-  static const _kVoiceAll = 'finals_voice_all';
 
   /// Озвучка у всех участников (иначе — только у ведущего или, если он стреляет сам, у главного жюри).
-  static bool voiceAll(LocalDbService db) {
-    final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_kVoiceAll]);
-    return rows.isNotEmpty && '${rows.first['hex']}' == '1';
-  }
+  static bool voiceAll(LocalDbService db, {String role = ''}) => _read(db, _kVoiceAll, role) == '1';
 
-  static void setVoiceAll(LocalDbService db, bool v) => db.db.execute(
+  static void setVoiceAll(LocalDbService db, bool v, {String role = ''}) => db.db.execute(
         'INSERT INTO color_prefs (key, hex) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
-        [_kVoiceAll, v ? '1' : '0'],
+        [_key(_kVoiceAll, role), v ? '1' : '0'],
       );
 
-  static void setVoice(LocalDbService db, bool v) => db.db.execute(
+  static void setVoice(LocalDbService db, bool v, {String role = ''}) => db.db.execute(
         'INSERT INTO color_prefs (key, hex) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
-        [_kVoice, v ? '1' : '0'],
+        [_key(_kVoice, role), v ? '1' : '0'],
       );
 
-  static void setLayout(LocalDbService db, String v) => db.db.execute(
+  static void setLayout(LocalDbService db, String v, {String role = ''}) => db.db.execute(
         'INSERT INTO color_prefs (key, hex) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
-        [_kLayout, v],
+        [_key(_kLayout, role), v],
       );
 }

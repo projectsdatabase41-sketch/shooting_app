@@ -1402,7 +1402,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
   @override
   void initState() {
     super.initState();
-    c.voiceAll = FinalsPrefs.voiceAll(widget.store.db);
+    c.voiceAll = FinalsPrefs.voiceAll(widget.store.db, role: 'host');
     // Ведущий стреляет сам и есть жюри — говорит главный из жюри, у ведущего тишина.
     c.hostSilent = widget.hostCompetitorId != null && widget.members.any((m) => m.role == FinalsRole.coach && m.status == 'accepted');
     c.addListener(_onChange);
@@ -1507,7 +1507,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
         // пункт 7): на стрельбище фраза диктора на каждый смайлик мешает
         // командам. Обычно смайлик просто всплывает на экране.
         if (DiagnosticMode.enabled &&
-            FinalsPrefs.voice(widget.store.db) &&
+            FinalsPrefs.voice(widget.store.db, role: 'host') &&
             !c.announcing &&
             DateTime.now().isAfter(_quietUntil)) {
           FinalsAnnouncer.speak(CheerFeed.kinds[kind]!.$2, queue: true);
@@ -1532,7 +1532,7 @@ class _FinalHostScreenState extends State<FinalHostScreen> {
 
   void _onChange() {
     if (!mounted) return;
-    if (FinalsPrefs.voice(widget.store.db) && (!c.hostSilent || c.voiceAll)) {
+    if (FinalsPrefs.voice(widget.store.db, role: 'host') && (!c.hostSilent || c.voiceAll)) {
       final cmd = _phaseVoice.update(c.phase.name,
           secondsLeft: c.secondsLeft, announcing: c.announcing);
       if (cmd != null) _quietUntil = DateTime.now().add(const Duration(seconds: 4));
@@ -1775,11 +1775,17 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
   final _cheers = CheerFeed();
   final _audience = AudienceFeed();
   bool _saved = false;
+  // Свои настройки финала по роли гостя (отзыв 34): главный судья — роль 'chief'.
+  String get _prefsRole => widget.member.chief ? 'chief' : widget.member.role.name;
+  bool _voice = true;
+  bool _voiceAll = false;
 
   @override
   void initState() {
     super.initState();
     _db = context.read<AppDataStore>().db;
+    _voice = FinalsPrefs.voice(_db, role: _prefsRole);
+    _voiceAll = FinalsPrefs.voiceAll(_db, role: _prefsRole);
     _join();
   }
 
@@ -1906,6 +1912,34 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
     _join();
   }
 
+  /// Свои настройки финала по роли гостя: сохраняются per-role и действуют
+  /// только на этом устройстве (отзыв 34).
+  Future<void> _settingsMenu() => showGlassSheet<void>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SwitchListTile(
+              title: Text(tr('Озвучка рейтингов')),
+              subtitle: Text(tr('Диктор голосом телефона после каждой серии и выстрела')),
+              value: _voice,
+              onChanged: (v) {
+                setState(() => _voice = v);
+                FinalsPrefs.setVoice(_db, v, role: _prefsRole);
+              },
+            ),
+            SwitchListTile(
+              title: Text(tr('Озвучка у всех участников')),
+              subtitle: Text(tr('Говорить даже если ведущий выключил озвучку у всех')),
+              value: _voiceAll,
+              onChanged: (v) {
+                setState(() => _voiceAll = v);
+                FinalsPrefs.setVoiceAll(_db, v, role: _prefsRole);
+              },
+            ),
+          ]),
+        ),
+      );
+
   Future<void> _stopBridge() async {
     _pinnedLink?.close();
     _pinnedLink = null;
@@ -1980,8 +2014,12 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
         final snap = _guest?.snapshot;
         if (snap != null) {
           final db = context.read<AppDataStore>().db;
-          // Говорит ведущий; у гостя — только если включено «у всех» или он главный из жюри, а ведущий молчит.
-          final speak = FinalsPrefs.voice(db) && (snap.data['vm'] == 'all' || (snap.data['hs'] == true && widget.member.role == FinalsRole.coach && snap.data['ch'] == FinalsInviteBook.hint(widget.member.userId)));
+          // Говорит ведущий; у гостя — по своим настройкам роли: если включено «у всех»
+          // (у него или у ведущего) или он главный из жюри, а ведущий молчит.
+          final speak = FinalsPrefs.voice(db, role: _prefsRole) &&
+              (FinalsPrefs.voiceAll(db, role: _prefsRole) ||
+                  snap.data['vm'] == 'all' ||
+                  (snap.data['hs'] == true && widget.member.role == FinalsRole.coach && snap.data['ch'] == FinalsInviteBook.hint(widget.member.userId)));
           final announcing = snap.phase == 'loading' && snap.secondsLeft > 5;
           final cmd = _phaseVoice.update(snap.phase, secondsLeft: snap.secondsLeft, announcing: announcing);
           final text = _tracker.update(
@@ -2071,6 +2109,11 @@ class _FinalGuestScreenState extends State<FinalGuestScreen> {
       audience: _audience,
       onChat: role == FinalsRole.spectator ? (t) => g?.chat(t) : null,
       extraActions: [
+        IconButton(
+          tooltip: tr('Настройки'),
+          icon: const Icon(Icons.tune_outlined),
+          onPressed: _settingsMenu,
+        ),
         if (FinalsBle.supported)
           IconButton(
             tooltip: tr('Связь'),
