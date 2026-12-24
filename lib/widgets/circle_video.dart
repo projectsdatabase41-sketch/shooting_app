@@ -49,6 +49,16 @@ class _CircleVideoState extends State<CircleVideo>
   void didUpdateWidget(CircleVideo old) {
     super.didUpdateWidget(old);
     _syncPulse();
+    // Файл дочитался (poster появился, а кадра ещё нет) — подгружаем
+    // превью сами, чтобы после скачивания картинка появилась без
+    // перезахода в чат (отзыв 34).
+    if (widget.poster &&
+        !old.poster &&
+        _c == null &&
+        !EconomyMode.on &&
+        _posters < 4) {
+      _loadPoster();
+    }
   }
 
   @override

@@ -819,30 +819,84 @@ class ChatSyncService {
         }
 
         final clientId = '${row['client_message_id']}';
-        if (repo.existsByClientId(clientId)) {
-          doneIds.add('${row['id']}'); // уже приняли раньше, просто дочистим строку
-          continue;
-        }
-
         final type = ChatMessageType.values.firstWhere(
           (t) => t.name == rawType,
           orElse: () => ChatMessageType.text,
         );
-        String? attachmentBase64;
-        String? blockedNote;
         final path = row['attachment_path'] as String?;
         // drive_file_id — большое вложение: строка приезжает сразу, а
         // сам файл получатель скачивает позже вручную (кнопка
         // "Скачать" в чате, см. `downloadLargeAttachment`) — тянуть
         // гигабайты прямо тут, при обычном опросе, нельзя.
         final driveFileId = row['drive_file_id'] as String?;
+        if (repo.existsByClientId(clientId)) {
+          // Сообщение уже в истории. Если у него вложение ещё не скачалось
+          // (раньше осталась заглушка «Загрузка…», см. ниже) — пробуем
+          // забрать файл снова; серверную строку стираем только после
+          // успешной загрузки, иначе вложение потеряется.
+          final existing = repo.byClientId(threadId, clientId);
+          final pending = existing != null &&
+              path != null &&
+              _attachmentTypes.contains(type) &&
+              existing.attachmentBase64 == null &&
+              existing.attachmentLocalPath == null;
+          if (pending) {
+            final bytes = await _downloadAttachment(path, token, client);
+            final expected = (row['attachment_size'] as num?)?.toInt();
+            if (bytes != null &&
+                (expected == null || expected <= 0 || bytes.length == expected)) {
+              final verdict = AttachmentGuard.check(
+                  Uint8List.fromList(bytes), '${row['attachment_name'] ?? 'file'}');
+              if (verdict.ok) {
+                repo.updateAttachmentBase64(existing.id, base64Encode(bytes));
+                if (groupId == null) await _deleteAttachment(path, token, client);
+                added++; // заглушка в чате станет обычным вложением
+              }
+              doneIds.add('${row['id']}');
+            }
+            // не скачалось или не целиком — строка остаётся на сервере,
+            // попробуем в следующий опрос
+            continue;
+          }
+          doneIds.add('${row['id']}'); // уже приняли раньше, просто дочистим строку
+          continue;
+        }
+
+        String? attachmentBase64;
+        String? blockedNote;
         if (type != ChatMessageType.text && path != null) {
           final bytes = await _downloadAttachment(path, token, client);
-          if (bytes == null) continue; // не скачалось — попробуем в следующий опрос, строку не трогаем
-          // Файл пришёл не целиком (оборвалась загрузка отправителя или скачивание) —
-          // не принимаем «пустое» вложение, заберём целым в следующий опрос.
+          // Файл пришёл не целиком (оборвалась загрузка отправителя или
+          // скачивание) — не принимаем «пустое» вложение.
           final expected = (row['attachment_size'] as num?)?.toInt();
-          if (expected != null && expected > 0 && bytes.length != expected) continue;
+          if (bytes == null ||
+              (expected != null && expected > 0 && bytes.length != expected)) {
+            // Не теряем сообщение: кладём в чат заглушку с метаданными
+            // («Загрузка…»), а серверную строку оставляем нетронутой —
+            // в следующий опрос файл догрузится сам и заглушка станет
+            // обычным вложением (отзыв 34: «видно в пуше, а в чате нет»).
+            repo.addMessage(ChatMessage(
+              id: _uuid.v4(),
+              clientMessageId: clientId,
+              contactId: threadId,
+              senderId: groupId == null ? null : senderId,
+              direction: ChatMessageDirection.incoming,
+              status: ChatMessageStatus.delivered,
+              type: type,
+              text: row['text'] as String?,
+              attachmentName: row['attachment_name'] as String?,
+              attachmentMime: row['attachment_mime'] as String?,
+              attachmentSize: expected,
+              replyToClientMessageId: row['reply_to_client_message_id'] as String?,
+              replyToPreview: row['reply_to_preview'] as String?,
+              downloadAllowed:
+                  row['download_allowed'] == null || row['download_allowed'] == true,
+              createdAt:
+                  DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
+            ));
+            added++;
+            continue; // строка НЕ в doneIds — догрузим в следующий опрос
+          }
           // Защитный фильтр: опасный файл не сохраняем, вместо него — пометка.
           final verdict = AttachmentGuard.check(
               Uint8List.fromList(bytes), '${row['attachment_name'] ?? 'file'}');

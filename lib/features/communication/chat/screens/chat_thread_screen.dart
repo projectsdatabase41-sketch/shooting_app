@@ -401,6 +401,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     PushService.incomingPing.addListener(_onPushPing);
     WidgetsBinding.instance.addObserver(this);
     widget.prefs.addListener(_onPrefsChanged);
+    ChatMessagesRepository.historyVersion.addListener(_onHistoryVersion);
     webSetActiveChat(_contact.id);
     _reactions = widget.repo.reactionsForContact(_contact.id);
     _saved = widget.repo.savedFor(_contact.id);
@@ -577,6 +578,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     WidgetsBinding.instance.removeObserver(this);
     webSetActiveChat(null);
     widget.prefs.removeListener(_onPrefsChanged);
+    ChatMessagesRepository.historyVersion.removeListener(_onHistoryVersion);
+    _repoReloadTimer?.cancel();
     _pollLoop?.stop();
     _stopLive();
     _flushTranslations?.cancel();
@@ -1301,6 +1304,22 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
 
   /// Большие вложения, которые сейчас скачиваются с сервера.
   final Set<String> _downloading = {};
+
+  /// Debounce перерисовки по `ChatMessagesRepository.historyVersion`:
+  /// опрос/загрузка вложения могут дёргать(repo) пачкой — лента
+  /// перестраивается один раз, а не на каждое изменение (отзыв 34).
+  Timer? _repoReloadTimer;
+
+  /// История изменилась в любом экземпляре репозитория (новое сообщение,
+  /// вложение докачалось, статус, реакция) — обновляем ленту сами,
+  /// без перезахода в чат.
+  void _onHistoryVersion() {
+    if (!mounted) return;
+    _repoReloadTimer?.cancel();
+    _repoReloadTimer = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) _reload();
+    });
+  }
 
   /// Нажатие на ярлык файла: открывает его внутри приложения. Файл с
   /// сервера (большой) при первом нажатии скачивается незаметно — без

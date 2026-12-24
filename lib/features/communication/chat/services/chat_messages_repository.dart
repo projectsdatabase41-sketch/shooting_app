@@ -11,6 +11,16 @@ class ChatMessagesRepository {
   /// Сколько всего непрочитанных входящих — для значка на вкладке мессенджера.
   static final totalUnread = ValueNotifier<int>(0);
 
+  /// Версия истории: инкрементируется при любом изменении сообщений
+  /// (добавление, статус, появление вложения, реакция и т.п.). Статическая —
+  /// чтобы разные экземпляры репозитория (экран чата, фоновый опрос,
+  /// backup) делили одно уведомление: открытый экран слушает его и
+  /// перерисовывает ленту сам, без перезахода (отзыв 34).
+  static final historyVersion = ValueNotifier<int>(0);
+
+  /// Заметить изменение истории — зовётся из каждого мутирующего метода.
+  static void _touch() => historyVersion.value = historyVersion.value + 1;
+
   final LocalDbService db;
   ChatMessagesRepository(this.db);
 
@@ -174,11 +184,13 @@ class ChatMessagesRepository {
       ],
     );
     if (m.direction == ChatMessageDirection.incoming) refreshTotalUnread();
+    _touch();
   }
 
   void updateStatus(String id, ChatMessageStatus status) {
     db.db.execute('UPDATE chat_local_messages SET status = ? WHERE id = ?',
         [status.name, id]);
+    _touch();
   }
 
   /// После успешной загрузки большого вложения на Drive — записать
@@ -187,6 +199,7 @@ class ChatMessagesRepository {
     db.db.execute(
         'UPDATE chat_local_messages SET drive_file_id = ? WHERE id = ?',
         [driveFileId, id]);
+    _touch();
   }
 
   /// После скачивания большого вложения получателем — путь к файлу НА
@@ -195,6 +208,16 @@ class ChatMessagesRepository {
     db.db.execute(
         'UPDATE chat_local_messages SET attachment_local_path = ? WHERE id = ?',
         [path, id]);
+    _touch();
+  }
+
+  /// После успешного доигрыша вложения, которое раньше не скачалось
+  /// (сообщение уже висит в чате заглушкой — см. `pollIncoming`).
+  void updateAttachmentBase64(String id, String base64) {
+    db.db.execute(
+        'UPDATE chat_local_messages SET attachment_base64 = ? WHERE id = ?',
+        [base64, id]);
+    _touch();
   }
 
   /// "Иду"/отмена вызова (см. `ChatSyncService.acknowledgeCall`/`cancelCall`) —
@@ -203,6 +226,7 @@ class ChatMessagesRepository {
   void updateCallStatus(String id, String status) {
     db.db.execute('UPDATE chat_local_messages SET call_status = ? WHERE id = ?',
         [status, id]);
+    _touch();
   }
 
   /// Находит локальное сообщение этой переписки по `client_message_id` —
@@ -222,11 +246,13 @@ class ChatMessagesRepository {
     db.db.execute(
         'UPDATE chat_local_messages SET text = ?, edited = 1 WHERE id = ?',
         [text, id]);
+    _touch();
   }
 
   void deleteMessage(String id) {
     db.db.execute('DELETE FROM chat_local_messages WHERE id = ?', [id]);
     refreshTotalUnread();
+    _touch();
   }
 
   /// Ставит реакцию человека на сообщение; [emoji] == null — снять.
@@ -240,6 +266,7 @@ class ChatMessagesRepository {
           'ON CONFLICT(client_message_id, user_id) DO UPDATE SET emoji = excluded.emoji',
           [clientMessageId, userId, emoji]);
     }
+    _touch();
   }
 
   /// Сообщения диалога, вложение которых уже сохранено в папку Nexus.
@@ -251,8 +278,12 @@ class ChatMessagesRepository {
           r['id'] as String
       };
 
-  void markSaved(String clientMessageId) => db.db.execute(
-      'INSERT OR IGNORE INTO chat_saved_attachments (client_message_id) VALUES (?)', [clientMessageId]);
+  void markSaved(String clientMessageId) {
+    db.db.execute(
+        'INSERT OR IGNORE INTO chat_saved_attachments (client_message_id) VALUES (?)',
+        [clientMessageId]);
+    _touch();
+  }
 
   /// Реакции сообщений диалога: client_message_id -> (user_id -> emoji).
   Map<String, Map<String, String>> reactionsForContact(String contactId) {
@@ -321,6 +352,7 @@ class ChatMessagesRepository {
         [contactId, id],
       );
     }
+    if (clientIds.isNotEmpty) _touch();
   }
 
   bool existsByClientId(String clientMessageId) {

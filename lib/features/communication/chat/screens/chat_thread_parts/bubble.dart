@@ -125,6 +125,14 @@ class _Bubble extends StatelessWidget {
         _ => Icons.campaign_outlined,
       };
 
+  /// Иконка заглушки «Загрузка…» по типу вложения.
+  static IconData _pendingIcon(ChatMessageType t) => switch (t) {
+        ChatMessageType.image => Icons.image_outlined,
+        ChatMessageType.video => Icons.videocam_outlined,
+        ChatMessageType.audio => Icons.mic_none,
+        _ => Icons.insert_drive_file_outlined,
+      };
+
   /// [mine] — это МОЙ исходный вызов (я звонил) или чужой (звонили мне).
   static String _callLabel(bool mine, String? status) => switch (status) {
         'acknowledged' => mine ? tr('Тренер идёт') : tr('Вы согласились идти'),
@@ -178,6 +186,21 @@ class _Bubble extends StatelessWidget {
           : null,
     );
 
+    // Входящее вложение ещё не скачано: сообщение уже в чате, а файл
+    // догружается в фоне (заглушка с метаданными от
+    // `ChatSyncService.pollIncoming`). Показываем «Загрузка…» со
+    // спиннером вместо пустого места; когда байты появятся,
+    // `historyVersion` дёрнет экран и тот же пузырь станет обычным
+    // вложением без перезахода (отзыв 34).
+    final attachmentPending = !mine &&
+        message.attachmentBase64 == null &&
+        message.attachmentLocalPath == null &&
+        message.driveFileId == null &&
+        (message.type == ChatMessageType.image ||
+            message.type == ChatMessageType.video ||
+            message.type == ChatMessageType.audio ||
+            message.type == ChatMessageType.file);
+
     // Всё, что идёт ПОСЛЕ фото (или само по себе, если фото нет) —
     // цитата ответа, подпись/текст, статус перевода. У фото с подписью
     // это отдельный блок под картинкой, у остальных типов — единственное
@@ -221,7 +244,27 @@ class _Bubble extends StatelessWidget {
             ),
           ),
         ],
-        if (message.type == ChatMessageType.audio) ...[
+        if (attachmentPending) ...[
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+            ),
+            const SizedBox(width: 8),
+            Icon(_pendingIcon(message.type), color: fg, size: 20),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                '${message.attachmentName ?? tr('Вложение')} — ${tr('Загрузка…')}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: fg),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 6),
+        ] else if (message.type == ChatMessageType.audio) ...[
           VoicePlayerBar(
             durationSec:
                 _ChatThreadScreenState._secondsFromName(message.attachmentName),
@@ -241,8 +284,14 @@ class _Bubble extends StatelessWidget {
               poster: message.attachmentBase64 != null ||
                   message.attachmentLocalPath != null,
               // Свой кружок, пока уходит, и чужой, пока скачивается, — плавная анимация передачи.
+              // Чужое видео на Диске, ещё не скачанное: тоже «в работе»,
+              // чтобы было видно, что файл есть на сервере и догружается.
               busy: downloading ||
-                  (mine && message.status == ChatMessageStatus.sending),
+                  (mine && message.status == ChatMessageStatus.sending) ||
+                  (!mine &&
+                      message.driveFileId != null &&
+                      message.attachmentBase64 == null &&
+                      message.attachmentLocalPath == null),
               progress: map[message.clientMessageId],
             ),
           ),
