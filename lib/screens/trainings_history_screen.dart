@@ -83,7 +83,6 @@ class _TrainingsHistoryScreenState extends State<TrainingsHistoryScreen> {
               onTap: () => _openFilter(store),
             ),
           ),
-          if (ex != null) const SizedBox(width: 6),
           if (ex != null)
             GlassCircleButton(
               icon: const BoldIcon(Icons.add),

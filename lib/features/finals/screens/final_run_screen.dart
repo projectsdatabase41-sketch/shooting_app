@@ -1527,43 +1527,174 @@ class _FinalShotList extends StatelessWidget {
 /// — место, имя, отметка бота, результат в десятых и целых — и рядом миниатюра
 /// мишени каждого. Данные берутся из живой таблицы контроллера, поэтому
 /// обновляется само после каждого выстрела (экран пересобирается в _onChange).
-class _BoardView extends StatelessWidget {
+/// Отзыв 34 №1: при смене мест строки больше не «трясутся» (crossfade разных
+/// участников по одним слотам списка) — переезжающая строка плавно уезжает
+/// со старого места на новое, слегка увеличиваясь (scale 1.05) с тенью.
+class _BoardView extends StatefulWidget {
   final FinalRunController c;
   const _BoardView({required this.c});
 
   @override
+  State<_BoardView> createState() => _BoardViewState();
+}
+
+class _BoardViewState extends State<_BoardView> {
+  /// Измеренные высоты строк (с отступом) по id участника — из них
+  /// считается, на сколько пикселей строка отъезжала со старого места.
+  final Map<String, double> _heights = {};
+  /// Порядок участников на прошлой сборке (id по индексам мест).
+  List<String> _order = const [];
+
+  /// Стартовое смещение переезжающей строки: oldDy - newDy (px), т.е. на
+  /// сколько она отъезжала со старого места относительно нового. Считается
+  /// по строкам, которые были ДО неё в одном порядке и после него в другом.
+  double _shiftPx(String id, int oldIdx, int newIdx, List<String> newOrder) {
+    final oldIndex = {for (var i = 0; i < _order.length; i++) _order[i]: i};
+    var d = 0.0;
+    for (var j = 0; j < newOrder.length; j++) {
+      final other = newOrder[j];
+      if (other == id) continue;
+      final wasBefore =
+          oldIndex.containsKey(other) && oldIndex[other]! < oldIdx;
+      final isBefore = j < newIdx;
+      if (wasBefore != isBefore) {
+        d += (_heights[other] ?? 64) * (wasBefore ? 1 : -1);
+      }
+    }
+    return d;
+  }
+
+  @override
   Widget build(BuildContext context) {
     // Запрос 30.11: на информационном табло места — по среднему результату.
-    final rows = [...c.live]..sort((a, b) => b.avg.compareTo(a.avg));
+    final rows = [...widget.c.live]..sort((a, b) => b.avg.compareTo(a.avg));
+    final order = [for (final r in rows) r.c.id];
+    final oldIndex = {for (var i = 0; i < _order.length; i++) _order[i]: i};
+    final slots = <Widget>[];
+    for (var i = 0; i < rows.length; i++) {
+      final id = rows[i].c.id;
+      final o = oldIndex[id];
+      final moving = o != null && o != i;
+      slots.add(_BoardRowSlot(
+        key: ValueKey<String>(id),
+        moving: moving,
+        shift: moving ? _shiftPx(id, o, i, order) : 0,
+        onHeight: (h) => _heights[id] = h,
+        child: _BoardRow(c: widget.c, row: rows[i], index: i),
+      ));
+    }
+    _order = order;
     return Column(children: [
       Expanded(
-        child: ListView.builder(
+        child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          itemCount: rows.length,
-          itemBuilder: (ctx, i) => AnimatedSwitcher(
-            // Строки табло плавно переезжают при смене мест (отзыв 31 №2):
-            // строка участника с ключом по id crossfade+сдвигом уступает
-            // место новой, без резкой перестановки.
-            duration: const Duration(milliseconds: 350),
-            switchInCurve: Curves.easeInOut,
-            switchOutCurve: Curves.easeInOut,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                        begin: const Offset(0.05, 0), end: Offset.zero)
-                    .animate(CurvedAnimation(
-                        parent: animation, curve: Curves.easeInOut)),
-                child: child,
-              ),
-            ),
-            child:
-                _BoardRow(key: ValueKey(rows[i].c.id), c: c, row: rows[i], index: i),
-          ),
+          children: slots,
         ),
       ),
-      _BoardTargets(c: c),
+      _BoardTargets(c: widget.c),
     ]);
+  }
+}
+
+/// Строка табло с анимацией переезда (отзыв 34 №1): когда участник меняет
+/// место, его строка (ключ — id участника, поэтому состояние живёт с ним)
+/// плавно уезжает со старого места на новое — slide по вертикали на время
+/// ~0.4 с, с лёгким увеличением (scale 1.05) и тенью на время полёта.
+class _BoardRowSlot extends StatefulWidget {
+  /// Индекс строки изменился относительно прошлой сборки.
+  final bool moving;
+  /// Стартовое смещение по вертикали (px): на сколько строка отъезжала
+  /// со старого места; анимация сдвигает её из этого смещения в ноль.
+  final double shift;
+  /// Сообщить измеренную высоту строки (с отступом) — для расчёта сдвигов.
+  final ValueChanged<double> onHeight;
+  final Widget child;
+  const _BoardRowSlot({
+    super.key,
+    required this.moving,
+    required this.shift,
+    required this.onHeight,
+    required this.child,
+  });
+
+  @override
+  State<_BoardRowSlot> createState() => _BoardRowSlotState();
+}
+
+class _BoardRowSlotState extends State<_BoardRowSlot>
+    with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 380);
+  late final AnimationController _ctrl =
+      AnimationController(vsync: this, duration: _duration);
+  late final Animation<double> _t = CurvedAnimation(
+      parent: _ctrl, curve: Curves.easeInOutCubic);
+
+  /// Сдвиг, с которого начался текущий полёт (запоминается, чтобы не
+  /// дёргать строку при пересборках экрана во время анимации).
+  double _shift = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reportHeight();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BoardRowSlot old) {
+    super.didUpdateWidget(old);
+    if (widget.moving && (widget.shift != old.shift || !old.moving)) {
+      _shift = widget.shift;
+      _ctrl.forward(from: 0);
+    }
+    _reportHeight();
+  }
+
+  /// Высота строки нужна родителю, чтобы посчитать, на сколько пикселей
+  /// строка отъезжала со старого места при следующей перестановке.
+  void _reportHeight() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ro = context.findRenderObject();
+      if (ro is RenderBox && ro.hasSize) widget.onHeight(ro.size.height);
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _t.value;
+        final flying = _shift != 0 && t < 1;
+        return Transform.translate(
+          offset: Offset(0, _shift * (1 - t)),
+          child: Transform.scale(
+            scale: flying ? 1.05 - 0.05 * t : 1,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  if (flying)
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35 * (1 - t)),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                ],
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -1649,7 +1780,7 @@ class _BoardRow extends StatelessWidget {
   final FinalRunController c;
   final LiveRow row;
   final int index;
-  const _BoardRow({super.key, required this.c, required this.row, required this.index});
+  const _BoardRow({required this.c, required this.row, required this.index});
 
   @override
   Widget build(BuildContext context) {
