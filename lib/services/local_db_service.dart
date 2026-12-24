@@ -86,7 +86,14 @@ class LocalDbService {
         'pending_delete': 'INTEGER NOT NULL DEFAULT 0',
         'local_hidden': 'INTEGER NOT NULL DEFAULT 0',
       },
-      'reminders': {'weekdays': 'TEXT'},
+      'reminders': {
+        'weekdays': 'TEXT',
+        // Отзыв 34: тема уже была (title), добавлены текст заметки,
+        // точная дата-время разового напоминания и режим «о заметке».
+        'text': "TEXT NOT NULL DEFAULT ''",
+        'remind_at': 'TEXT',
+        'custom': 'INTEGER NOT NULL DEFAULT 0',
+      },
       'self_reports': {'field_versions': 'TEXT'},
       'health_plans': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
       'test_results': {'updated_at': 'TEXT', 'deleted_at': 'TEXT'},
@@ -511,11 +518,15 @@ CREATE TABLE IF NOT EXISTS health_inbox_suggestions (
 );
 
 CREATE TABLE IF NOT EXISTS reminders (
-  id      TEXT PRIMARY KEY,
-  title   TEXT NOT NULL,
-  hour    INTEGER NOT NULL DEFAULT 8,
-  minute  INTEGER NOT NULL DEFAULT 0,
-  enabled INTEGER NOT NULL DEFAULT 1
+  id        TEXT PRIMARY KEY,
+  title     TEXT NOT NULL,
+  text      TEXT NOT NULL DEFAULT '',
+  hour      INTEGER NOT NULL DEFAULT 8,
+  minute    INTEGER NOT NULL DEFAULT 0,
+  enabled   INTEGER NOT NULL DEFAULT 1,
+  weekdays  TEXT,
+  remind_at TEXT,
+  custom    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS health_plans (

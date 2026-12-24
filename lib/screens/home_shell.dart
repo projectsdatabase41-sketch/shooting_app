@@ -103,7 +103,10 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted) return;
       try {
         final repo = ReminderRepository(db);
-        await ReminderService(db).rescheduleAll(repo.list());
+        final items = repo.list();
+        await ReminderService(db).rescheduleAll(items);
+        // Отзыв 34: бейдж непрочитанных напоминалок на плитке «Напоминания».
+        ReminderUnread.refreshAll(db, items);
       } catch (_) {}
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {

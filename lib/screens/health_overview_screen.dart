@@ -10,6 +10,7 @@ import '../models/nutrition_meal.dart';
 import '../models/self_report.dart';
 import '../services/fitness_repository.dart';
 import '../services/nutrition_service.dart';
+import '../services/reminder_service.dart';
 import '../services/self_report_repository.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -36,6 +37,7 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
   late FitnessRepository _fitness;
   late NutritionService _nutrition;
   late SelfReportRepository _self;
+  late ReminderRepository _reminders;
   SelfReport? _today;
   FitnessWeekSummary _week = FitnessWeekSummary.empty;
   NutritionWeekSummary _food = NutritionWeekSummary.empty;
@@ -49,6 +51,9 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
     _fitness = FitnessRepository(db);
     _nutrition = NutritionService(db);
     _self = SelfReportRepository(db);
+    _reminders = ReminderRepository(db);
+    // Отзыв 34: бейдж непрочитанных напоминалок на плитке ниже.
+    ReminderUnread.refreshAll(db, _reminders.list());
     _reload();
   }
 
@@ -286,6 +291,7 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
       );
 
   /// Напоминания: локальные уведомления по времени устройства.
+  /// Отзыв 34: бейдж непрочитанных напоминалок, как у мессенджера.
   Widget _remindersCard(ThemeData theme, ColorScheme cs) => Card(
         child: ListTile(
           leading: Icon(Icons.alarm, color: cs.primary),
@@ -293,7 +299,19 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
               style: theme.textTheme.titleSmall
                   ?.copyWith(fontWeight: FontWeight.w700)),
           subtitle: Text(tr('Пора есть, утренняя зарядка')),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: ValueListenableBuilder<int>(
+            valueListenable: ReminderUnread.totalUnread,
+            builder: (context, unread, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (unread > 0) ...[
+                  Badge(label: Text('$unread')),
+                  const SizedBox(width: 4),
+                ],
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
           onTap: () => _open(const HealthRemindersScreen()),
         ),
       );
