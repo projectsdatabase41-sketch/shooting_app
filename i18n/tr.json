@@ -1687,7 +1687,7 @@
   "По центру": "Merkez",
   "По числу стартов": "Başlangıç sayısı",
   "По этой дисциплине записей нет.": "Bu disiplinde kayıt yok.",
-  "По этому упражнению пока мало данных — нужно ≥2 записей": "Bu egzersiz için henüz veri yetersiz — en az ≥2 kayıt gerekli",
+  "По этому упражнению пока мало данных — нужно ≥2 записей": "Bu egzersiz için henüz az veri var — en az 2 kayıt gerekli",
   "Поворот": "Dönüş",
   "Повтор: {r}": "Tekrar: {r}",
   "Повторите PIN": "PIN'i tekrarla",
@@ -2950,6 +2950,5 @@
   "📞 {kind} — нет ответа": "📞 {kind} — yanıt yok",
   "📵 Вы отклонили {p}": "📵 {p} reddedildi",
   "📵 Пропущенный {p}": "📵 {p} kaçırıldı",
-  "📷 Фото": "📷 Foto",
-  "По этому упражнению пока мало данных — нужно ≥2 записей": "Bu egzersiz için henüz az veri var — en az 2 kayıt gerekli"
+  "📷 Фото": "📷 Foto"
 }
