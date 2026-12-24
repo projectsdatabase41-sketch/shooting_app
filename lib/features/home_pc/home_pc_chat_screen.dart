@@ -16,6 +16,7 @@ import '../../widgets/app_backdrop.dart';
 import '../../widgets/glass_pill.dart';
 import 'home_pc_data.dart';
 import 'home_pc_realtime.dart';
+import 'home_pc_unread.dart';
 
 /// Чат с домашним ПК: задания уходят в `pc_messages` (status pending), ПК
 /// забирает их и складывает ответ + след инструментов. Экран опрашивает
@@ -121,6 +122,9 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
       final list = await _cloud.listMessages(widget.chat.id);
       if (!mounted) return;
       _apply(list, forceScroll: true);
+      // Чат открыт — все ответы ПК прочитаны.
+      HomePcUnread.markRead(widget.db, widget.chat.id);
+      HomePcUnread.instance.cancelForChat(widget.chat.id);
       setState(() {
         _loading = false;
         _error = null;
@@ -141,6 +145,8 @@ class _HomePcChatScreenState extends State<HomePcChatScreen> {
       final list = await _cloud.listMessages(widget.chat.id);
       if (!mounted) return;
       _apply(list);
+      // Чат открыт — новые ответы ПК сразу прочитаны.
+      HomePcUnread.markRead(widget.db, widget.chat.id);
       if (_error != null) setState(() => _error = null);
     } catch (_) {
       // Тихо: следующая попытка через 2 с, история уже на экране.

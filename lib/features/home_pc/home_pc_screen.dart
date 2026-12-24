@@ -12,6 +12,7 @@ import '../../widgets/app_backdrop.dart';
 import '../../widgets/glass_pill.dart';
 import 'home_pc_chat_screen.dart';
 import 'home_pc_data.dart';
+import 'home_pc_unread.dart';
 
 String homePcWhen(DateTime? d) {
   if (d == null) return '—';
@@ -73,9 +74,18 @@ class _HomePcScreenState extends State<HomePcScreen> {
     try {
       final results = await Future.wait([_cloud.listHosts(), _cloud.listChats()]);
       if (!mounted) return;
+      final chats = results[1] as List<HomePcChat>;
+      // Загружаем сообщения по каждому чату для расчёта непрочитанных.
+      final messagesByChat = <String, List<HomePcMessage>>{};
+      for (final c in chats) {
+        try {
+          messagesByChat[c.id] = await _cloud.listMessages(c.id);
+        } catch (_) {}
+      }
+      HomePcUnread.refreshAll(widget.db, chats, messagesByChat);
       setState(() {
         _hosts = results[0] as List<HomePcHost>;
-        _chats = results[1] as List<HomePcChat>;
+        _chats = chats;
         _error = null;
         _loadedOnce = true;
       });
@@ -267,6 +277,33 @@ class _HomePcScreenState extends State<HomePcScreen> {
         child: Card(child: child),
       );
 
+  // Отзыв 34: плитка чата с бейджем непрочитанных сообщений ПК.
+  Widget _chatTile(HomePcChat c, String hname) {
+    final unread = HomePcUnread.getChatUnread(c.id);
+    return _card(ListTile(
+      leading: const Icon(Icons.chat_bubble_outline),
+      title: Text(c.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text('${hname.isEmpty ? '' : '$hname · '}${homePcWhen(c.updatedAt)}'),
+      onTap: () => _openChat(c, hname),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (unread > 0)
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: Badge(label: Text('$unread')),
+          ),
+        PopupMenuButton<String>(
+          tooltip: tr('Действия'),
+          onSelected: (v) {
+            if (v == 'delete') _confirmDeleteChat(c);
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'delete', child: Text(tr('Удалить чат'))),
+          ],
+        ),
+      ]),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
@@ -352,24 +389,18 @@ class _HomePcScreenState extends State<HomePcScreen> {
               'Создайте чат и напишите задание для ПК. ПК выполнит его в приложении Nexus и ответит здесь; история сохранится.')),
         )));
       }
-      for (final c in _chats) {
-        final hname = hostNames[c.hostId] ?? '';
-        children.add(_card(ListTile(
-          leading: const Icon(Icons.chat_bubble_outline),
-          title: Text(c.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${hname.isEmpty ? '' : '$hname · '}${homePcWhen(c.updatedAt)}'),
-          onTap: () => _openChat(c, hname),
-          trailing: PopupMenuButton<String>(
-            tooltip: tr('Действия'),
-            onSelected: (v) {
-              if (v == 'delete') _confirmDeleteChat(c);
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'delete', child: Text(tr('Удалить чат'))),
+      children.add(ListenableBuilder(
+        listenable: HomePcUnread.totalUnread,
+        builder: (_, __) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final c in _chats)
+                _chatTile(c, hostNames[c.hostId] ?? ''),
             ],
-          ),
-        )));
-      }
+          );
+        },
+      ));
     }
 
     children.add(const SizedBox(height: 40));
