@@ -9,6 +9,7 @@ import '../i18n/i18n.dart';
 import '../models/health_plan.dart';
 import '../models/self_report.dart';
 import '../models/test_norms.dart';
+import '../models/gto_norms.dart';
 import '../models/user_test_norm.dart';
 import '../services/user_test_norm_repository.dart';
 import '../services/health_plan_repository.dart';
@@ -852,19 +853,22 @@ class _TestProgressCard extends StatelessWidget {
       final last = list.last;
       // Отзыв: приоритет — своя норма → ГТО/справочная по возрасту-полу.
       final own = norms[e.key];
-      final normLabel = own != null
-          ? 'своя · ${own.value.toStringAsFixed(1)} ${own.unit}'.trim()
-          : (age == null
-              ? null
-              : normText(kind: e.key, gender: gender, age: age!));
+      final gto = age == null ? null : gtoNormFor(kind: e.key, gender: gender, age: age!);
       final norm = age == null
           ? null
           : normFor(kind: e.key, gender: gender, age: age!);
+      final normLabel = own != null
+          ? 'своя · ${own.value.toStringAsFixed(1)} ${own.unit}'.trim()
+          : (gto != null
+              ? gtoNormText(gto)
+              : (age == null ? null : normText(kind: e.key, gender: gender, age: age!)));
       // Линия нормы на графике — только если единицы совпадают (у женщин
-      // «Подтягивания» — вис в секундах, а не разы).
+      // «Подтягивания» — вис в секундах, а не разы). ГТО — серебро.
       final normValue = own != null && (own.unit.isEmpty || own.unit == last.unit)
           ? own.value
-          : (norm != null && norm.unit == last.unit ? norm.referenceValue : null);
+          : (gto != null && gto.unit == last.unit
+              ? gto.silver.toDouble()
+              : (norm != null && norm.unit == last.unit ? norm.referenceValue : null));
       sections.add(Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Row(children: [
@@ -920,7 +924,7 @@ class _TestProgressCard extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w700)),
             ...sections,
             const SizedBox(height: 6),
-            Text(tr('Нормативы — справочные (не ГТО)'),
+            Text(tr('Нормы: своя → ГТО → справочная (не ГТО)'),
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: cs.onSurfaceVariant)),
           ],
