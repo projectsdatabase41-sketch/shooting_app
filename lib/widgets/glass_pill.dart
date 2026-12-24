@@ -174,8 +174,8 @@ class GlassHeader extends StatelessWidget implements PreferredSizeWidget {
                 initialValue: scope.coach,
                 onSelected: scope.select,
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: false, child: Text('М — ${tr('Мои')}', style: TextStyle(fontWeight: scope.coach ? FontWeight.w400 : FontWeight.w800))),
-                  PopupMenuItem(value: true, child: Text('С — ${tr('Спортсмены')}', style: TextStyle(fontWeight: scope.coach ? FontWeight.w800 : FontWeight.w400))),
+                  PopupMenuItem(value: false, child: Text(tr('М — {m}', {'m': tr('Мои')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w400 : FontWeight.w800))),
+                  PopupMenuItem(value: true, child: Text(tr('С — {s}', {'s': tr('Спортсмены')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w800 : FontWeight.w400))),
                 ],
                 child: SizedBox(
                   width: 48,

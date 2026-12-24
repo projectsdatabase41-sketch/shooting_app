@@ -1734,7 +1734,7 @@ class _RecordDialogState extends State<_RecordDialog> {
                   child: TextField(
                     controller: _dose,
                     decoration:
-                        InputDecoration(labelText: tr('Доза'), hintText: '1 таб'),
+                        InputDecoration(labelText: tr('Доза'), hintText: tr('1 таб')),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1742,7 +1742,7 @@ class _RecordDialogState extends State<_RecordDialog> {
                   child: TextField(
                     controller: _freq,
                     decoration: InputDecoration(
-                        labelText: tr('Частота'), hintText: '2 раза в день'),
+                        labelText: tr('Частота'), hintText: tr('2 раза в день')),
                   ),
                 ),
                 const SizedBox(width: 8),

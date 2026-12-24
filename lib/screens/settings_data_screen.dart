@@ -69,12 +69,12 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
                 'Старые синхронизированные тренировки сверх лимита удаляются с устройства. В облаке они остаются.')),
             trailing: DropdownButton<int>(
               value: store.storageKeepCount,
-              items: const [
+              items: [
                 DropdownMenuItem(value: 50, child: Text('50')),
                 DropdownMenuItem(value: 100, child: Text('100')),
                 DropdownMenuItem(value: 200, child: Text('200')),
                 DropdownMenuItem(value: 500, child: Text('500')),
-                DropdownMenuItem(value: 1000000, child: Text('все')),
+                DropdownMenuItem(value: 1000000, child: Text(tr('все'))),
               ],
               onChanged: (v) {
                 if (v == null) return;

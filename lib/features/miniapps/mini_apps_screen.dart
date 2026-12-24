@@ -170,20 +170,20 @@ class _MiniAppEditorScreenState extends State<MiniAppEditorScreen> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (b.type == MiniBlockType.text || b.type == MiniBlockType.heading)
-              TextField(controller: text, decoration: const InputDecoration(labelText: 'Текст')),
+              TextField(controller: text, decoration: InputDecoration(labelText: tr('Текст'))),
             if (b.type == MiniBlockType.button) ...[
-              TextField(controller: text, decoration: const InputDecoration(labelText: 'Подпись кнопки')),
-              TextField(controller: tab, decoration: const InputDecoration(labelText: 'Раздел (id вкладки, необязательно)')),
+              TextField(controller: text, decoration: InputDecoration(labelText: tr('Подпись кнопки'))),
+              TextField(controller: tab, decoration: InputDecoration(labelText: tr('Раздел (id вкладки, необязательно)'))),
             ],
             if (b.type == MiniBlockType.timer)
-              TextField(controller: seconds, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Секунд')),
+              TextField(controller: seconds, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Секунд'))),
             if (b.type == MiniBlockType.checklist)
-              TextField(controller: items, maxLines: 5, decoration: const InputDecoration(labelText: 'Пункты, каждый с новой строки')),
+              TextField(controller: items, maxLines: 5, decoration: InputDecoration(labelText: tr('Пункты, каждый с новой строки'))),
             TextField(
               controller: width,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Ширина, % (0 — вся ширина)'),
+              decoration: InputDecoration(
+                  labelText: tr('Ширина, % (0 — вся ширина)')),
             ),
           ]),
         ),

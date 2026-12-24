@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'step_viewer_common.dart';
+import '../../../i18n/i18n.dart';
 
 /// Синтетический https-origin: `androidx.webkit.WebViewAssetLoader` отдаёт
 /// файлы из APK под ним. Только так работают ES-модули, importmap и
@@ -181,7 +182,7 @@ class _ViewerState extends State<_Viewer> {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  'Вьюер не открылся: $_error',
+                  tr('Вьюер не открылся: {e}', {'e': '$_error'}),
                   style: TextStyle(
                       color: Theme.of(context).colorScheme.onErrorContainer),
                 ),

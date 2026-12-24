@@ -129,8 +129,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
               const SizedBox(height: 14),
             ],
             Text(
-              'Черновик: реквизиты оператора и контакт для обращений '
-              'заполняются перед публикацией.',
+              tr('Черновик: реквизиты оператора и контакт для обращений '
+              'заполняются перед публикацией.'),
               style: theme.textTheme.labelSmall
                   ?.copyWith(color: cs.onSurfaceVariant),
             ),
