@@ -2949,5 +2949,6 @@
   "📞 {kind} — нет ответа": "📞 {kind} — brak odpowiedzi",
   "📵 Вы отклонили {p}": "📵 Zignorowano {p}",
   "📵 Пропущенный {p}": "📵 Pominięto {p}",
-  "📷 Фото": "📷 Foto"
+  "📷 Фото": "📷 Foto",
+  "Рост, вес, обхваты — гибкий шаблон параметров": "Wzrost, waga, obwody — elastyczny szablon parametrów"
 }
