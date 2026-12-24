@@ -469,18 +469,21 @@ class _SeriesBlock extends StatelessWidget {
     // позиция в exercise.series (при пристрелке первой позиция i+1 указывала
     // на неё: первая зачётная серия называлась «Пристрелка», следующие
     // сдвигались, а в конце добавлялась ещё одна «Пристрелка»).
+    // Отзыв 34: порядок как в жизни и в отчёте — пристрелка ПЕРЕД
+    // сериями, «лишние» выстрелы ПОСЛЕ последней серии.
     final groups = <(String, List<Shot>)>[
+      if (layout.sighting.isNotEmpty) (tr('Пристрелка'), layout.sighting),
       for (var i = 0; i < layout.series.length; i++)
         if (layout.series[i].isNotEmpty)
           (exercise.countingSeriesLabel(i), layout.series[i]),
-      if (layout.sighting.isNotEmpty) (tr('Пристрелка'), layout.sighting),
+      if (layout.extra.isNotEmpty) (tr('Лишние выстрелы'), layout.extra),
     ];
 
     String subtitle(List<Shot> shots) {
       final sum = shots.fold<double>(0, (a, s) => a + s.score);
       final avg = shots.isEmpty ? 0.0 : sum / shots.length;
-      return tr('Сумма {p} · среднее {p2}',
-          {'p': sum.toStringAsFixed(1), 'p2': avg.toStringAsFixed(1)});
+      return tr('{n} выстр. · сумма {p} · среднее {p2}',
+          {'n': shots.length, 'p': sum.toStringAsFixed(1), 'p2': avg.toStringAsFixed(1)});
     }
 
     return Card(
@@ -490,8 +493,8 @@ class _SeriesBlock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(tr('Серии'), style: const TextStyle(fontWeight: FontWeight.bold)),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: SectionHeader(title: tr('Серии')),
             ),
             if (groups.isEmpty)
               Padding(padding: const EdgeInsets.all(16), child: Text(tr('Серий нет')))
