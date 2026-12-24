@@ -105,10 +105,11 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
               tr('Подходов: {n}', {'n': _week.sets}),
               tr('Объём: {v} кг', {'v': _week.volumeKg.toStringAsFixed(0)}),
               for (final e in _week.byType.entries)
-                '${e.key.title}: ${e.value}',
+                '${tr(e.key.title)}: ${e.value}',
               if (_week.workouts > 0 && _week.workouts < 3)
                 tr('Мало данных для выводов (n = {n})', {'n': _week.workouts}),
             ]),
+            const SizedBox(height: 10),
             _section(theme, tr('Питание за 7 дней'), [
               tr('Приёмов: {n}', {'n': _food.meals}),
               tr('Ккал: {k} · в среднем {d}/день', {
@@ -123,7 +124,9 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
               if (_food.meals < 7)
                 tr('Итог считается по записанным приёмам, не по всем дням'),
             ]),
+            const SizedBox(height: 10),
             _flowerCard(theme, cs),
+            const SizedBox(height: 10),
             // Отзыв 20: один блок с переключателем 7/30, а не два графика.
             _selfSection(
               theme,
@@ -133,6 +136,7 @@ class _HealthStatsScreenState extends State<HealthStatsScreen> {
                   : tr('Самочувствие за 7 дней'),
               _show30 ? _avg30 : _avg7,
             ),
+            const SizedBox(height: 10),
             _WellbeingCharts(reports: _reports, theme: theme, cs: cs),
             const SizedBox(height: 10),
             _WellbeingRadarCard(reports: _reports, theme: theme, cs: cs),
@@ -589,7 +593,9 @@ class _WellbeingCharts extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _scalesCard(today, start30),
+      const SizedBox(height: 10),
       _indexCard(today, start30, indexByDay),
+      const SizedBox(height: 10),
       _calendarCard(today, indexByDay),
       Padding(
         padding: const EdgeInsets.only(top: 8),

@@ -202,7 +202,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
             ],
             child: const GlassCircleButton(icon: BoldIcon(Icons.more_vert)),
           ),
-          const SizedBox(width: 8),
           // Отзыв 19: «Добавить вручную» и «Анализатор калорий» открывали один
           // и тот же диалог с записью в базу — оставлена одна кнопка.
           GlassCircleButton(
@@ -234,10 +233,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       32),
                   children: [
                     _summaryCard(theme, cs),
+                    const SizedBox(height: 10),
               // Отзыв 30b: графики питания за неделю (калории/БЖУ против нормы) —
               // карточка уже была, но нигде не показывалась.
               NutritionTrendCard(meals: _items),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     for (final m in _items) ...[
                       _mealCard(theme, cs, m),
                       const SizedBox(height: 10),
