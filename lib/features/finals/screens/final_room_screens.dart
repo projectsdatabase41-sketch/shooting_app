@@ -220,14 +220,17 @@ class _FinalRoomViewState extends State<FinalRoomView> {
     // лимит числа (2) и длительности (120 с) проверяет FinalRunController.
     final canRequestPause = widget.onRequestPause != null && !s.paused && (s.phase == 'shooting' || s.phase == 'grace');
     final own = widget.ownId == null ? null : s.row(widget.ownId!);
-    // Подписи ролей по ISSF (владелец 24.11 п.5): helper — «Помощник» (у одного
-    // спортсмена, не судья); coach — «Главный судья»/«Тренер»; единое слово
-    // для спортсмена — «Спортсмен». Права ролей не меняются.
+    // Подписи ролей по ISSF (владелец 24.11 п.5), упрощены отзывом 34:
+    // понятно «вы — ведущий» / «вы — участник финала». Права ролей не меняются:
+    // команды подаёт только главный судья (chief), остальные судьи вводят результаты.
     final label = switch (widget.role) {
-      FinalsRole.coach => widget.chief ? tr('Главный судья') : tr('Тренер'),
-      FinalsRole.helper => tr('Помощник'),
-      FinalsRole.spectator => tr('Зритель'),
-      FinalsRole.athlete => tr('Спортсмен') + (own == null ? '' : ' · ${own['name']}'),
+      FinalsRole.coach => widget.chief
+          ? tr('Вы — ведущий: подаёте команды')
+          : tr('Вы — судья: вводите результаты'),
+      FinalsRole.helper => tr('Вы — помощник судьи'),
+      FinalsRole.spectator => tr('Вы — зритель: болеете, кричалки'),
+      FinalsRole.athlete =>
+          tr('Вы — участник финала') + (own == null ? '' : ' · ${own['name']}'),
     };
     final body = Scaffold(
       extendBodyBehindAppBar: true,
@@ -291,7 +294,7 @@ class _FinalRoomViewState extends State<FinalRoomView> {
                     label,
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
+                    style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800, color: _judge ? Colors.white : theme.colorScheme.onPrimaryContainer),
                   ),
                 ),
@@ -311,7 +314,7 @@ class _FinalRoomViewState extends State<FinalRoomView> {
                 const SizedBox(width: 4),
                 Text(
                   widget.offline ? tr('нет связи') : tr('в сети'),
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                       color: _judge ? Colors.white : theme.colorScheme.onPrimaryContainer),
                 ),
               ],
@@ -738,6 +741,11 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
   late final ChatAuthService _auth = ChatAuthService(_store.db);
   late final FinalsSessionService _svc = FinalsSessionService(_auth);
   final List<_Pick> _picks = [];
+  // Тиры (отзыв 34): сначала только «Тир 1». Второй и далее добавляются
+  // чекбоксом «Добавить ещё тир» с выбором из оставшихся; у каждого
+  // участника тир выбирается из уже добавленных.
+  final List<int> _sites = [1];
+  int? _addingSite; // тир, выбранный в выпадающем списке, ещё не добавлен
   String? _sessionId;
   List<FinalsMember> _members = [];
   final _book = FinalsInviteBook(); // временные приглашения: хранятся только здесь
@@ -798,17 +806,14 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
         if (!_solo)
           SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, FinalsRole.athlete),
-              child: Text(tr('Спортсмен'))),
-        // Жюри: объявляют команды и вносят результаты, права равные; кто чем занят —
-        // договариваются сами (отдельных ролей внутри жюри нет). По ISSF и
-        // владельцу 24.11 п.5 это тренер, а «Главный судья» — отмечается чипом «Главный».
+              child: Text(tr('Участник финала'))),
+        // Судья: объявляет команды и вносит результаты. Команды подаёт только
+        // главный судья (чип «Главный судья» в списке) — по ISSF и владельцу
+        // 24.11 п.5 это тренер, а «Главный судья» — отмечается чипом.
+        // Зрители добавляются отдельным списком с галочками (кнопка «Зрители»).
         SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, FinalsRole.coach),
-            child: Text(tr('Тренер (команды и ввод результатов)'))),
-        if (!_solo || _public)
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, FinalsRole.spectator),
-              child: Text(tr('Зритель (болеет, кричалки)'))),
+            child: Text(tr('Судья (вводит результаты; команды подаёт главный судья)'))),
       ]),
     );
     if (role != null) setState(() => _picks.add(_Pick(c, role)));
@@ -858,23 +863,107 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
           caliber: '');
     }
     for (final p in _picks) {
-      final inv = _book.create(
-          role: p.role,
-          name: p.contact.nickname,
-          targetId: p.role == FinalsRole.athlete ? p.targetId : null,
-          site: '${p.site}',
-          chief: p.chief);
-      p.invite = inv;
-      // Приглашение уходит сообщением мессенджера (push) вместе с кодом; в базу финала оно не пишется.
-      try {
-        await ChatSyncService(_auth, ChatMessagesRepository(_store.db)).send(
-            p.contact.id,
-            '${tr('Приглашаю в финал! Приложение предложит принять приглашение; если нет — вставьте код во вкладке «Финалы».')}\n${inv.encode()}');
-      } catch (_) {}
+      await _sendInvite(p);
     }
     _sessionId = _book.key;
     _members = _book.members;
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// Приглашение одного человека: токен в книге + сообщение мессенджером (push)
+  /// вместе с кодом; в базу финала приглашение не пишется.
+  Future<void> _sendInvite(_Pick p) async {
+    final inv = _book.create(
+        role: p.role,
+        name: p.contact.nickname,
+        targetId: p.role == FinalsRole.athlete ? p.targetId : null,
+        site: '${p.site}',
+        chief: p.chief);
+    p.invite = inv;
+    try {
+      await ChatSyncService(_auth, ChatMessagesRepository(_store.db)).send(
+          p.contact.id,
+          '${tr('Приглашаю в финал! Приложение предложит принять приглашение; если нет — вставьте код во вкладке «Финалы».')}\n${inv.encode()}');
+    } catch (_) {}
+  }
+
+  /// Зрители добавляются пачкой: список друзей с галочками (отзыв 34).
+  /// Снятая галочка у уже приглашённого отзывает приглашение — строка
+  /// исчезает, а токен перестаёт работать (для приглашённого незаметно).
+  /// Доступно и после отправки приглашений: новые зрители получают код сразу.
+  Future<void> _pickSpectators() async {
+    final contacts = [
+      for (final c in ChatMessagesRepository(_store.db).listContacts())
+        if (!c.isGroup && !_picks.any((p) => p.contact.id == c.id && p.role != FinalsRole.spectator)) c
+    ];
+    if (contacts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Нет контактов мессенджера для приглашения'))));
+      return;
+    }
+    final chosen = <String>{
+      for (final p in _picks)
+        if (p.role == FinalsRole.spectator) p.contact.id
+    };
+    final ok = await showGlassDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Зрители: галочки — кто болеет')),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: StatefulBuilder(builder: (ctx, setState) {
+            return ListView(
+              shrinkWrap: true,
+              children: [
+                for (final c in contacts)
+                  CheckboxListTile(
+                    value: chosen.contains(c.id),
+                    title: Text(c.nickname),
+                    onChanged: (v) => setState(() {
+                      if (v == true) {
+                        chosen.add(c.id);
+                      } else {
+                        chosen.remove(c.id);
+                      }
+                    }),
+                  ),
+              ],
+            );
+          }),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Отмена'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Готово'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final added = <_Pick>[];
+    setState(() {
+      // Снятые галочки: убрать строку и отозвать приглашение.
+      for (final p in [..._picks]) {
+        if (p.role == FinalsRole.spectator && !chosen.contains(p.contact.id)) {
+          _picks.remove(p);
+          final inv = p.invite;
+          if (inv != null) _book.remove(inv.token);
+        }
+      }
+      // Новые галочки: добавить зрителем.
+      for (final c in contacts) {
+        if (chosen.contains(c.id) && !_picks.any((p) => p.contact.id == c.id)) {
+          final p = _Pick(c, FinalsRole.spectator);
+          added.add(p);
+          _picks.add(p);
+        }
+      }
+    });
+    // Если приглашения уже разосланы — новым зрителям отправляем сразу.
+    if (_sessionId != null) {
+      for (final p in added) {
+        await _sendInvite(p);
+      }
+      if (mounted) setState(() => _members = _book.members);
+    }
   }
 
   /// Почему кнопка старта заблокирована; null — действие доступно.
@@ -1071,6 +1160,52 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                   tr('В тире без интернета — Bluetooth (устройства рядом, до ~10 м). В одном Wi-Fi — общий Wi-Fi: дальше и стабильнее. В остальных случаях — через интернет.'),
                   style: theme.textTheme.bodySmall,
                 ),
+              // Тиры (отзыв 34): вместо выбора «Тир 1–4» у каждого — сначала
+              // только «Тир 1»; чекбокс «Добавить ещё тир» предлагает выбрать
+              // второй (из оставшихся), участники назначаются на добавленные.
+              if (_sites.length < 4) ...[
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(tr('Добавить ещё тир')),
+                  value: _addingSite != null,
+                  onChanged: started
+                      ? null
+                      : (v) => setState(() => _addingSite = v == true
+                          ? [2, 3, 4].firstWhere((s) => !_sites.contains(s))
+                          : null),
+                ),
+                if (_addingSite != null)
+                  DropdownButton<int>(
+                    value: _addingSite,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final s in [2, 3, 4])
+                        if (!_sites.contains(s))
+                          DropdownMenuItem(value: s, child: Text(tr('Тир {n}', {'n': s})))
+                    ],
+                    onChanged: (v) => setState(() {
+                      if (v != null && !_sites.contains(v)) {
+                        _sites.add(v);
+                        _sites.sort();
+                      }
+                      _addingSite = null;
+                    }),
+                  ),
+              ],
+              // Добавленный тир можно убрать, пока на него никто не назначен.
+              for (final s in _sites.where((s) => s != 1))
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Тир {n}', {'n': s})),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: started || _picks.any((p) => p.site == s)
+                        ? null
+                        : () => setState(() => _sites.remove(s)),
+                  ),
+                ),
               Text(_solo ? tr('Судья и жюри') : tr('Участники'),
                   style: theme.textTheme.titleSmall),
               for (final p in _visiblePicks)
@@ -1079,10 +1214,12 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(p.contact.nickname),
                   subtitle: Text(switch (p.role) {
-                    FinalsRole.athlete => tr('Спортсмен'),
+                    FinalsRole.athlete => tr('Участник финала'),
                     // helper — помощник одного спортсмена, а не судья (владелец 24.11 п.5).
-                    FinalsRole.helper => tr('Помощник'),
-                    FinalsRole.coach => p.chief ? tr('Главный судья') : tr('Тренер'),
+                    FinalsRole.helper => tr('Помощник судьи'),
+                    FinalsRole.coach => p.chief
+                        ? tr('Главный судья: подаёт команды')
+                        : tr('Судья: вводит результаты'),
                     FinalsRole.spectator => tr('Зритель'),
                   }),
                   trailing: started
@@ -1110,8 +1247,11 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                           DropdownButton<int>(
                             value: p.site,
                             underline: const SizedBox.shrink(),
-                            items: [for (var i = 1; i <= 4; i++) DropdownMenuItem(value: i, child: Text(tr('Тир {n}', {'n': i})))],
-                            onChanged: (v) => setState(() => p.site = v ?? 1),
+                            items: [
+                              for (final s in _sites)
+                                DropdownMenuItem(value: s, child: Text(tr('Тир {n}', {'n': s})))
+                            ],
+                            onChanged: (v) => setState(() => p.site = v ?? _sites.first),
                           ),
                           IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _picks.remove(p))),
                         ]),
@@ -1123,6 +1263,14 @@ class _FinalsLobbyScreenState extends State<FinalsLobbyScreen> {
                     label: Text(_solo
                         ? tr('Добавить судью или жюри')
                         : tr('Пригласить'))),
+              // Зрители — отдельным списком с галочками, пачкой (отзыв 34).
+              // Доступна и после отправки приглашений: можно добавить зрителей
+              // или отозвать приглашение, сняв галочку.
+              if (!_solo || _public)
+                OutlinedButton.icon(
+                    onPressed: _pickSpectators,
+                    icon: const Icon(Icons.groups),
+                    label: Text(tr('Зрители'))),
             ],
           ),
         ),

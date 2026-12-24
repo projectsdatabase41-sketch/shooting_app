@@ -146,6 +146,10 @@ class FinalsInviteBook {
     return null;
   }
 
+  /// Отозвать одно приглашение: токен перестаёт работать, гость получит отказ
+  /// (отзыв 34: снятие галочки со зрителя «незаметно» для приглашённого).
+  void remove(String token) => _m.remove(token);
+
   void erase() => _m.clear();
 }
 
