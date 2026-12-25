@@ -112,7 +112,13 @@ RPC (SECURITY DEFINER):
 - Телефон при открытии чата: один запрос истории + подписка на канал
   (`HomePcRealtime` поверх `RealtimeChannelClient`, `private:false`,
   presence-ключ `phone`). После вставки задания шлёт `wake`; на broadcast
-  `reply`/`message` один раз перечитывает историю. Закрыл чат — отписка.
+  `reply`/`message` один раз перечитывает историю. На broadcast `progress`
+  (`{chat_id, message_id, action, elapsed_s, stopping}`) показывает под
+  заданием короткую строку статуса; прогресс эфемерный, в базу не пишется.
+  Кнопка «Стоп» у выполняющегося задания шлёт broadcast `stop` с
+  `{chat_id, message_id}` на тот же канал (`realtime:pc:<host_id>`); пока ПК
+  не подтвердил остановку (`stopping:true`) или задание не стало
+  терминальным, кнопка заблокирована. Закрыл чат — отписка.
   Presence: в шапке чата «на связи», если в канале есть ПК.
 - Плагин DSH (`D:\dev\dsh-home-pc`) и Nexus ПК (`remote.ts`): подписка на тот
   же канал (presence-ключ `pc`, presence-track после join). На `wake` —

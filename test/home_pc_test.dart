@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shooting_app/features/home_pc/home_pc_data.dart';
+import 'package:shooting_app/features/home_pc/home_pc_realtime.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/services/supabase_auth_service.dart';
 
@@ -91,5 +92,49 @@ void main() {
     });
     expect(failed.error, isTrue);
     db.close();
+  });
+
+  test('HomePcProgress: разбор progress и подпись времени', () {
+    final p = HomePcProgress.fromPayload({
+      'chat_id': 'c1',
+      'message_id': 'm1',
+      'action': 'pwsh: смотрю файлы',
+      'elapsed_s': 12,
+      'stopping': false,
+    }, chatId: 'c1');
+    expect(p, isNotNull);
+    expect(p!.messageId, 'm1');
+    expect(p.action, 'pwsh: смотрю файлы');
+    expect(p.elapsedSeconds, 12);
+    expect(p.stopping, isFalse);
+    expect(p.elapsedLabel, '12 с');
+
+    // stopping бывает строкой/числом, elapsed — строкой.
+    final stopping = HomePcProgress.fromPayload({
+      'chat_id': 'c1',
+      'message_id': 'm2',
+      'action': '',
+      'elapsed_s': '125',
+      'stopping': 'true',
+    }, chatId: 'c1');
+    expect(stopping!.stopping, isTrue);
+    expect(stopping.elapsedSeconds, 125);
+    expect(stopping.elapsedLabel, '2 мин 5 с');
+
+    // Чужой чат и событие без message_id игнорируются.
+    expect(
+        HomePcProgress.fromPayload({
+          'chat_id': 'other',
+          'message_id': 'm1',
+          'action': 'x',
+          'elapsed_s': 1,
+        }, chatId: 'c1'),
+        isNull);
+    expect(
+        HomePcProgress.fromPayload({
+          'chat_id': 'c1',
+          'action': 'x',
+        }, chatId: 'c1'),
+        isNull);
   });
 }

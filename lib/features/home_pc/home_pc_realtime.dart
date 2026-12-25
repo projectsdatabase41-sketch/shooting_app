@@ -2,6 +2,67 @@ import 'dart:async';
 
 import '../../services/realtime_client.dart';
 
+/// Эфемерный прогресс выполнения задания с ПК (broadcast `progress`).
+///
+/// В базу не пишется: живёт только пока открыт чат и пока ПК присылает
+/// обновления. Payload: `{chat_id, message_id, action, elapsed_s, stopping}`.
+class HomePcProgress {
+  final String chatId;
+  final String messageId;
+
+  /// Что сейчас делает ПК (человекочитаемая строка от ПК; может быть пустой).
+  final String action;
+  final int elapsedSeconds;
+
+  /// ПК уже получил `stop` и завершает ход.
+  final bool stopping;
+
+  const HomePcProgress({
+    required this.chatId,
+    required this.messageId,
+    required this.action,
+    required this.elapsedSeconds,
+    required this.stopping,
+  });
+
+  /// Разбирает payload `progress` для [chatId]; чужие/битые события — null.
+  static HomePcProgress? fromPayload(
+    Map<String, dynamic> payload, {
+    required String chatId,
+  }) {
+    final cid = '${payload['chat_id'] ?? ''}'.trim();
+    final mid = '${payload['message_id'] ?? ''}'.trim();
+    if (cid != chatId || mid.isEmpty) return null;
+    final rawAction = payload['action'];
+    final action = rawAction == null ? '' : '$rawAction'.trim();
+    final rawElapsed = payload['elapsed_s'];
+    var elapsed = rawElapsed is num
+        ? rawElapsed.round()
+        : int.tryParse('${rawElapsed ?? ''}'.trim()) ?? 0;
+    if (elapsed < 0) elapsed = 0;
+    final rawStopping = payload['stopping'];
+    final stopping = rawStopping == true ||
+        rawStopping == 1 ||
+        '${rawStopping ?? ''}'.trim().toLowerCase() == 'true';
+    return HomePcProgress(
+      chatId: cid,
+      messageId: mid,
+      action: action,
+      elapsedSeconds: elapsed,
+      stopping: stopping,
+    );
+  }
+
+  /// Короткая подпись прошедшего времени: «12 с», «1 мин 5 с».
+  String get elapsedLabel {
+    final s = elapsedSeconds;
+    if (s < 60) return '$s с';
+    final m = s ~/ 60;
+    final rest = s % 60;
+    return rest == 0 ? '$m мин' : '$m мин $rest с';
+  }
+}
+
 /// Realtime-подключение чата «Домашний ПК» к каналу хоста `pc:<hostId>`.
 ///
 /// Никаких опросов: телефон подписывается на broadcast-канал, ПК присылает
@@ -100,6 +161,17 @@ class HomePcRealtime {
     } else {
       _pendingWake = true;
     }
+  }
+
+  /// Просит ПК остановить выполняющееся задание [messageId] в чате [chatId].
+  /// Возвращает false, если сокет ещё не в канале (событие не отправлено).
+  bool stopTask({required String chatId, required String messageId}) {
+    final c = _client;
+    if (c == null || !c.isJoined) return false;
+    return c.sendBroadcast('stop', {
+      'chat_id': chatId,
+      'message_id': messageId,
+    });
   }
 
   void dispose() {
