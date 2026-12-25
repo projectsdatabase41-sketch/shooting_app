@@ -1406,7 +1406,9 @@ function setMeasureOn(on) {
   measureState.on = on;
   dom.measureBtn?.classList.toggle('is-on', on);
   if (dom.measurePanel) dom.measurePanel.hidden = !on;
-  controls.enabled = !on; // клик по модели не должен вращать её
+  // Отзыв 35: в режиме измерения можно вращать модель (в т.ч. двумя пальцами);
+  // точка ставится коротким тапом (pointerup без смещения), см. ниже.
+  controls.enabled = true;
   if (on) measureHint();
   else clearMeasure();
 }
@@ -1414,9 +1416,21 @@ function setMeasureOn(on) {
 dom.measureBtn?.addEventListener('click', () => setMeasureOn(!measureState.on));
 dom.measureResetBtn?.addEventListener('click', () => clearMeasure());
 
+// Отзыв 35: в режиме «Измерение» модель можно вращать (OrbitControls включены),
+// а точка ставится только коротким тапом: pointerdown→pointerup без смещения
+// (< 8 px) и без второго пальца.
+let measureDown = null;
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if (!measureState.on || !state.modelGroup) return;
   if (event.button !== undefined && event.button !== 0) return;
+  measureDown = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
+});
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (!measureState.on || !state.modelGroup) { measureDown = null; return; }
+  const d = measureDown;
+  measureDown = null;
+  if (!d || d.id !== event.pointerId) return;
+  if (Math.hypot(event.clientX - d.x, event.clientY - d.y) > 8) return; // это было вращение
   const rect = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -1427,6 +1441,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     .find((h) => h.object.isMesh); // рёбра и точки измерителя не участвуют
   if (hit) addMeasurePoint(hit.point);
 });
+renderer.domElement.addEventListener('pointercancel', () => { measureDown = null; });
 
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
