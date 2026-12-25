@@ -3062,5 +3062,11 @@
   "📵 Пропущенный {p}": "📵 Verpasst: {p}",
   "📷 Фото": "📷 Foto",
   "Измерение": "Messung",
-  "Измерение: расстояние между двумя точками": "Messung: Abstand zwischen zwei Punkten"
+  "Измерение: расстояние между двумя точками": "Messung: Abstand zwischen zwei Punkten",
+  "Угол": "Winkel",
+  "Радиус": "Radius",
+  "Размер": "Größe",
+  "Кликните по модели три точки — угол при средней точке": "Drei Punkte auf dem Modell antippen — Winkel am mittleren Punkt",
+  "Кликните по модели три точки на окружности": "Drei Punkte auf einem Kreis antippen",
+  "Габариты модели": "Modellabmessungen"
 }

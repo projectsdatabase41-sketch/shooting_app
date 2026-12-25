@@ -3062,5 +3062,11 @@
   "📵 Пропущенный {p}": "📵 Missed {p}",
   "📷 Фото": "📷 Photo",
   "Измерение": "Measure",
-  "Измерение: расстояние между двумя точками": "Measure: distance between two points"
+  "Измерение: расстояние между двумя точками": "Measure: distance between two points",
+  "Угол": "Angle",
+  "Радиус": "Radius",
+  "Размер": "Size",
+  "Кликните по модели три точки — угол при средней точке": "Tap three points on the model — the angle at the middle point",
+  "Кликните по модели три точки на окружности": "Tap three points on a circle",
+  "Габариты модели": "Model dimensions"
 }

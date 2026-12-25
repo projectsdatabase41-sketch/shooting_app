@@ -1278,6 +1278,7 @@ scene.add(measureGroup);
 
 const measureState = {
   on: false,
+  mode: 'distance',
   points: [],
   line: null,
   dots: null,
@@ -1287,16 +1288,57 @@ const measureState = {
 const measureRaycaster = new THREE.Raycaster();
 const MEASURE_COLOR = 0xff7a1a;
 
+function measureLimit() {
+  return (measureState.mode === 'angle' || measureState.mode === 'radius') ? 3 : 2;
+}
+
+/** Габариты модели/детали в мм — инструмент «Размер» (отзыв 35). */
+function measureSizeText() {
+  if (!state.modelGroup) return '';
+  const box = new THREE.Box3().setFromObject(state.modelGroup);
+  if (box.isEmpty()) return '';
+  const s = box.getSize(new THREE.Vector3());
+  return `${t('Размер')}: ${formatNumber(s.x)} × ${formatNumber(s.y)} × ${formatNumber(s.z)} ${t('мм')}`;
+}
+
 function measureHint() {
-  dom.measureInfo.textContent = t('Кликните по модели две точки');
+  const m = measureState.mode;
+  if (m === 'angle') dom.measureInfo.textContent = t('Кликните по модели три точки — угол при средней точке');
+  else if (m === 'radius') dom.measureInfo.textContent = t('Кликните по модели три точки на окружности');
+  else if (m === 'size') dom.measureInfo.textContent = measureSizeText() || t('Габариты модели');
+  else dom.measureInfo.textContent = t('Кликните по модели две точки');
+}
+
+/** Результат измерения в зависимости от режима (расстояние/угол/радиус/размер). */
+function measureResultText() {
+  const pts = measureState.points;
+  const m = measureState.mode;
+  if (m === 'size') return measureSizeText();
+  if (m === 'angle' && pts.length === 3) {
+    const v1 = pts[0].clone().sub(pts[1]);
+    const v2 = pts[2].clone().sub(pts[1]);
+    const ang = THREE.MathUtils.radToDeg(v1.angleTo(v2));
+    return `${t('Угол')}: ${ang.toFixed(1)}°`;
+  }
+  if (m === 'radius' && pts.length === 3) {
+    const [a, b, c] = pts;
+    const ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
+    const area2 = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
+    const r = area2 > 1e-9 ? (ab * bc * ca) / (2 * area2) : 0;
+    return `${t('Радиус')}: ${formatNumber(r)} ${t('мм')}`;
+  }
+  if (pts.length >= 2) {
+    const d = pts[0].distanceTo(pts[1]);
+    return `${t('Расстояние')}: ${formatNumber(d)} ${t('мм')}`;
+  }
+  return '';
 }
 
 function measureDistanceText() {
-  const d = measureState.points[0].distanceTo(measureState.points[1]);
-  return `${t('Расстояние')}: ${formatNumber(d)} ${t('мм')}`;
+  return measureResultText();
 }
 
-/** Подпись с расстоянием — спрайт в плоскости экрана (не масштабируется зумом). */
+/** Подпись с результатом — спрайт в плоскости экрана (не масштабируется зумом). */
 function makeMeasureLabel(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1348,7 +1390,9 @@ function clearMeasure() {
 }
 
 function addMeasurePoint(point) {
-  if (measureState.points.length >= 2) clearMeasure(); // третий клик — заново
+  if (measureState.mode === 'size') return;
+  const limit = measureLimit();
+  if (measureState.points.length >= limit) clearMeasure(); // лишний клик — заново
   measureState.points.push(point.clone());
 
   if (measureState.dots) {
@@ -1363,22 +1407,31 @@ function addMeasurePoint(point) {
   measureState.dots.renderOrder = 999;
   measureGroup.add(measureState.dots);
 
-  if (measureState.points.length === 2) {
+  if (measureState.points.length === limit) {
+    const linePts = measureState.mode === 'radius'
+      ? [...measureState.points, measureState.points[0]]
+      : measureState.points;
     measureState.line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(measureState.points),
+      new THREE.BufferGeometry().setFromPoints(linePts),
       new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
     );
     measureState.line.renderOrder = 999;
     measureGroup.add(measureState.line);
 
     disposeMeasureLabel();
-    measureState.label = makeMeasureLabel(measureDistanceText());
-    measureState.label.position.copy(
-      measureState.points[0].clone().add(measureState.points[1]).multiplyScalar(0.5)
-    );
+    const txt = measureResultText();
+    measureState.label = makeMeasureLabel(txt);
+    const pts = measureState.points;
+    let lp;
+    if (pts.length === 3) {
+      if (measureState.mode === 'angle') lp = pts[1].clone();
+      else lp = pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1 / 3);
+    } else {
+      lp = pts[0].clone().add(pts[1]).multiplyScalar(0.5);
+    }
+    measureState.label.position.copy(lp);
     measureGroup.add(measureState.label);
-
-    dom.measureInfo.textContent = measureDistanceText();
+    dom.measureInfo.textContent = txt;
   } else {
     measureHint();
   }
@@ -1388,12 +1441,13 @@ function addMeasurePoint(point) {
 /** Перерисовать подсказку/подпись после смены языка (setTranslations). */
 function measureRefresh() {
   if (!measureState.on) return;
-  if (measureState.points.length === 2) {
-    dom.measureInfo.textContent = measureDistanceText();
+  if (measureState.points.length === measureLimit()) {
+    const txt = measureResultText();
+    dom.measureInfo.textContent = txt;
     if (measureState.label) {
       const position = measureState.label.position.clone();
       disposeMeasureLabel();
-      measureState.label = makeMeasureLabel(measureDistanceText());
+      measureState.label = makeMeasureLabel(txt);
       measureState.label.position.copy(position);
       measureGroup.add(measureState.label);
     }
@@ -1401,6 +1455,19 @@ function measureRefresh() {
     measureHint();
   }
 }
+
+/** Переключение инструмента измерения: расстояние / угол / радиус / размер. */
+function setMeasureMode(mode) {
+  measureState.mode = mode;
+  document.querySelectorAll('.measure-mode').forEach((b) => {
+    b.classList.toggle('is-on', b.dataset.mode === mode);
+  });
+  clearMeasure(); // сброс прошлых точек + подсказка под новый режим
+}
+
+document.querySelectorAll('.measure-mode').forEach((b) => {
+  b.addEventListener('click', () => setMeasureMode(b.dataset.mode));
+});
 
 function setMeasureOn(on) {
   measureState.on = on;
