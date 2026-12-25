@@ -128,10 +128,12 @@ class _DetailBodyState extends State<_DetailBody> {
         for (final sh in layout.series[i]) sh.id: i + 1,
     };
     final sightingIds = {for (final sh in layout.sighting) sh.id};
+    // Отзыв 35: номера зачётных выстрелов подряд 1…N (без пристрелки).
+    final ordinalOf = countingOrdinals(layout);
     final rows = <SiusShotRow>[
       for (final s in session.shots)
         SiusShotRow(
-          number: s.shotNumber,
+          number: ordinalOf[s.id] ?? s.shotNumber,
           series: seriesOf[s.id] ?? 0, // 0 — вне серий: пристрелка/лишние
           score: s.score,
           point: Offset(s.xMm, s.yMm),

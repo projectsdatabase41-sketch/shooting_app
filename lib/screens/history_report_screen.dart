@@ -50,6 +50,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final layout = layoutExercise(widget.exercise, widget.session.shots);
+    // Отзыв 35: номера зачётных выстрелов подряд 1…N (без пристрелки).
+    final ord = countingOrdinals(layout);
     final counting = layout.countingShots.toList();
     final total = counting.fold<double>(0.0, (a, s) => a + s.score);
     final avg = counting.isEmpty ? 0.0 : total / counting.length;
@@ -471,7 +473,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   child: Row(children: [
                     SizedBox(
                       width: 30,
-                      child: Text('${shot.shotNumber}',
+                      child: Text('${ord[shot.id] ?? shot.shotNumber}',
                           style: theme.textTheme.labelSmall
                               ?.copyWith(color: cs.onSurfaceVariant)),
                     ),

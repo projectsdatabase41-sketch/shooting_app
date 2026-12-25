@@ -72,6 +72,14 @@ Future<Uint8List> buildTrainingReportPdf({
   final series = layout.series;
   final exName = exercise.shownName;
   final who = athlete.trim();
+  // Отзыв 35: номера зачётных выстрелов подряд (1–10, 11–20 …), без пристрелки.
+  final sortedSeries = [
+    for (final s in series) ([...s]..sort((a, b) => a.shotNumber.compareTo(b.shotNumber)))
+  ];
+  final ordBase = <int>[0];
+  for (final s in sortedSeries) {
+    ordBase.add(ordBase.last + s.length);
+  }
 
   pw.Widget kpi(String label, String value, {PdfColor color = _ink}) => pw.Expanded(
         child: pw.Container(
@@ -471,9 +479,15 @@ Future<Uint8List> buildTrainingReportPdf({
     pw.SizedBox(height: 4),
     pw.Table(children: [
       row([tr('Серия'), tr('№'), tr('Очки'), 'X, ${tr('мм')}', 'Y, ${tr('мм')}'], head: true),
-      for (var i = 0; i < series.length; i++)
-        for (final s in ([...series[i]]..sort((a, b) => a.shotNumber.compareTo(b.shotNumber))))
-          row(['${i + 1}', '${s.shotNumber}', f1(s.score), f1(s.xMm), f1(s.yMm)]),
+      for (var i = 0; i < sortedSeries.length; i++)
+        for (var k = 0; k < sortedSeries[i].length; k++)
+          row([
+            '${i + 1}',
+            '${ordBase[i] + k + 1}',
+            f1(sortedSeries[i][k].score),
+            f1(sortedSeries[i][k].xMm),
+            f1(sortedSeries[i][k].yMm),
+          ]),
     ]),
   ];
 
@@ -541,8 +555,8 @@ Future<Uint8List> buildTrainingReportPdf({
           pw.SizedBox(height: 4),
           pw.Table(children: [
             row([tr('№'), tr('Очки'), 'X, ${tr('мм')}', 'Y, ${tr('мм')}'], head: true),
-            for (final sh in s)
-              row(['${sh.shotNumber}', f1(sh.score), f1(sh.xMm), f1(sh.yMm)]),
+            for (var k = 0; k < s.length; k++)
+              row(['${ordBase[i] + k + 1}', f1(s[k].score), f1(s[k].xMm), f1(s[k].yMm)]),
           ]),
         ],
       ));

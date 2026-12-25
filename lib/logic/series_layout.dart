@@ -110,3 +110,18 @@ List<Shot> shotsWithCountingSeries(Exercise exercise, List<Shot> shots) {
   }
   return out..sort((a, b) => a.shotNumber.compareTo(b.shotNumber));
 }
+
+/// Отзыв 35: сквозные номера ЗАЧЁТНЫХ выстрелов подряд — 1–10 (серия 1),
+/// 11–20 (серия 2) и т.д. Не зависят от пристрелки/лишних (shotNumber в
+/// сессии сквозной по всем выстрелам, поэтому в отчётах «Серия 1» начиналась
+/// с номера 14 и т.п.).
+Map<String, int> countingOrdinals(SeriesLayout layout) {
+  final out = <String, int>{};
+  var n = 0;
+  for (final s in layout.series) {
+    for (final sh in s) {
+      out[sh.id] = ++n;
+    }
+  }
+  return out;
+}
