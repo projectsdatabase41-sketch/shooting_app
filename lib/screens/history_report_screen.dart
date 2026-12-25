@@ -191,13 +191,13 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   painter: TargetPainter(
                     face: widget.face,
                     colors: colors,
-                    visibleShots: widget.session.shots,
+                    visibleShots: layout.countingShots.toList(),
                     selectedShot: null,
                     currentSeriesNo: 1,
                     // Отзыв 30 №15: зум по ВСЕМ выстрелам, а не только зачётным —
           // иначе пристрелочные/дальние выходили за кадр и была видна лишь
           // часть (например P11). Показываем все выстрелы, общую кучу.
-          zoom: _fitZoom(widget.session.shots),
+          zoom: _fitZoom(layout.countingShots.toList()),
                   ),
                 ),
               ),
