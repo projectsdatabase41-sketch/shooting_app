@@ -3,8 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +14,8 @@ import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../state/personalization_view_model.dart';
 import '../state/app_data_store.dart';
+import '../report/training_report_pdf.dart';
+import '../services/user_profile.dart';
 import '../painters/target_painter.dart';
 import '../painters/score_graph_painter.dart';
 import '../models/comment.dart';
@@ -686,163 +686,32 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
   }
 
   Future<void> _pdf(SeriesLayout layout) async {
-    // Не dynamic: при dynamic-вызове fold<double> получает непроверенный
-    // int в seed и dynamic-замыкание — падало «type 'int' is not a subtype
-    // of type 'double' of 'initialValue'» (отзыв 24.12).
-    // Отзыв 33: PDF «не создаётся» — PdfGoogleFonts качал шрифты с Google
-    // (в РФ/без VPN висит). Берём Roboto из APK; сеть — только фолбэк с таймаутом.
-    pw.Font base;
-    pw.Font bold;
+    // Отзыв 25.12.2026: краткий отчёт — как в примере; подробный — краткий +
+    // по каждой серии (мишень, динамика, протокол). Выбор — переключатель
+    // «Краткий/Подробный» на экране.
     try {
-      base = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
-      bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-bold.ttf'));
-    } catch (_) {
-      base = await PdfGoogleFonts.notoSansRegular()
-          .timeout(const Duration(seconds: 12));
-      bold = await PdfGoogleFonts.notoSansBold()
-          .timeout(const Duration(seconds: 12));
-    }
-    final doc = pw.Document();
-    final counting = layout.countingShots.toList();
-    final total = counting.fold<double>(0.0, (a, sh) => a + sh.score);
-    final avg = counting.isEmpty ? 0.0 : total / counting.length;
-    final best = counting.isEmpty
-        ? 0.0
-        : counting.map((s) => s.score).reduce(math.max);
-    final worst = counting.isEmpty
-        ? 0.0
-        : counting.map((s) => s.score).reduce(math.min);
-    final central = counting.where((s) => s.score >= 10).length;
-    // Поперечник: максимальное расстояние между крайними пробоинами.
-    var group = 0.0;
-    for (var i = 0; i < counting.length; i++) {
-      for (var j = i + 1; j < counting.length; j++) {
-        final dx = counting[i].xMm - counting[j].xMm;
-        final dy = counting[i].yMm - counting[j].yMm;
-        group = math.max(group, math.sqrt(dx * dx + dy * dy));
+      final db = context.read<AppDataStore>().db;
+      final who = [
+        UserProfile.lastNameOf(db).trim(),
+        UserProfile.firstNameOf(db).trim(),
+      ].where((e) => e.isNotEmpty).join(' ').trim();
+      final bytes = await buildTrainingReportPdf(
+        exercise: widget.exercise,
+        shots: widget.session.shots,
+        layout: layout,
+        dateLabel: _dateLabel(widget.session.startedAt),
+        athlete: who,
+        detailed: _detailed,
+      );
+      try {
+        await Printing.sharePdf(bytes: bytes, filename: 'nexus-report.pdf');
+      } catch (e, st) {
+        debugPrint('PDF sharePdf failed: $e\n$st');
+        await DiagnosticMode.record('pdf report', error: '$e');
+        rethrow;
       }
-    }
-
-    pw.Widget cell(String text, {bool head = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: pw.Text(text,
-              style: pw.TextStyle(
-                  // Отзыв 30/16: int в тернарнике давал «type 'int' is not a
-                  // subtype of type 'double'» при создании PDF (заголовок
-                  // таблицы) — оба числа должны быть double.
-                  fontSize: head ? 9.0 : 8.5,
-                  fontWeight: head ? pw.FontWeight.bold : pw.FontWeight.normal)),
-        );
-
-    pw.TableRow row(List<String> cells, {bool head = false}) => pw.TableRow(
-          decoration: head
-              ? const pw.BoxDecoration(color: PdfColors.grey300)
-              : null,
-          children: [for (final c in cells) cell(c, head: head)],
-        );
-
-    String stpOf(List<dynamic> shots) {
-      if (shots.isEmpty) return '—';
-      final mx = shots.fold<double>(0.0, (a, sh) => a + sh.xMm) / shots.length;
-      final my = shots.fold<double>(0.0, (a, sh) => a + sh.yMm) / shots.length;
-      return '${mx.toStringAsFixed(1)} / ${my.toStringAsFixed(1)}';
-    }
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: pw.EdgeInsets.all(24),
-      theme: pw.ThemeData.withFont(base: base, bold: bold),
-      header: (ctx) => pw.Container(
-        alignment: pw.Alignment.centerRight,
-        margin: const pw.EdgeInsets.only(bottom: 8),
-        child: pw.Text('Nexus · ${_dateLabel(widget.session.startedAt)}',
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-      ),
-      build: (ctx) => [
-        pw.Text(widget.exercise.shownName,
-            style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
-        pw.SizedBox(height: 2),
-        pw.Text(
-            tr('{d} · выстрелов {n} · серий {s}', {
-              'd': _dateLabel(widget.session.startedAt),
-              'n': counting.length,
-              's': layout.series.length,
-            }),
-            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-        pw.SizedBox(height: 10),
-        pw.Table(children: [
-          row([tr('Итог'), tr('Средний'), tr('Лучший'), tr('Худший'), tr('В десятке'), tr('Поперечник')], head: true),
-          row([
-            total.toStringAsFixed(1),
-            avg.toStringAsFixed(2),
-            best.toStringAsFixed(1),
-            worst.toStringAsFixed(1),
-            '$central',
-            '${group.toStringAsFixed(1)} мм',
-          ]),
-        ]),
-        pw.SizedBox(height: 12),
-        pw.Text(tr('Результат по сериям'),
-            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-        pw.SizedBox(height: 4),
-        pw.Table(children: [
-          row([tr('Серия'), tr('Сумма'), tr('Среднее'), tr('СТП, мм')], head: true),
-          for (var i = 0; i < layout.series.length; i++)
-            row([
-              '${i + 1}',
-              layout.series[i]
-                  .fold<double>(0.0, (a, sh) => a + sh.score)
-                  .toStringAsFixed(1),
-              layout.series[i].isEmpty
-                  ? '—'
-                  : (layout.series[i]
-                              .fold<double>(0.0, (a, sh) => a + sh.score) /
-                          layout.series[i].length)
-                      .toStringAsFixed(2),
-              stpOf(layout.series[i]),
-            ]),
-        ]),
-        if (layout.sighting.isNotEmpty) ...[
-          pw.SizedBox(height: 8),
-          pw.Text('${tr('Пристрелка')}: ${layout.sighting.fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
-              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-        ],
-        if (layout.extra.isNotEmpty) ...[
-          pw.SizedBox(height: 4),
-          pw.Text('${tr('Лишние')}: ${layout.extra.fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
-              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-        ],
-        pw.SizedBox(height: 16),
-        pw.Text(tr('Все выстрелы'),
-            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-        for (var i = 0; i < layout.series.length; i++) ...[
-          pw.SizedBox(height: 8),
-          pw.Text(
-              '${tr('Серия {n}', {'n': i + 1})} · '
-              '${layout.series[i].fold<double>(0.0, (a, sh) => a + sh.score).toStringAsFixed(1)}',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 2),
-          pw.Table(children: [
-            row([tr('№'), tr('Оценка'), 'X', 'Y'], head: true),
-            for (final sh in layout.series[i])
-              row([
-                '${sh.shotNumber}',
-                sh.score.toStringAsFixed(1),
-                sh.xMm.toStringAsFixed(1),
-                sh.yMm.toStringAsFixed(1),
-              ]),
-          ]),
-        ],
-      ],
-    ));
-    final bytes = await doc.save();
-    // Отзыв 16: текст ошибки приходит от платформенного диалога печати, поэтому
-    // стек пишем в лог — иначе не понять, где именно рвётся.
-    try {
-      await Printing.sharePdf(bytes: bytes, filename: 'nexus-report.pdf');
     } catch (e, st) {
-      debugPrint('PDF sharePdf failed: $e\n$st');
-      // Журнал диагностики: в отзыве будет видно, где именно падает.
+      debugPrint('PDF build failed: $e\n$st');
       await DiagnosticMode.record('pdf report', error: '$e');
       rethrow;
     }
