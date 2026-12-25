@@ -3060,5 +3060,7 @@
   "📞 {kind} — нет ответа": "📞 {kind} — keine Antwort",
   "📵 Вы отклонили {p}": "📵 Du hast {p} abgelehnt",
   "📵 Пропущенный {p}": "📵 Verpasst: {p}",
-  "📷 Фото": "📷 Foto"
+  "📷 Фото": "📷 Foto",
+  "Измерение": "Messung",
+  "Измерение: расстояние между двумя точками": "Messung: Abstand zwischen zwei Punkten"
 }
