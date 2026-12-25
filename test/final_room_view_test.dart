@@ -47,7 +47,8 @@ void main() {
     expect(find.text('Заряжай'), findsOneWidget);
     await tester.tap(find.text('Заряжай'));
     expect(next, 1);
-    expect(find.text('Тренер'), findsWidgets); // подпись роли внизу (терминология 24.11: coach — «Тренер»)
+    // Отзыв 34: подписи ролей упрощены — судья/ведущий/участник.
+    expect(find.text('Вы — судья: вводите результаты'), findsWidgets);
     expect(find.byIcon(Icons.gps_fixed), findsNothing); // ввод — на странице, без выезжающих окон
 
     // Главный судья (флаг chief из приглашения) подписывается иначе.
@@ -60,7 +61,7 @@ void main() {
         onUndo: (_) {},
       ),
     ));
-    expect(find.text('Главный судья'), findsWidgets);
+    expect(find.text('Вы — ведущий: подаёте команды'), findsWidgets);
 
     await tester.pumpWidget(MaterialApp(
       home: FinalRoomView(
@@ -72,7 +73,7 @@ void main() {
       ),
     ));
     expect(find.text('Назад'), findsOneWidget);
-    expect(find.text('Спортсмен · Анна'), findsOneWidget);
+    expect(find.text('Вы — участник финала · Анна'), findsOneWidget);
   });
 
   testWidgets('несколько тиров: у каждого виден статус связи и тир у участника', (tester) async {

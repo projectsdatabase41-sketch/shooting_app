@@ -12,6 +12,7 @@ import 'package:shooting_app/services/chat_messages_repository.dart';
 import 'package:shooting_app/services/chat_settings.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/state/app_data_store.dart';
+import 'package:shooting_app/state/personalization_view_model.dart';
 
 void main() {
   testWidgets('группа: автор над сообщением, график отдельной карточкой', (tester) async {
@@ -45,7 +46,12 @@ void main() {
     expect(repo.contactById('g1')!.isGroup, isTrue);
     expect(repo.contactById('g1')!.members, hasLength(2));
     final store = AppDataStore(db)..loadAll();
-    await tester.pumpWidget(ChangeNotifierProvider.value(value: store, child: const MaterialApp(home: ChatHomeScreen())));
+    // Отзыв 33/34: группы видны только в режиме разработчика — включаем его в тесте.
+    final pv = PersonalizationViewModel(db)..enableDevMode();
+    await tester.pumpWidget(MultiProvider(providers: [
+      ChangeNotifierProvider.value(value: store),
+      ChangeNotifierProvider.value(value: pv),
+    ], child: const MaterialApp(home: ChatHomeScreen())));
     await tester.pump();
     expect(find.text('Мария: Мои серии'), findsOneWidget); // превью с автором
     await tester.tap(find.text('Сборная'));

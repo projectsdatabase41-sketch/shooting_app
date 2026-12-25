@@ -22,7 +22,8 @@ void main() {
     final js = File('assets/webview/app.js').readAsStringSync();
     // Точная строка подписи, а не слово в комментарии.
     expect(js.contains(r'${tris} треугольников'), isFalse);
-    expect(js.contains(r'${parts} деталей${dims}'), isTrue);
+    // Отзыв 34: подпись локализуется через t('деталей').
+    expect(js.contains(r"${parts} ${t('деталей')}${dims}"), isTrue);
   });
 
   test('вьюер: у детали показываются габариты', () {

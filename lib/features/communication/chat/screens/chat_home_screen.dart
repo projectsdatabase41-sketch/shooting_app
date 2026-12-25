@@ -589,7 +589,9 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // Отзыв 33: группы (список чатов и «Новая группа») — в режиме разработчика.
-    final devMode = context.watch<PersonalizationViewModel>().devMode;
+    // В тестах/вне оболочки провайдера может не быть — считаем devMode выключенным.
+    final devMode =
+        Provider.of<PersonalizationViewModel?>(context, listen: true)?.devMode ?? false;
     // Диалоги с историей — по времени последнего сообщения, без истории —
     // в конце по алфавиту (порядок из repo.listContacts).
     final last = {for (final c in contacts) c.id: repo.lastForContact(c.id)};
