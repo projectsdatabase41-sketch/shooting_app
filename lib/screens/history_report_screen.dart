@@ -887,57 +887,45 @@ class _StpByShotsPainter extends CustomPainter {
       ..strokeWidth = 1;
     canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
     canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
-
-    // Точки СТП: для каждого выстрела — накопленное среднее (x, y).
-    final tracks = <List<Offset>>[];
+    // Отзыв 35: точка = СТП всей серии (среднее её выстрелов), точки серий
+    // соединены линией по порядку 1→N; масштаб — автозум по разбросу СТП,
+    // чтобы при хорошей серии точки не сливались в одну кучу.
+    final pts = <Offset>[];
     for (final shots in series) {
-      final track = <Offset>[];
+      if (shots.isEmpty) continue;
       double sx = 0, sy = 0;
-      for (var i = 0; i < shots.length; i++) {
-        sx += shots[i].x;
-        sy += shots[i].y;
-        final mx = sx / (i + 1);
-        final my = sy / (i + 1);
-        track.add(Offset(mx, my));
+      for (final s in shots) {
+        sx += s.x;
+        sy += s.y;
       }
-      if (track.isNotEmpty) tracks.add(track);
+      pts.add(Offset(sx / shots.length, sy / shots.length));
     }
-    if (tracks.isEmpty) return;
-    // Отзыв 30 №14: масштаб — под фактический разброс СТП (огромный зум),
-    // иначе у центра всё сливалось в одну точку. Центр — центр мишени (0,0).
+    if (pts.isEmpty) return;
     var far = 0.5;
-    for (final tr in tracks) {
-      for (final p in tr) {
-        far = math.max(far, math.max(p.dx.abs(), p.dy.abs()));
-      }
+    for (final p in pts) {
+      far = math.max(far, math.max(p.dx.abs(), p.dy.abs()));
     }
     final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
-    for (var s = 0; s < tracks.length; s++) {
-      final track = tracks[s];
-      final alpha = 0.35 + 0.65 * (s + 1) / tracks.length;
-      final path = Path();
-      for (var i = 0; i < track.length; i++) {
-        final p = c + Offset(track[i].dx * scale, -track[i].dy * scale);
-        if (i == 0) {
-          path.moveTo(p.dx, p.dy);
-        } else {
-          path.lineTo(p.dx, p.dy);
-        }
-      }
-      canvas.drawPath(
-          path,
-          Paint()
-            ..color = color.withValues(alpha: alpha)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5);
-      for (var i = 0; i < track.length; i++) {
-        final p = c + Offset(track[i].dx * scale, -track[i].dy * scale);
-        canvas.drawCircle(
-            p,
-            // double, иначе int в тернарнике — та же ошибка типа.
-            i == track.length - 1 ? 4.0 : 2.0,
-            Paint()..color = color.withValues(alpha: alpha));
-      }
+    final screen = [for (final p in pts) c + Offset(p.dx * scale, -p.dy * scale)];
+    final path = Path()..moveTo(screen.first.dx, screen.first.dy);
+    for (var i = 1; i < screen.length; i++) {
+      path.lineTo(screen[i].dx, screen[i].dy);
+    }
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5);
+    for (var i = 0; i < screen.length; i++) {
+      final p = screen[i];
+      canvas.drawCircle(p, 4.0, Paint()..color = color);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1}', style: TextStyle(color: axis, fontSize: 10)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p + const Offset(6, -14));
     }
   }
 
