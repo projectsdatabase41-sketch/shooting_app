@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
@@ -177,8 +178,28 @@ class FinalsAnnouncer {
   ///   голос телефона (прежнее поведение, ничего не сломано);
   /// - «Машинная» ([VoicePackStore.engineTts]): сразу голос телефона.
   ///
+  /// Отзыв 35: «текст на экране» — подпись того, что произносит диктор.
+  /// Показывается всегда, когда есть текст; особенно важна, когда записей нет
+  /// и машинный голос (ИИ своим ключом / TTS телефона) недоступен.
+  static final ValueNotifier<String?> caption = ValueNotifier<String?>(null);
+  static Timer? _captionTimer;
+
+  static void _showCaption(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    caption.value = t;
+    _captionTimer?.cancel();
+    _captionTimer = Timer(Duration(milliseconds: 2200 + t.length * 55), () {
+      if (caption.value == t) caption.value = null;
+    });
+  }
+
+  /// Приоритет (отзыв 35): записи пакета → ИИ в реальном времени → голос
+  /// телефона + текст на экране → только текст на экране.
+  ///
   /// [refs] — список записей для склейки; [queue] — не обрывать уже звучащее.
   static Future<void> say(LocalDbService db, String text, {List<String>? refs, bool queue = true}) async {
+    _showCaption(text);
     final engine = VoicePackStore.engineOf(db);
     if (engine == VoicePackStore.engineTts) {
       await speak(text, queue: queue);
@@ -203,6 +224,7 @@ class FinalsAnnouncer {
   /// [queue] — не обрывать то, что уже звучит (команда и следом рейтинг).
   static Future<void> speak(String text, {String language = 'ru-RU', bool queue = false}) async {
     if (text.trim().isEmpty) return;
+    _showCaption(text);
     try {
       if (!_ready) {
         await _tts.setLanguage(language);

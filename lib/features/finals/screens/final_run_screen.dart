@@ -14,6 +14,7 @@ import '../../../finals/voice_texts.dart';
 import '../../../voice/voice_control.dart';
 import '../../../voice/voice_grammar.dart';
 import '../../../services/voice_pack_store.dart';
+import '../widgets/finals_caption.dart';
 import '../../../finals/second_ticker.dart';
 import '../../../finals/round_label.dart';
 import '../../../finals/final_engine.dart';
@@ -623,6 +624,8 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
             // Визуальная команда поверх экрана; IgnorePointer — не мешает
             // касаниям по мишени и кнопкам (отзыв 31 №3).
             Positioned.fill(child: IgnorePointer(child: _commandBanner())),
+            // Отзыв 35: подпись того, что говорит диктор (текст на экране).
+            const FinalsCaption(),
           ]),
         ),
       ),

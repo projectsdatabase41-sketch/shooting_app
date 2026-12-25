@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../finals/announcer.dart';
+import '../widgets/finals_caption.dart';
 import '../../../finals/bot.dart';
 import '../../../finals/final_engine.dart';
 import '../../../finals/final_run.dart';
@@ -325,10 +326,13 @@ class _FinalRoomViewState extends State<FinalRoomView> {
     );
     // Смайлики-оверлей поверх табло (отзыв 11, пункт 7): всплывают и гаснут,
     // тап не перехватывают — мишень и кнопки под ними работают как обычно.
+    // Отзыв 35: подпись того, что говорит диктор, — текст на экране, если
+    // записей нет и машинный голос недоступен.
+    final withCaption = Stack(children: [body, const FinalsCaption()]);
     final withCheers = widget.cheers == null
-        ? body
+        ? withCaption
         : Stack(children: [
-            body,
+            withCaption,
             Positioned.fill(child: CheerOverlay(feed: widget.cheers!)),
           ]);
     if (!_judge) return withCheers;
