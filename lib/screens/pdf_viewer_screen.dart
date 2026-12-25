@@ -57,11 +57,16 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             ),
         ],
       ),
-      body: PdfViewer.data(
-        widget.bytes,
-        sourceName: widget.fileName,
-        controller: _controller,
-        params: PdfViewerParams(onPageChanged: (page) => setState(() => _page = page)),
+      // Отзыв 35: PDF уходил под шапку — отступаем на её высоту.
+      body: Padding(
+        padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top + GlassHeader.height),
+        child: PdfViewer.data(
+          widget.bytes,
+          sourceName: widget.fileName,
+          controller: _controller,
+          params: PdfViewerParams(onPageChanged: (page) => setState(() => _page = page)),
+        ),
       ),
     );
   }

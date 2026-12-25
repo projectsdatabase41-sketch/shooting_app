@@ -79,7 +79,10 @@ void main() {
     await tester.pumpAndSettle();
     final pdfIcon = find.byIcon(Icons.picture_as_pdf_outlined);
     expect(pdfIcon, findsOneWidget);
-    await tester.tap(pdfIcon);
+    // Отзыв 35: кнопка в шапке — скачивание, отправка PDF — в меню экспорта.
+    await tester.tap(find.byIcon(Icons.ios_share_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отправить PDF'));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }

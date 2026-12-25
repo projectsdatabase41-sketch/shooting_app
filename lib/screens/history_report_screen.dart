@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -15,6 +16,7 @@ import '../models/training_session.dart';
 import '../state/personalization_view_model.dart';
 import '../state/app_data_store.dart';
 import '../report/training_report_pdf.dart';
+import '../logic/save_file.dart';
 import '../services/user_profile.dart';
 import '../painters/target_painter.dart';
 import '../painters/score_graph_painter.dart';
@@ -82,21 +84,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         title: Text(tr('Отчёт по тренировке')),
         actions: [
           IconButton(
-            tooltip: tr('Сохранить PDF'),
+            tooltip: tr('Скачать PDF'),
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: () async {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(tr('Готовлю PDF…'))));
-              try {
-                await _pdf(layout);
-              } catch (e) {
-                if (!mounted) return;
-                // Точное место: тип ошибки и первый кадр стека (отзыв 16 —
-                // сообщение было неинформативным).
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(tr('PDF не открылся: {e}', {'e': '$e'})),
-                    duration: const Duration(seconds: 6)));
-              }
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(tr('Готовлю PDF…'))));
+              await _downloadPdf(layout);
             },
           ),
           PopupMenuButton<String>(
@@ -106,8 +99,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               if (v == 'text') _copy(layout);
               if (v == 'csv') _copyCsv(layout);
               if (v == 'json') _copyJson(layout);
+              if (v == 'pdf') _sharePdf(layout);
             },
             itemBuilder: (_) => [
+              PopupMenuItem(value: 'pdf', child: Text(tr('Отправить PDF'))),
               PopupMenuItem(value: 'text', child: Text(tr('Текст в буфер'))),
               PopupMenuItem(value: 'csv', child: Text(tr('CSV в буфер'))),
               PopupMenuItem(value: 'json', child: Text(tr('JSON в буфер'))),
@@ -685,24 +680,44 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     ]);
   }
 
-  Future<void> _pdf(SeriesLayout layout) async {
-    // Отзыв 25.12.2026: краткий отчёт — как в примере; подробный — краткий +
-    // по каждой серии (мишень, динамика, протокол). Выбор — переключатель
-    // «Краткий/Подробный» на экране.
+  Future<Uint8List> _pdfBytes(SeriesLayout layout) async {
+    final db = context.read<AppDataStore>().db;
+    final who = [
+      UserProfile.lastNameOf(db).trim(),
+      UserProfile.firstNameOf(db).trim(),
+    ].where((e) => e.isNotEmpty).join(' ').trim();
+    return buildTrainingReportPdf(
+      exercise: widget.exercise,
+      shots: widget.session.shots,
+      layout: layout,
+      dateLabel: _dateLabel(widget.session.startedAt),
+      athlete: who,
+      detailed: _detailed,
+    );
+  }
+
+  /// Отзыв 35: кнопка в шапке — скачать PDF (системное «Сохранить как»).
+  Future<void> _downloadPdf(SeriesLayout layout) async {
     try {
-      final db = context.read<AppDataStore>().db;
-      final who = [
-        UserProfile.lastNameOf(db).trim(),
-        UserProfile.firstNameOf(db).trim(),
-      ].where((e) => e.isNotEmpty).join(' ').trim();
-      final bytes = await buildTrainingReportPdf(
-        exercise: widget.exercise,
-        shots: widget.session.shots,
-        layout: layout,
-        dateLabel: _dateLabel(widget.session.startedAt),
-        athlete: who,
-        detailed: _detailed,
-      );
+      final bytes = await _pdfBytes(layout);
+      final ok = await saveBytes(bytes, 'nexus-report.pdf');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(ok ? tr('PDF сохранён') : tr('PDF не сохранён'))));
+    } catch (e, st) {
+      debugPrint('PDF save failed: $e\n$st');
+      await DiagnosticMode.record('pdf report', error: '$e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('PDF не сохранился: {e}', {'e': '$e'})),
+          duration: const Duration(seconds: 6)));
+    }
+  }
+
+  /// Отправка PDF — из правого меню «Экспорт отчёта» (рядом с JSON и др.).
+  Future<void> _sharePdf(SeriesLayout layout) async {
+    try {
+      final bytes = await _pdfBytes(layout);
       try {
         await Printing.sharePdf(bytes: bytes, filename: 'nexus-report.pdf');
       } catch (e, st) {
@@ -711,9 +726,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         rethrow;
       }
     } catch (e, st) {
-      debugPrint('PDF build failed: $e\n$st');
+      debugPrint('PDF share failed: $e\n$st');
       await DiagnosticMode.record('pdf report', error: '$e');
-      rethrow;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('PDF не отправился: {e}', {'e': '$e'})),
+          duration: const Duration(seconds: 6)));
     }
   }
 
