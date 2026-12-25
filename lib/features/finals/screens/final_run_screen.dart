@@ -13,6 +13,7 @@ import '../../../finals/announcer.dart';
 import '../../../finals/voice_texts.dart';
 import '../../../voice/voice_control.dart';
 import '../../../voice/voice_grammar.dart';
+import '../../../services/voice_pack_store.dart';
 import '../../../finals/second_ticker.dart';
 import '../../../finals/round_label.dart';
 import '../../../finals/final_engine.dart';
@@ -99,6 +100,11 @@ class _FinalRunScreenState extends State<FinalRunScreen> {
     // устройстве, и ждать синтеза посреди серии не приходится. Уже готовые
     // записи не пересоздаются, поэтому повторные финалы почти бесплатны.
     unawaited(VoicePacks.ensureAll(widget.store.db));
+    // Отзыв 35: основной голос диктора — готовые записи; если пакет языка
+    // ещё не скачан, докачиваем его в фоне перед финалом.
+    if (VoicePackStore.engineOf(widget.store.db) == VoicePackStore.enginePackage) {
+      unawaited(VoicePackStore.prepareForFinals());
+    }
     VoiceControl.instance.register(this, {
       VoiceAction.finalReady: (i) {
         if (_started) return tr('Финал уже идёт');

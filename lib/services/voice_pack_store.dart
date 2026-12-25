@@ -62,13 +62,26 @@ class VoicePackStore {
 
   static const _kEngine = 'voice_engine';
 
-  /// По умолчанию `ai`: это в точности прежняя цепочка «ИИ своим ключом → TTS»,
-  /// у кого озвучка уже была настроена — ничего не меняется.
+  /// Отзыв 35: по умолчанию `package` — готовые записи озвучки (команды, числа,
+  /// боты). Машинный голос (ИИ своим ключом / TTS телефона) — только запасной
+  /// вариант, когда записи для фразы нет или она не читается.
   static String engineOf(LocalDbService db) {
     final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', [_kEngine]);
     final v = rows.isEmpty ? null : '${rows.first['hex']}';
     if (v == enginePackage || v == engineTts || v == engineAi) return v!;
-    return engineAi;
+    return enginePackage;
+  }
+
+  /// Отзыв 35: перед финалом убеждаемся, что готовый пакет записей для языка
+  /// интерфейса скачан. Нет пакета/сети/ошибка — тихо, сработает запасной голос.
+  static Future<void> prepareForFinals() async {
+    try {
+      await loadCatalog();
+      final lang = I18n.code;
+      if (entryFor(lang) == null) return;
+      if (await isDownloaded(lang)) return;
+      await download(lang);
+    } catch (_) {}
   }
 
   static void setEngine(LocalDbService db, String engine) {
