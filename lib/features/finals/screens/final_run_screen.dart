@@ -37,6 +37,9 @@ import '../../../state/app_data_store.dart';
 import '../../../widgets/athlete_coach_chat.dart';
 import '../../../widgets/glass_pill.dart';
 import '../../../widgets/sius_panel.dart';
+import 'package:printing/printing.dart';
+import '../../../report/final_report_pdf.dart';
+import '../../../logic/save_file.dart';
 
 /// Ход финала. Личный монитор (по умолчанию): мишень спортсмена и список
 /// только СВОИХ выстрелов по сериям — мишени соперников с основного экрана
@@ -2163,6 +2166,33 @@ class FinalResultScreen extends StatelessWidget {
     say(err ?? (selfOk ? tr('Опубликовано') : tr('Отправлено тренеру на подпись')));
   }
 
+  /// Ведомость финала в PDF (отзыв 26.12.2026): на телефоне — системный
+  /// «Поделиться», в браузере — download файла.
+  Future<void> _pdf(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final rec = FinalRecord(
+        'preview',
+        record['format'] as String? ?? '',
+        DateTime.tryParse('${record['finishedAt']}') ?? DateTime.now(),
+        null,
+        0,
+        record,
+      );
+      final bytes = await buildFinalReportPdf(record: rec, title: title);
+      if (kIsWeb) {
+        final ok = await saveBytes(bytes, 'nexus-final-report.pdf');
+        messenger.showSnackBar(
+            SnackBar(content: Text(ok ? tr('PDF сохранён') : tr('PDF не сохранён'))));
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: 'nexus-final-report.pdf');
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(tr('PDF не создан: {e}', {'e': '$e'}))));
+    }
+  }
+
   /// Короткая таблица после финала: тройка призёров (отзыв 13). Полная
   /// ведомость открывается ниже по кнопке.
   Widget _podium(BuildContext context, List<Map<String, dynamic>> st) {
@@ -2222,7 +2252,17 @@ class FinalResultScreen extends StatelessWidget {
     ];
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassHeader(title: Text(title ?? tr('Итоги финала'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+      appBar: GlassHeader(
+        title: Text(title ?? tr('Итоги финала'),
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        actions: [
+          GlassCircleButton(
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: tr('Ведомость PDF'),
+            onTap: () => _pdf(context),
+          ),
+        ],
+      ),
       body: AppBackdrop(kind: 'finals', child: ListView(
         padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 24),
         children: [
