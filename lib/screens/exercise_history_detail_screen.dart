@@ -680,6 +680,34 @@ class _StatisticsBlockState extends State<_StatisticsBlock> {
       for (final g in layout.series)
         if (g.isNotEmpty) g,
     ];
+    // Отзыв 36 (C): прогресс последней серии к предыдущей (среднее очков),
+    // с подписью что с чем сравнивается; при менее чем двух сериях — null.
+    String? seriesProgress;
+    final nonEmpty = <(int, List<Shot>)>[
+      for (var i = 0; i < layout.series.length; i++)
+        if (layout.series[i].isNotEmpty) (i + 1, layout.series[i]),
+    ];
+    if (nonEmpty.length >= 2) {
+      double avgOf(List<Shot> g) =>
+          g.fold<double>(0, (a, s) => a + s.score) / g.length;
+      final lastNo = nonEmpty[nonEmpty.length - 1].$1;
+      final prevNo = nonEmpty[nonEmpty.length - 2].$1;
+      final prevAvg = avgOf(nonEmpty[nonEmpty.length - 2].$2);
+      final diff = avgOf(nonEmpty[nonEmpty.length - 1].$2) - prevAvg;
+      final pct = prevAvg == 0 ? 0.0 : diff / prevAvg * 100;
+      final cmp = tr('серия {n} к серии {m}', {'n': lastNo, 'm': prevNo});
+      seriesProgress = diff >= 0
+          ? tr('Прогресс: +{d} очка (+{p}%) · {c}', {
+              'd': diff.toStringAsFixed(1),
+              'p': pct.toStringAsFixed(1),
+              'c': cmp,
+            })
+          : tr('Спад: −{d} очка (−{p}%) · {c}', {
+              'd': diff.abs().toStringAsFixed(1),
+              'p': pct.abs().toStringAsFixed(1),
+              'c': cmp,
+            });
+    }
 
     final selected = <Shot>[
       if (_withSighting) ...sighting,
@@ -700,6 +728,7 @@ class _StatisticsBlockState extends State<_StatisticsBlock> {
         face: widget.face,
         showSeries: widget.showSeries,
         seriesGroups: seriesGroups,
+        seriesProgress: seriesProgress,
         dynamics: selected.isEmpty
             ? null
             : [
@@ -713,18 +742,22 @@ class _StatisticsBlockState extends State<_StatisticsBlock> {
               ],
       ),
       const SizedBox(height: 8),
-      Wrap(spacing: 12, children: [
-        FilterChip(
-          label: Text(tr('С пристрелкой')),
-          selected: _withSighting,
-          onSelected: (v) => setState(() => _withSighting = v),
-        ),
-        FilterChip(
-          label: Text(tr('С лишними')),
-          selected: _withExtras,
-          onSelected: (v) => setState(() => _withExtras = v),
-        ),
-      ]),
+      // Отзыв 36 (B): фильтр скрываем, если таких выстрелов не было.
+      if (sighting.isNotEmpty || extra.isNotEmpty)
+        Wrap(spacing: 12, children: [
+          if (sighting.isNotEmpty)
+            FilterChip(
+              label: Text(tr('С пристрелкой')),
+              selected: _withSighting,
+              onSelected: (v) => setState(() => _withSighting = v),
+            ),
+          if (extra.isNotEmpty)
+            FilterChip(
+              label: Text(tr('С лишними')),
+              selected: _withExtras,
+              onSelected: (v) => setState(() => _withExtras = v),
+            ),
+        ]),
     ]);
   }
 }
@@ -748,12 +781,16 @@ class _HistoryAnalyticsPanel extends StatefulWidget {
   /// Зачётные серии по раскладке упражнения (номер = индекс + 1).
   final List<List<Shot>>? seriesGroups;
 
+  /// Отзыв 36 (C): текст прогресса последней серии к предыдущей (или null).
+  final String? seriesProgress;
+
   const _HistoryAnalyticsPanel({
     required this.shots,
     required this.face,
     required this.showSeries,
     this.dynamics,
     this.seriesGroups,
+    this.seriesProgress,
   });
 
   @override
@@ -860,7 +897,8 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
         ('stability', _block(
           title: tr('Стабильность выстрелов'),
           // Отзыв 30: описание «в калибрах» убрали — оно путало (это просто расстояние между соседними выстрелами).
-            subtitle: '',
+          // Отзыв 36 (C): численное изменение результата (прогресс/спад серий).
+            subtitle: widget.seriesProgress ?? '',
           child: _chartCard(
             height: 180,
             child: CustomPaint(

@@ -74,12 +74,17 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         counting.where((s) => s.score >= 10.3).length;
     final notes = CommentsRepository(context.read<AppDataStore>().db)
         .forSessionAll(widget.session.id);
-    final notesByShot = <String, int>{};
+    // Отзыв 36 (A): текст заметки к выстрелу — в колонку «Отметка» таблицы,
+    // а в блоке «Отметки к выстрелам» — номер/направление/значение выстрела.
+    final notesByShotText = <String, List<String>>{};
     for (final n in notes) {
       if (n.level == CommentLevel.shot && n.shotId != null) {
-        notesByShot[n.shotId!] = (notesByShot[n.shotId!] ?? 0) + 1;
+        notesByShotText.putIfAbsent(n.shotId!, () => []).add(n.text);
       }
     }
+    final shotById = <String, dynamic>{
+      for (final s in widget.session.shots) s.id: s
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -309,15 +314,14 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text(tr('Отметки к выстрелам'),
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          if (notes.isEmpty)
-            Text(tr('Отметок нет'),
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: cs.onSurfaceVariant))
-          else
+          // Отзыв 36 (A, п.7): блок скрыт, если заметок нет; у заметки к
+          // выстрелу слева — номер (зачётный порядковый), стрелка направления
+          // и значение выстрела, а не кругляшок.
+          if (notes.isNotEmpty) ...[
+            Text(tr('Отметки к выстрелам'),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
             Container(
               decoration: BoxDecoration(
                 color: cs.surfaceContainer,
@@ -331,19 +335,13 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   for (final n in notes.take(12))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(
-                          n.level == CommentLevel.shot
-                              ? Icons.adjust
-                              : n.level == CommentLevel.series
-                                  ? Icons.format_list_numbered
-                                  : Icons.sticky_note_2_outlined,
-                          size: 16,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(n.text, style: theme.textTheme.bodySmall)),
-                      ]),
+                      child: _noteRow(
+                        theme,
+                        n,
+                        n.shotId == null ? null : shotById[n.shotId],
+                        ord,
+                        cs,
+                      ),
                     ),
                   if (notes.length > 12)
                     Text(tr('Ещё {n} отметок — в истории', {'n': notes.length - 12}),
@@ -352,6 +350,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                 ],
               ),
             ),
+          ],
           if (_detailed) ...[
             const SizedBox(height: 18),
             Text(tr('Все выстрелы'),
@@ -459,6 +458,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                       child: Text(tr('Y, мм'),
                           style: theme.textTheme.labelSmall
                               ?.copyWith(fontWeight: FontWeight.w700))),
+                  // Отзыв 36 (A, п.1): колонка «Отметка» — текст заметки.
+                  Expanded(
+                      child: Text(tr('Отметка'),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))),
                 ]),
               ),
               Divider(height: 1, color: cs.outlineVariant),
@@ -470,7 +474,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                             color: cs.outlineVariant.withValues(alpha: 0.5))),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(children: [
+                  // Отзыв 36 (A, п.1): ячейка «Отметка» с переносом строки,
+                  // остальные ячейки строки центрированы по вертикали.
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                     SizedBox(
                       width: 30,
                       child: Text('${ord[shot.id] ?? shot.shotNumber}',
@@ -512,13 +518,13 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                         child: Icon(Icons.star_rounded,
                             size: 16, color: cs.tertiary),
                       ),
-                    if ((notesByShot[shot.id] ?? 0) > 0)
-                      Row(children: [
-                        Icon(Icons.sticky_note_2_outlined,
-                            size: 14, color: cs.primary),
-                        Text('${notesByShot[shot.id]}',
-                            style: theme.textTheme.labelSmall),
-                      ]),
+                    Expanded(
+                      child: Text(
+                        (notesByShotText[shot.id] ?? const []).join('\n'),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
                   ]),
                 ),
               const SizedBox(height: 10),
@@ -679,6 +685,45 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             size: 20, color: theme.colorScheme.primary),
       ),
       const SizedBox(width: 4),
+    ]);
+  }
+
+  /// Строка заметки (отзыв 36, п.7): для заметки к выстрелу — номер
+  /// (зачётный порядковый), стрелка направления и значение выстрела;
+  /// для остальных уровней — иконка уровня.
+  Widget _noteRow(ThemeData theme, Comment n, dynamic shot,
+      Map<String, int> ord, ColorScheme cs) {
+    if (n.level == CommentLevel.shot && shot != null) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          width: 30,
+          child: Text('${ord[shot.id] ?? shot.shotNumber}',
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ),
+        Transform.rotate(
+          angle: math.atan2(shot.xMm, shot.yMm),
+          child: Icon(Icons.arrow_upward_rounded,
+              size: 16, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(width: 6),
+        Text(shot.score.toStringAsFixed(1),
+            style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700, color: cs.primary)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(n.text, style: theme.textTheme.bodySmall)),
+      ]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(
+        n.level == CommentLevel.series
+            ? Icons.format_list_numbered
+            : Icons.sticky_note_2_outlined,
+        size: 16,
+        color: cs.primary,
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Text(n.text, style: theme.textTheme.bodySmall)),
     ]);
   }
 
