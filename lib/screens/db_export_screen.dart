@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,8 +13,9 @@ import '../widgets/app_backdrop.dart';
 import '../widgets/glass_pill.dart';
 
 /// «Экспорт и удаление базы»: выгрузка пространств в Nexus Backup (.nexus.zip),
-/// заглушка восстановления и опасное удаление — только после успешного
-/// экспорта выбранного (решение пользователя: без бэкапа удалять нельзя).
+/// восстановление выбранных пространств из бэкапа и опасное удаление — только
+/// после успешного экспорта выбранного (решение пользователя: без бэкапа
+/// удалять нельзя).
 class DbExportScreen extends StatefulWidget {
   const DbExportScreen({super.key});
 
@@ -42,6 +46,12 @@ class _DbExportScreenState extends State<DbExportScreen> {
   ExportReport? _deleteReport;
   final _confirmController = TextEditingController();
   bool _deleted = false;
+
+  // Вкладка «Восстановление»: выбранный бэкап и его предпросмотр.
+  Uint8List? _pickedBytes;
+  BackupInfo? _backupInfo;
+  final _restoreSelected = <String>{};
+  String? _restored;
 
   late final DbExportService _service =
       DbExportService(context.read<AppDataStore>().db);
@@ -128,6 +138,75 @@ class _DbExportScreenState extends State<DbExportScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _pickBackup() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _restored = null;
+    });
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null) {
+        throw Exception(tr('Файл не загружен в память'));
+      }
+      final info = await _service.readBackup(bytes, fileName: file.name);
+      if (!mounted) return;
+      setState(() {
+        _pickedBytes = bytes;
+        _backupInfo = info;
+        _restoreSelected
+          ..clear()
+          ..addAll(info.spaces);
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restore() async {
+    final bytes = _pickedBytes;
+    final info = _backupInfo;
+    if (bytes == null || info == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _restored = null;
+    });
+    try {
+      final db = context.read<AppDataStore>().db;
+      await _service.restoreSpaces(db, bytes, _restoreSelected);
+      if (!mounted) return;
+      final rows = _restoreSelected.fold(
+          0, (sum, s) => sum + (info.rowsBySpace[s] ?? 0));
+      setState(() => _restored = tr(
+          'Восстановлено: {n} пространств, {x} записей',
+          {'n': _restoreSelected.length, 'x': rows}));
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _cancelPick() {
+    setState(() {
+      _pickedBytes = null;
+      _backupInfo = null;
+      _restoreSelected.clear();
+      _restored = null;
+      _error = null;
+    });
   }
 
   Widget _spaceChecks(Set<String> selected, void Function(String, bool) toggle) {
@@ -225,15 +304,107 @@ class _DbExportScreenState extends State<DbExportScreen> {
     );
   }
 
-  Widget _restoreTab() {
-    return const Center(
+  Widget _backupCard(BackupInfo info) {
+    final theme = Theme.of(context);
+    final sizeKb = ((_pickedBytes?.length ?? 0) / 1024).round();
+    return Card(
+      color: theme.colorScheme.secondaryContainer,
       child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Выберите файл .nexus.zip — восстановление появится позже',
-          textAlign: TextAlign.center,
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('Предпросмотр бэкапа'),
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(tr('Файл: {n}', {'n': info.fileName})),
+            Text(tr('Размер: {n} КБ', {'n': sizeKb})),
+            Text(tr('Итого: {n} записей, {m} таблиц',
+                {'n': info.rows, 'm': info.tables})),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _restoreTab() {
+    final info = _backupInfo;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: FilledButton.tonalIcon(
+            onPressed: _busy ? null : _pickBackup,
+            icon: _busy && info == null
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.upload_file_outlined),
+            label: Text(tr('Выберите файл .nexus.zip')),
+          ),
+        ),
+        _errorLabel(),
+        if (info != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _backupCard(info),
+          ),
+          for (final space in info.spaces)
+            CheckboxListTile(
+              dense: true,
+              value: _restoreSelected.contains(space),
+              title: Text(tr(_spaceNames[space] ?? space)),
+              subtitle: Text(tr('{n} записей',
+                  {'n': info.rowsBySpace[space] ?? 0})),
+              onChanged: (v) => setState(() {
+                _restored = null;
+                v == true
+                    ? _restoreSelected.add(space)
+                    : _restoreSelected.remove(space);
+              }),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              tr('Политика: добавить к текущим. Существующие строки с тем '
+                  'же id будут обновлены (merge-duplicates).'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          if (_restored != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(_restored!,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: FilledButton.icon(
+              onPressed:
+                  (_busy || _restoreSelected.isEmpty) ? null : _restore,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.restore_outlined),
+              label: Text(tr('Восстановить выбранные пространства')),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: TextButton(
+              onPressed: _busy ? null : _cancelPick,
+              child: Text(tr('Отмена')),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

@@ -55,6 +55,23 @@ class ExportReport {
   });
 }
 
+/// Сводка Nexus Backup (.nexus.zip) перед восстановлением.
+class BackupInfo {
+  final String fileName;
+  final Set<String> spaces;
+  final Map<String, int> rowsBySpace;
+  final int tables;
+  final int rows;
+
+  const BackupInfo({
+    required this.fileName,
+    required this.spaces,
+    required this.rowsBySpace,
+    required this.tables,
+    required this.rows,
+  });
+}
+
 /// Экспорт/удаление данных пространств из личной Supabase-базы (BYOS).
 ///
 /// Формат бэкапа — Nexus Backup: zip с manifest.json, data.json, schema.sql.
@@ -201,6 +218,100 @@ class DbExportService {
         }
       }
     }
+  }
+
+  /// Читает Nexus Backup (.nexus.zip) и возвращает сводку для предпросмотра.
+  ///
+  /// Распаковывает ZIP, разбирает manifest.json (списки пространств) и
+  /// data.json (строки таблиц); количество строк на пространство считается
+  /// через [spaceTables].
+  Future<BackupInfo> readBackup(Uint8List zipBytes,
+      {String fileName = ''}) async {
+    final data = _readDataJson(zipBytes);
+    final archive = ZipDecoder().decodeBytes(zipBytes);
+    String? manifestText;
+    for (final file in archive.files) {
+      if (file.name == 'manifest.json') {
+        manifestText = utf8.decode(file.content);
+      }
+    }
+    if (manifestText == null) {
+      throw Exception('Файл не является Nexus Backup: нет manifest.json');
+    }
+    final manifest = jsonDecode(manifestText) as Map;
+    final spaces =
+        (manifest['spaces'] as List? ?? const []).map((e) => '$e').toSet();
+
+    final rowsBySpace = <String, int>{};
+    for (final space in spaces) {
+      var count = 0;
+      for (final table in spaceTables[space] ?? const []) {
+        final rows = data[table];
+        if (rows is List) count += rows.length;
+      }
+      rowsBySpace[space] = count;
+    }
+
+    var tables = 0;
+    var rows = 0;
+    for (final entry in data.entries) {
+      final value = entry.value;
+      if (value is List && value.isNotEmpty) {
+        tables++;
+        rows += value.length;
+      }
+    }
+
+    return BackupInfo(
+      fileName: fileName,
+      spaces: spaces,
+      rowsBySpace: rowsBySpace,
+      tables: tables,
+      rows: rows,
+    );
+  }
+
+  /// Восстанавливает выбранные пространства из Nexus Backup в Supabase.
+  ///
+  /// Строки таблиц выбранных пространств из data.json отправляются POST-ом;
+  /// если в строках есть `id` — upsert с `on_conflict=id` и
+  /// `resolution=merge-duplicates` (существующие строки обновляются),
+  /// иначе обычный POST. Ошибки пробрасываются вызывающему коду.
+  Future<void> restoreSpaces(
+    LocalDbService db,
+    Uint8List zipBytes,
+    Set<String> spaceIds,
+  ) async {
+    final data = _readDataJson(zipBytes);
+    final auth = SupabaseAuthService(db);
+    for (final space in spaceIds) {
+      for (final table in spaceTables[space] ?? const []) {
+        final rows = data[table];
+        if (rows is! List || rows.isEmpty) continue;
+        final hasId = rows.any((r) => r is Map && r['id'] != null);
+        if (hasId) {
+          await auth.rest(
+            'POST',
+            '$table?on_conflict=id',
+            body: rows,
+            prefer: 'resolution=merge-duplicates,return=minimal',
+          );
+        } else {
+          await auth.rest('POST', table, body: rows);
+        }
+      }
+    }
+  }
+
+  /// Разбирает data.json из ZIP бэкапа: { таблица: [строки] }.
+  Map<String, dynamic> _readDataJson(Uint8List zipBytes) {
+    final archive = ZipDecoder().decodeBytes(zipBytes);
+    for (final file in archive.files) {
+      if (file.name == 'data.json') {
+        return jsonDecode(utf8.decode(file.content)) as Map<String, dynamic>;
+      }
+    }
+    throw Exception('Файл не является Nexus Backup: нет data.json');
   }
 
   /// Определяет SQL-тип по значению из JSON (первая строка).
