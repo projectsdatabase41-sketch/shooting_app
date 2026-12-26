@@ -3,6 +3,7 @@ import '../widgets/glass_route.dart';
 import '../widgets/app_backdrop.dart';
 import '../logic/friendly_error.dart';
 import 'db_check_screen.dart';
+import 'db_export_screen.dart';
 import '../services/chat_auth_service.dart';
 import '../services/chat_messages_repository.dart';
 import '../services/chat_sync_service.dart';
@@ -56,6 +57,13 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
             subtitle: Text(tr('Всё ли создано в вашей базе')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbCheckScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.backup_outlined),
+            title: Text(tr('Экспорт и удаление базы')),
+            subtitle: Text(tr('Скачать свою базу (.nexus.zip) или удалить пространства')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbExportScreen())),
           ),
           const Divider(height: 24),
           Padding(
