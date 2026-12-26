@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Экспорт и удаление базы</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  :root{
+    --bg:#0b0d12;
+    --surface:#141821;
+    --surface2:#1b2030;
+    --border:#252b3a;
+    --text:#e9edf5;
+    --muted:#8b94a9;
+    --accent:#4f8cff;
+    --green:#34d399;
+    --red:#ef4444;
+  }
+  html,body{height:100%}
+  body{
+    margin:0;padding:24px 0;
+    background:radial-gradient(1200px 600px at 50% -10%,#0e1420 0%,#04060a 60%);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    color:var(--text);
+    display:flex;align-items:center;justify-content:center;
+    min-height:100vh;
+  }
+  .phone{
+    width:411px;height:914px;
+    background:var(--bg);
+    border-radius:38px;
+    overflow:hidden;
+    display:flex;flex-direction:column;
+    position:relative;
+    box-shadow:0 30px 90px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.07);
+  }
+  @media (max-width:440px){
+    body{padding:0;display:block}
+    .phone{width:100vw;height:100vh;border-radius:0;box-shadow:none}
+  }
+
+  /* ---------- Шапка ---------- */
+  .appbar{
+    display:flex;align-items:center;gap:12px;
+    padding:16px 14px 12px;
+    background:linear-gradient(180deg,rgba(79,140,255,.09),rgba(79,140,255,0));
+    flex:0 0 auto;
+  }
+  .icon-btn{
+    width:38px;height:38px;flex:0 0 auto;
+    display:grid;place-items:center;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;color:var(--text);cursor:pointer;
+    transition:.15s;
+  }
+  .icon-btn:active{transform:scale(.94);background:var(--surface2)}
+  .titles{flex:1;min-width:0}
+  .titles h1{
+    margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .stats{margin:3px 0 0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* ---------- Табы ---------- */
+  .tabs{
+    position:relative;display:flex;padding:0 8px;
+    border-bottom:1px solid var(--border);
+    flex:0 0 auto;
+  }
+  .tab{
+    flex:1;background:none;border:0;
+    color:var(--muted);font-size:13px;font-weight:600;
+    padding:13px 4px;cursor:pointer;font-family:inherit;
+    transition:color .2s;
+  }
+  .tab.active{color:var(--text)}
+  .tab-indicator{
+    position:absolute;left:8px;bottom:0;
+    width:calc((100% - 16px)/3);height:2px;
+    background:var(--accent);border-radius:2px;
+    transition:transform .28s cubic-bezier(.4,0,.2,1);
+    box-shadow:0 0 10px rgba(79,140,255,.7);
+  }
+
+  /* ---------- Контент ---------- */
+  .content{
+    flex:1;overflow-y:auto;overscroll-behavior:contain;
+    padding:16px 16px 30px;
+    scrollbar-width:thin;scrollbar-color:#2a3145 transparent;
+  }
+  .content::-webkit-scrollbar{width:6px}
+  .content::-webkit-scrollbar-thumb{background:#2a3145;border-radius:99px}
+  .panel{display:none;animation:fade .22s ease}
+  .panel.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* ---------- Карточки ---------- */
+  .card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:16px;padding:14px;margin-bottom:12px;
+  }
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .card-title{
+    font-size:11px;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--muted);font-weight:700;margin-bottom:10px;
+  }
+  .card-head .card-title{margin-bottom:0}
+  .link{
+    background:none;border:0;color:var(--accent);
+    font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;padding:2px 4px;
+  }
+  .hint{font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5}
+  .hint b{color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+
+  /* ---------- Форматы ---------- */
+  .opt{
+    display:flex;align-items:center;gap:11px;
+    padding:11px 10px;border-radius:12px;cursor:pointer;
+    border:1px solid transparent;transition:.16s;
+  }
+  .opt:active{transform:scale(.99)}
+  .opt:has(input:checked){
+    background:rgba(79,140,255,.10);
+    border-color:rgba(79,140,255,.4);
+  }
+  .opt input{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+  .radio{
+    width:20px;height:20px;flex:0 0 auto;border-radius:50%;
+    border:1.5px solid #3a4257;background:#0f1219;
+    display:grid;place-items:center;transition:.16s;
+  }
+  .opt input:checked + .radio{border-color:var(--accent)}
+  .opt input:checked + .radio::after{
+    content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);
+  }
+  .opt-txt{flex:1;min-width:0}
+  .opt-txt b{display:block;font-size:14px;font-weight:600}
+  .opt-txt small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.35}
+  .ext{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:11px;color:var(--muted);
+    background:#0f1219;border:1px solid var(--border);
+    padding:3px 7px;border-radius:7px;flex:0 0 auto;
+  }
+
+  /* ---------- Список таблиц ---------- */
+  .trow{
+    display:grid;
+    grid-template-columns:20px 1fr auto auto;
+    align-items:center;gap:11px;
+    padding:9px 4px;cursor:pointer;
+    border-bottom:1px solid rgba(37,43,58,.6);
+  }
+  .trow:last-child{border-bottom:0}
+  .trow input{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+  .checkbox{
+    width:20px;height:20px;flex:0 0 auto;border-radius:6px;
+    border:1.5px solid #3a4257;background:#0f1219;
+    display:grid;place-items:center;transition:.16s;
+  }
+  input:checked + .checkbox{background:var(--accent);border-color:var(--accent)}
+  input:checked + .checkbox::after{
+    content:"";width:10px;height:6px;
+    border-left:2px solid #fff;border-bottom:2px solid #fff;
+    transform:rotate(-45deg) translate(1px,-1px);
+  }
+  .tname{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:13px;color:var(--text);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .trows{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tsize{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
+  .tempty{
+    text-align:center;padding:22px 8px;color:var(--muted);font-size:13px;
+  }
+  .summary{
+    margin-top:10px;padding-top:11px;
+    border-top:1px solid var(--border);
+    font-size:12px;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .summary b{color:var(--text)}
+
+  /* ---------- Кнопки ---------- */
+  .btn{
+    display:flex;align-items:center;justify-content:center;gap:9px;
+    width:100%;padding:14px;margin-bottom:10px;
+    border:0;border-radius:14px;
+    font-family:inherit;font-size:15px;font-weight:600;
+    cursor:pointer;transition:.15s;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn-primary{
+    background:linear-gradient(180deg,#5c93ff,#3a72e8);color:#fff;
+    box-shadow:0 8px 22px rgba(59,114,232,.35);
+  }
+  .btn-ghost{
+    background:var(--surface2);color:var(--text);
+    border:1px solid var(--border);
+  }
+  .btn-danger{
+    background:linear-gradient(180deg,#f05252,#d32f2f);color:#fff;
+    box-shadow:0 8px 22px rgba(211,47,47,.35);
+  }
+  .btn:disabled{opacity:.38;cursor:not-allowed;box-shadow:none;transform:none}
+
+  /* ---------- Прогресс ---------- */
+  .progress{
+    margin-top:12px;background:var(--surface);
+    border:1px solid var(--border);border-radius:14px;padding:14px;
+  }
+  .progress-head{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:12.5px;margin-bottom:10px;
+  }
+  .progress-head .lbl{color:var(--muted);font-weight:600}
+  .progress-head .pct{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+  .bar{height:6px;background:#0f1219;border-radius:99px;overflow:hidden}
+  .bar i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#4f8cff,#7ab0ff);
+    transition:width .12s linear;
+  }
+  .progress.danger .progress-head .pct{color:#ff7b7b}
+  .progress.danger .bar i{background:linear-gradient(90deg,#ef4444,#ff8585)}
+
+  /* ---------- Готово ---------- */
+  .done{
+    display:flex;align-items:center;gap:12px;
+    margin-top:12px;padding:13px 14px;
+    background:rgba(52,211,153,.09);
+    border:1px solid rgba(52,211,153,.35);
+    border-radius:14px;
+  }
+  .done-icon{
+    width:34px;height:34px;flex:0 0 auto;border-radius:50%;
+    display:grid;place-items:center;
+    background:rgba(52,211,153,.18);color:var(--green);
+    font-size:16px;font-weight:700;
+  }
+  .done b{display:block;font-size:13.5px;font-weight:600}
+  .done small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;word-break:break-all}
+
+  /* ---------- Зона загрузки ---------- */
+  .dropzone{
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    padding:26px 14px;text-align:center;cursor:pointer;
+    border:1.5px dashed #2f384d;border-radius:14px;
+    background:#0f1219;transition:.18s;
+  }
+  .dropzone:hover,.dropzone.over{
+    border-color:rgba(79,140,255,.7);
+    background:rgba(79,140,255,.07);
+  }
+  .dz-icon{
+    width:44px;height:44px;border-radius:14px;
+    display:grid;place-items:center;margin-bottom:4px;
+    background:rgba(79,140,255,.12);color:var(--accent);
+  }
+  .dropzone b{font-size:13.5px;font-weight:600}
+  .dropzone small{font-size:11.5px;color:var(--muted);line-height:1.4}
+
+  .file-row{display:flex;align-items:center;gap:11px}
+  .file-badge{
+    width:42px;height:42px;flex:0 0 auto;border-radius:12px;
+    display:grid;place-items:center;
+    background:rgba(79,140,255,.14);color:var(--accent);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:10.5px;font-weight:700;letter-spacing:.04em;
+  }
+  .file-meta{flex:1;min-width:0}
+  .file-meta b{
+    display:block;font-size:13.5px;font-weight:600;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .file-meta small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .icon-x{
+    width:30px;height:30px;flex:0 0 auto;border-radius:9px;
+    background:var(--surface2);border:1px solid var(--border);
+    color:var(--muted);cursor:pointer;font-size:13px;line-height:1;
+    display:grid;place-items:center;font-family:inherit;
+  }
+  .icon-x:active{transform:scale(.93)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:13px}
+  .chip{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:10.5px;color:var(--muted);
+    background:#0f1219;border:1px solid var(--border);
+    padding:4px 8px;border-radius:8px;
+  }
+  .warn{
+    display:flex;gap:9px;align-items:flex-start;
+    padding:12px 13px;margin-bottom:12px;
+    font-size:12px;line-height:1.45;color:#ffb4b4;
+    background:rgba(239,68,68,.09);
+    border:1px solid rgba(239,68,68,.3);
+    border-radius:13px;
+  }
+  .warn span:first-child{flex:0 0 auto;font-size:14px;line-height:1.2}
+
+  /* ---------- Красная зона ---------- */
+  .danger{
+    background:linear-gradient(180deg,rgba(239,68,68,.13),rgba(239,68,68,.03));
+    border:1px solid rgba(239,68,68,.35);
+    border-radius:16px;padding:16px;margin-bottom:12px;
+  }
+  .danger-head{display:flex;gap:12px;align-items:flex-start}
+  .danger-icon{
+    width:38px;height:38px;flex:0 0 auto;border-radius:12px;
+    display:grid;place-items:center;font-size:18px;
+    background:rgba(239,68,68,.18);color:#ff7b7b;
+  }
+  .danger-head h3{margin:0 0 5px;font-size:15px;font-weight:700}
+  .danger-head p{margin:0;font-size:12px;line-height:1.5;color:#e0a8a8}
+  .danger-list{
+    list-style:none;margin:14px 0 0;padding:14px 0 0;
+    border-top:1px solid rgba(239,68,68,.25);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .danger-list li{
+    display:flex;align-items:center;gap:9px;
+    font-size:12.5px;color:#e6bcbc;
+  }
+  .danger-list li::before{
+    content:"";width:5px;height:5px;border-radius:50%;
+    background:#ef4444;flex:0 0 auto;
+  }
+  .agree{
+    display:flex;align-items:flex-start;gap:11px;
+    cursor:pointer;font-size:13px;line-height:1.45;
+  }
+  .agree input{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+  .confirm-input{
+    width:100%;padding:13px 14px;
+    background:#0f1219;border:1px solid var(--border);
+    border-radius:12px;color:var(--text);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:14px;letter-spacing:.09em;text-transform:uppercase;
+    outline:none;transition:.16s;
+  }
+  .confirm-input::placeholder{color:#4a5468;letter-spacing:.09em}
+  .confirm-input:focus{
+    border-color:rgba(239,68,68,.65);
+    box-shadow:0 0 0 3px rgba(239,68,68,.14);
+  }
+  .confirm-input:disabled{opacity:.45}
+
+  /* ---------- Пустое состояние ---------- */
+  .empty{
+    display:flex;flex-direction:column;align-items:center;
+    text-align:center;padding:48px 20px 24px;
+  }
+  .empty-art{
+    width:96px;height:96px;border-radius:50%;
+    display:grid;place-items:center;margin-bottom:20px;
+    background:radial-gradient(circle at 50% 40%,rgba(52,211,153,.16),rgba(52,211,153,.03));
+    border:1px solid rgba(52,211,153,.28);
+    color:var(--green);
+  }
+  .empty h3{margin:0 0 8px;font-size:17px;font-weight:700}
+  .empty p{
+    margin:0 0 22px;font-size:13px;line-height:1.6;
+    color:var(--muted);max-width:270px;
+  }
+  .empty .btn{max-width:240px}
+</style>
+</head>
+<body>
+
+<div class="phone">
+
+  <!-- Шапка -->
+  <header class="appbar">
+    <button class="icon-btn" aria-label="Назад">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="titles">
+      <h1>Экспорт и удаление базы</h1>
+      <p class="stats">12 таблиц · 48,0 МБ</p>
+    </div>
+    <button class="icon-btn" aria-label="Меню">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    </button>
+  </header>
+
+  <!-- Табы -->
+  <nav class="tabs">
+    <button class="tab active">Экспорт</button>
+    <button class="tab">Восстановление</button>
+    <button class="tab">Удаление</button>
+    <span class="tab-indicator"></span>
+  </nav>
+
+  <main class="content" id="content">
+
+    <!-- ============ ЭКСПОРТ ============ -->
+    <section class="panel active" id="panel-0">
+
+      <div class="card">
+        <div class="card-title">Формат файла</div>
+        <label class="opt">
+          <input type="radio" name="fmt" value="json" checked>
+          <span class="radio"></span>
+          <div class="opt-txt">
+            <b>JSON</b>
+            <small>Полный дамп всех таблиц со связями</small>
+          </div>
+          <span class="ext">.json</span>
+        </label>
+        <label class="opt">
+          <input type="radio" name="fmt" value="csv">
+          <span class="radio"></span>
+          <div class="opt-txt">
+            <b>CSV</b>
+            <small>Архив с отдельным файлом на таблицу</small>
+          </div>
+          <span class="ext">.zip</span>
+        </label>
+        <label class="opt">
+          <input type="radio" name="fmt" value="sql">
+          <span class="radio"></span>
+          <div class="opt-txt">
+            <b>SQL</b>
+            <small>Скрипт CREATE + INSERT для восстановления</small>
+          </div>
+          <span class="ext">.sql</span>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Таблицы</div>
+          <button class="link" id="toggleAll">Снять все</button>
+        </div>
+        <div id="tlist"></div>
+        <div class="summary" id="expSummary">Выбрано 12 из 12 · ≈ 48,0 МБ</div>
+      </div>
+
+      <button class="btn btn-primary" id="btnDownload">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Скачать файл
+      </button>
+
+      <button class="btn btn-ghost" id="btnDrive">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7.7 2.5 0 15.9l3.9 6.6L11.6 9.1 7.7 2.5zM15.9 2.5H8l7.9 13.6 3.9-6.6L15.9 2.5zM4.4 20.5h15.2l3.9-6.6H8.3l-3.9 6.6z"/></svg>
+        Сохранить на Google Диск
+      </button>
+
+      <div class="progress" id="expProgress" hidden>
+        <div class="progress-head">
+          <span class="lbl" id="expProgLabel">Подготовка…</span>
+          <span class="pct" id="expProgPct">0%</span>
+        </div>
+        <div class="bar"><i id="expProgBar"></i></div>
+      </div>
+
+      <div class="done" id="expDone" hidden>
+        <div class="done-icon">✓</div>
+        <div>
+          <b id="expDoneTitle">Файл готов</b>
+          <small id="expDoneSub">backup.json · 48,0 МБ</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ВОССТАНОВЛЕНИЕ ============ -->
+    <section class="panel" id="panel-1">
+
+      <div class="card">
+        <div class="card-title">Файл резервной копии</div>
+        <div class="dropzone" id="dropzone">
+          <div class="dz-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <b>Перетащите файл сюда</b>
+          <small>или нажмите, чтобы выбрать<br>JSON, CSV или SQL — до 100 МБ</small>
+        </div>
+        <input type="file" id="fileInput" hidden>
+      </div>
+
+      <div id="previewWrap" hidden>
+        <div class="card">
+          <div class="card-title">Предпросмотр</div>
+          <div class="file-row">
+            <div class="file-badge" id="fileExt">JSON</div>
+            <div class="file-meta">
+              <b id="fileName">backup_2024-06-12.json</b>
+              <small id="fileSize">48,0 МБ · 12 таблиц</small>
+            </div>
+            <button class="icon-x" id="clearFile" aria-label="Убрать файл">✕</button>
+          </div>
+          <div class="chips" id="fileTables"></div>
+        </div>
+
+        <div class="warn">
+          <span>⚠</span>
+          <span>Восстановление полностью заменит текущие данные. Текущие таблицы будут очищены перед импортом.</span>
+        </div>
+
+        <button class="btn btn-primary" id="btnRestore">Восстановить из копии</button>
+
+        <div class="progress" id="resProgress" hidden>
+          <div class="progress-head">
+            <span class="lbl" id="resProgLabel">Проверка файла…</span>
+            <span class="pct" id="resProgPct">0%</span>
+          </div>
+          <div class="bar"><i id="resProgBar"></i></div>
+        </div>
+
+        <div class="done" id="resDone" hidden>
+          <div class="done-icon">✓</div>
+          <div>
+            <b>База восстановлена</b>
+            <small id="resDoneSub">12 таблиц · 485 688 записей</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ УДАЛЕНИЕ ============ -->
+    <section class="panel" id="panel-2">
+
+      <div id="delForm">
+        <div class="danger">
+          <div class="danger-head">
+            <div class="danger-icon">⚠</div>
+            <div>
+              <h3>Удаление базы данных</h3>
+              <p>Будут удалены все 12 таблиц, 485 688 записей и 48,0 МБ данных. Действие необратимо.</p>
+            </div>
+          </div>
+          <ul class="danger-list">
+            <li>Все таблицы и строки</li>
+            <li>Индексы и внешние связи</li>
+            <li>Настройки и история миграций</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <label class="agree">
+            <input type="checkbox" id="agree">
+            <span class="checkbox"></span>
+            <span>Я понимаю, что восстановить данные будет невозможно</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Подтверждение</div>
+          <p class="hint">Введите <b>УДАЛИТЬ ВСЁ</b>, чтобы разблокировать кнопку</p>
+          <input class="confirm-input" id="confirmText" placeholder="УДАЛИТЬ ВСЁ" autocomplete="off" spellcheck="false">
+        </div>
+
+        <button class="btn btn-danger" id="btnDelete" disabled>Удалить всё</button>
+
+        <div class="progress danger" id="delProgress" hidden>
+          <div class="progress-head">
+            <span class="lbl" id="delProgLabel">Блокировка таблиц…</span>
+            <span class="pct" id="delProgPct">0%</span>
+          </div>
+          <div class="bar"><i id="delProgBar"></i></div>
+        </div>
+      </div>
+
+      <div class="empty" id="delEmpty" hidden>
+        <div class="empty-art">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        </div>
+        <h3>База данных удалена</h3>
+        <p>Все 12 таблиц и 485 688 записей стёрты. Резервных копий не осталось.</p>
+        <button class="btn btn-ghost" id="btnReset">Вернуть демо-данные</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- Данные ---------------- */
+  const TABLES = [
+    { name: 'users',       rows: 12480,  kb: 4301  },
+    { name: 'sessions',    rows: 84210,  kb: 12083 },
+    { name: 'orders',      rows: 32150,  kb: 9626  },
+    { name: 'order_items', rows: 78120,  kb: 14541 },
+    { name: 'products',    rows: 4120,   kb: 2150  },
+    { name: 'categories',  rows: 86,     kb: 12    },
+    { name: 'payments',    rows: 12903,  kb: 3379  },
+    { name: 'reviews',     rows: 6740,   kb: 1434  },
+    { name: 'addresses',   rows: 9800,   kb: 1126  },
+    { name: 'logs',        rows: 245000, kb: 512   },
+    { name: 'settings',    rows: 42,     kb: 8     },
+    { name: 'migrations',  rows: 37,     kb: 6     }
+  ];
+
+  const TOTAL_ROWS = TABLES.reduce((s, t) => s + t.rows, 0);
+  const TOTAL_KB   = TABLES.reduce((s, t) => s + t.kb, 0);
+
+  let deleted = false;
+  let busy = false;
+
+  /* ---------------- Утилиты ---------------- */
+  const $ = (id) => document.getElementById(id);
+
+  function nf(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+
+  function fmtSize(kb) {
+    if (kb >= 1024) return (kb / 1024).toFixed(1).replace('.', ',') + ' МБ';
+    return kb + ' КБ';
+  }
+
+  function fmtBytes(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' КБ';
+    return bytes + ' Б';
+  }
+
+  function dateStr() {
+    const d = new Date();
+    const p = (x) => String(x).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  /* ---------------- Табы ---------------- */
+  const tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  const panels = [
+    $('panel-0'), $('panel-1'), $('panel-2')
+  ];
+  const indicator = document.querySelector('.tab-indicator');
+
+  function selectTab(i) {
+    tabs.forEach((t, j) => t.classList.toggle('active', j === i));
+    panels.forEach((p, j) => p.classList.toggle('active', j === i));
+    indicator.style.transform = 'translateX(' + (i * 100) + '%)';
+    $('content').scrollTop = 0;
+  }
+
+  tabs.forEach((t, i) => t.addEventListener('click', () => selectTab(i)));
+
+  /* ---------------- Прогресс ---------------- */
+  function animateProgress(opts) {
+    const { bar, pct, label, stages, duration, onDone } = opts;
+    bar.style.width = '0%';
+    pct.textContent = '0%';
+    label.textContent = stages[0].text;
+    const t0 = performance.now();
+
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - t, 2);
+      const p = Math.round(eased * 100);
+      bar.style.width = p + '%';
+      pct.textContent = p + '%';
+
+      let text = stages[0].text;
+      for (let i = 0; i < stages.length; i++) {
+        if (p >= stages[i].at) text = stages[i].text;
+      }
+      label.textContent = text;
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        bar.style.width = '100%';
+        pct.textContent = '100%';
+        label.textContent = stages[stages.length - 1].text;
+        onDone();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- Экспорт: список таблиц ---------------- */
+  const tlist = $('tlist');
+  const expSummary = $('expSummary');
+  const toggleAllBtn = $('toggleAll');
+  const btnDownload = $('btnDownload');
+  const btnDrive = $('btnDrive');
+
+  function renderTables() {
+    tlist.innerHTML = TABLES.map((t, i) =>
+      '<label class="trow">' +
+        '<input type="checkbox" class="tcheck" data-i="' + i + '" checked>' +
+        '<span class="checkbox"></span>' +
+        '<span class="tname">' + t.name + '</span>' +
+        '<span class="trows">' + nf(t.rows) + '</span>' +
+        '<span class="tsize">' + fmtSize(t.kb) + '</span>' +
+      '</label>'
+    ).join('');
+
+    tlist.querySelectorAll('.tcheck').forEach(function (c) {
+      c.addEventListener('change', updateSummary);
+    });
+    updateSummary();
+  }
+
+  function checkedBoxes() {
+    return Array.prototype.slice.call(tlist.querySelectorAll('.tcheck:checked'));
+  }
+
+  function updateSummary() {
+    if (deleted) return;
+    const boxes = checkedBoxes();
+    let kb = 0;
+    boxes.forEach(function (b) {
+      kb += TABLES[+b.dataset.i].kb;
+    });
+
+    expSummary.innerHTML =
+      'Выбрано <b>' + boxes.length + '</b> из <b>' + TABLES.length + '</b> · ≈ <b>' +
+      fmtSize(kb) + '</b>';
+
+    const all = boxes.length === TABLES.length;
+    toggleAllBtn.textContent = all ? 'Снять все' : 'Выбрать все';
+    toggleAllBtn.style.visibility = boxes.length === 0 || all || boxes.length > 0 ? 'visible' : 'hidden';
+
+    const none = boxes.length === 0;
+    if (!busy) {
+      btnDownload.disabled = none;
+      btnDrive.disabled = none;
+    }
+  }
+
+  toggleAllBtn.addEventListener('click', function () {
+    if (deleted) return;
+    const all = checkedBoxes().length === TABLES.length;
+    tlist.querySelectorAll('.tcheck').forEach(function (c) {
+      c.checked = !all;
+    });
+    updateSummary();
+  });
+
+  /* ---------------- Экспорт: запуск ---------------- */
+  const expProgress = $('expProgress');
+  const expProgBar = $('expProgBar');
+  const expProgPct = $('expProgPct');
+  const expProgLabel = $('expProgLabel');
+  const expDone = $('expDone');
+  const expDoneTitle = $('expDoneTitle');
+  const expDoneSub = $('expDoneSub');
+
+  function extFor(fmt) {
+    if (fmt === 'csv') return '.zip';
+    if (fmt === 'sql') return '.sql';
+    return '.json';
+  }
+
+  function startExport(target) {
+    if (busy || deleted) return;
+    const boxes = checkedBoxes();
+    if (!boxes.length) return;
+
+    busy = true;
+    btnDownload.disabled = true;
+    btnDrive.disabled = true;
+    toggleAllBtn.style.pointerEvents = 'none';
+    expDone.hidden = true;
+    expProgress.hidden = false;
+
+    const fmt = document.querySelector('input[name="fmt"]:checked').value;
+    const fileName = 'backup_' + dateStr() + extFor(fmt);
+
+    let kb = 0;
+    boxes.forEach(function (b) { kb += TABLES[+b.dataset.i].kb; });
+
+    const isDrive = target === 'drive';
+
+    const stages = isDrive
+      ? [
+          { at: 0,  text: 'Подключение к Google Диску…' },
+          { at: 30, text: 'Загрузка файла…' },
+          { at: 78, text: 'Синхронизация…' },
+          { at: 100, text: 'Готово' }
+        ]
+      : [
+          { at: 0,  text: 'Подготовка…' },
+          { at: 25, text: 'Чтение таблиц…' },
+          { at: 72, text: 'Упаковка файла…' },
+          { at: 100, text: 'Готово' }
+        ];
+
+    animateProgress({
+      bar: expProgBar,
+      pct: expProgPct,
+      label: expProgLabel,
+      stages: stages,
+      duration: 2600,
+      onDone: function () {
+        busy = false;
+        toggleAllBtn.style.pointerEvents = '';
+        updateSummary();
+
+        expProgress.hidden = true;
+        expDone.hidden = false;
+
+        if (isDrive) {
+          expDoneTitle.textContent = 'Загружено на Google Диск';
+          expDoneSub.textContent = 'Мой диск / Backups / ' + fileName + ' · ' + fmtSize(kb);
+        } else {
+          expDoneTitle.textContent = 'Файл готов';
+          expDoneSub.textContent = fileName + ' · ' + fmtSize(kb);
+        }
+      }
+    });
+  }
+
+  btnDownload.addEventListener('click', function () { startExport('download'); });
+  btnDrive.addEventListener('click', function () { startExport('drive'); });
+
+  /* ---------------- Восстановление ---------------- */
+  const dropzone = $('dropzone');
+  const fileInput = $('fileInput');
+  const previewWrap = $('previewWrap');
+  const fileNameEl = $('fileName');
+  const fileSizeEl = $('fileSize');
+  const fileExtEl = $('fileExt');
+  const fileTablesEl = $('fileTables');
+  const clearFile = $('clearFile');
+  const btnRestore = $('btnRestore');
+  const resProgress = $('resProgress');
+  const resProgBar = $('resProgBar');
+  const resProgPct = $('resProgPct');
+  const resProgLabel = $('resProgLabel');
+  const resDone = $('resDone');
+  const resDoneSub = $('resDoneSub');
+
+  function extFromName(name) {
+    const m = /\.([a-z0-9]+)$/i.exec(name || '');
+    return m ? m[1].toUpperCase() : 'JSON';
+  }
+
+  function showPreview(name, sizeBytes) {
+    const ext = extFromName(name);
+    fileExtEl.textContent = ext.length > 4 ? ext.slice(0, 4) : ext;
+    fileNameEl.textContent = name;
+    fileSizeEl.textContent = fmtBytes(sizeBytes) + ' · ' + TABLES.length + ' таблиц';
+
+    fileTablesEl.innerHTML = TABLES.map(function (t) {
+      return '<span class="chip">' + t.name + ' · ' + nf(t.rows) + '</span>';
+    }).join('');
+
+    previewWrap.hidden = false;
+    resDone.hidden = true;
+    resProgress.hidden = true;
+  }
+
+  dropzone.addEventListener('click', function () {
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', function () {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    showPreview(f.name, f.size || TOTAL_KB * 1024);
+  });
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    dropzone.addEventListener(ev, function (e) {
+      e.preventDefault();
+      dropzone.classList.add('over');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach(function (ev) {
+    dropzone.addEventListener(ev, function (e) {
+      e.preventDefault();
+      dropzone.classList.remove('over');
+    });
+  });
+
+  dropzone.addEventListener('drop', function (e) {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    showPreview(f.name, f.size || TOTAL_KB * 1024);
+  });
+
+  clearFile.addEventListener('click', function () {
+    previewWrap.hidden = true;
+    fileInput.value = '';
+  });
+
+  btnRestore.addEventListener('click', function () {
+    if (busy) return;
+    busy = true;
+    btnRestore.disabled = true;
+    resDone.hidden = true;
+    resProgress.hidden = false;
+
+    animateProgress({
+      bar: resProgBar,
+      pct: resProgPct,
+      label: resProgLabel,
+      stages: [
+        { at: 0,  text: 'Проверка файла…' },
+        { at: 22, text: 'Очистка текущих таблиц…' },
+        { at: 50, text: 'Импорт данных…' },
+        { at: 88, text: 'Пересчёт индексов…' },
+        { at: 100, text: 'Готово' }
+      ],
+      duration: 2800,
+      onDone: function () {
+        busy = false;
+        btnRestore.disabled = false;
+        resProgress.hidden = true;
+        resDone.hidden = false;
+        resDoneSub.textContent = TABLES.length + ' таблиц · ' + nf(TOTAL_ROWS) + ' записей';
+      }
+    });
+  });
+
+  /* ---------------- Удаление ---------------- */
+  const agree = $('agree');
+  const confirmText = $('confirmText');
+  const btnDelete = $('btnDelete');
+  const delForm = $('delForm');
+  const delEmpty = $('delEmpty');
+  const delProgress = $('delProgress');
+  const delProgBar = $('delProgBar');
+  const delProgPct = $('delProgPct');
+  const delProgLabel = $('delProgLabel');
+  const statsEl = document.querySelector('.stats');
+
+  const NEED = 'УДАЛИТЬ ВСЕ';
+
+  function normalize(s) {
+    return String(s)
+      .trim()
+      .toUpperCase()
+      .replace(/Ё/g, 'Е')
+      .replace(/\s+/g, ' ');
+  }
+
+  function updateDeleteButton() {
+    const ok = agree.checked && normalize(confirmText.value) === NEED;
+    btnDelete.disabled = !ok || busy;
+  }
+
+  agree.addEventListener('change', updateDeleteButton);
+  confirmText.addEventListener('input', updateDeleteButton);
+
+  btnDelete.addEventListener('click', function () {
+    if (busy || btnDelete.disabled) return;
+    busy = true;
+    btnDelete.disabled = true;
+    agree.disabled = true;
+    confirmText.disabled = true;
+    delProgress.hidden = false;
+
+    animateProgress({
+      bar: delProgBar,
+      pct: delProgPct,
+      label: delProgLabel,
+      stages: [
+        { at: 0,  text: 'Блокировка таблиц…' },
+        { at: 28, text: 'Удаление данных…' },
+        { at: 68, text: 'Очистка схемы…' },
+        { at: 100, text: 'Готово' }
+      ],
+      duration: 2500,
+      onDone: function () {
+        busy = false;
+        delProgress.hidden = true;
+        delForm.hidden = true;
+        delEmpty.hidden = false;
+        applyDeletedState();
+        $('content').scrollTop = 0;
+      }
+    });
+  });
+
+  function applyDeletedState() {
+    deleted = true;
+
+    statsEl.textContent = '0 таблиц · 0 Б';
+
+    tlist.innerHTML = '<div class="tempty">Все таблицы удалены</div>';
+    expSummary.innerHTML = 'Нет данных для экспорта';
+    toggleAllBtn.style.display = 'none';
+    btnDownload.disabled = true;
+    btnDrive.disabled = true;
+    expDone.hidden = true;
+    expProgress.hidden = true;
+  }
+
+  function resetAll() {
+    deleted = false;
+
+    statsEl.textContent = TABLES.length + ' таблиц · ' + fmtSize(TOTAL_KB);
+
+    toggleAllBtn.style.display = '';
+    toggleAllBtn.textContent = 'Снять все';
+    renderTables();
+
+    btnDownload.disabled = false;
+    btnDrive.disabled = false;
+    expDone.hidden = true;
+    expProgress.hidden = true;
+
+    delForm.hidden = false;
+    delEmpty.hidden = true;
+    delProgress.hidden = true;
+
+    agree.checked = false;
+    agree.disabled = false;
+    confirmText.value = '';
+    confirmText.disabled = false;
+    btnDelete.disabled = true;
+
+    $('content').scrollTop = 0;
+  }
+
+  $('btnReset').addEventListener('click', function () {
+    resetAll();
+    selectTab(0);
+  });
+
+  /* ---------------- Инициализация ---------------- */
+  statsEl.textContent = TABLES.length + ' таблиц · ' + fmtSize(TOTAL_KB);
+  renderTables();
+  selectTab(0);
+
+})();
+</script>
+</body>
+</html>
