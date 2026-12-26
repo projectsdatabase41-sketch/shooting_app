@@ -1282,6 +1282,8 @@ const measureState = {
   points: [],
   line: null,
   dots: null,
+  ring: null,
+  circle: null,
   label: null,
 };
 
@@ -1305,15 +1307,51 @@ function measureHint() {
   const m = measureState.mode;
   if (m === 'angle') dom.measureInfo.textContent = t('Кликните по модели три точки — угол при средней точке');
   else if (m === 'radius') dom.measureInfo.textContent = t('Кликните по модели три точки на окружности');
-  else if (m === 'size') dom.measureInfo.textContent = measureSizeText() || t('Габариты модели');
+  else if (m === 'size') {
+    // Отзыв 36: у «Размера» теперь и две точки — тогда размер считается по осям.
+    dom.measureInfo.textContent = measureState.points.length === 1
+      ? t('Кликните вторую точку — размеры по осям X, Y, Z')
+      : (measureSizeText() || t('Габариты модели'));
+  }
   else dom.measureInfo.textContent = t('Кликните по модели две точки');
+}
+
+/**
+ * Описанная окружность по трём точкам (отзыв 36): центр, радиус, плоскость.
+ * null — точки почти на одной прямой, окружность не определена.
+ */
+function circumcircle(a, b, c) {
+  const u = b.clone().sub(a);
+  const v = c.clone().sub(a);
+  const uu = u.lengthSq();
+  const vv = v.lengthSq();
+  if (uu < 1e-12 || vv < 1e-12) return null;
+  const uv = u.dot(v);
+  const d = uu * vv - uv * uv; // |u×v|² — квадрат удвоенной площади треугольника
+  // почти коллинеарны: синус угла между сторонами меньше 1e-4
+  if (d <= 1e-8 * uu * vv) return null;
+  const alpha = (vv * (uu - uv)) / (2 * d);
+  const beta = (uu * (vv - uv)) / (2 * d);
+  const toCenter = u.multiplyScalar(alpha).add(v.multiplyScalar(beta));
+  const normal = new THREE.Vector3().crossVectors(u, v).normalize();
+  return { center: a.clone().add(toCenter), radius: toCenter.length(), normal };
 }
 
 /** Результат измерения в зависимости от режима (расстояние/угол/радиус/размер). */
 function measureResultText() {
   const pts = measureState.points;
   const m = measureState.mode;
-  if (m === 'size') return measureSizeText();
+  if (m === 'size') {
+    // Отзыв 36: две точки — разница координат по осям X/Y/Z (не диагональ);
+    // пока точек меньше двух — габариты модели.
+    if (pts.length >= 2) {
+      const dx = Math.abs(pts[0].x - pts[1].x);
+      const dy = Math.abs(pts[0].y - pts[1].y);
+      const dz = Math.abs(pts[0].z - pts[1].z);
+      return `${t('Размер')}: ΔX ${formatNumber(dx)} × ΔY ${formatNumber(dy)} × ΔZ ${formatNumber(dz)} ${t('мм')}`;
+    }
+    return measureSizeText();
+  }
   if (m === 'angle' && pts.length === 3) {
     const v1 = pts[0].clone().sub(pts[1]);
     const v2 = pts[2].clone().sub(pts[1]);
@@ -1321,11 +1359,9 @@ function measureResultText() {
     return `${t('Угол')}: ${ang.toFixed(1)}°`;
   }
   if (m === 'radius' && pts.length === 3) {
-    const [a, b, c] = pts;
-    const ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
-    const area2 = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
-    const r = area2 > 1e-9 ? (ab * bc * ca) / (2 * area2) : 0;
-    return `${t('Радиус')}: ${formatNumber(r)} ${t('мм')}`;
+    const circle = circumcircle(pts[0], pts[1], pts[2]);
+    if (!circle) return t('Точки на одной прямой');
+    return `${t('Радиус')}: ${formatNumber(circle.radius)} ${t('мм')}`;
   }
   if (pts.length >= 2) {
     const d = pts[0].distanceTo(pts[1]);
@@ -1376,7 +1412,8 @@ function disposeMeasureLabel() {
 
 function clearMeasure() {
   measureState.points = [];
-  for (const obj of [measureState.line, measureState.dots]) {
+  measureState.circle = null;
+  for (const obj of [measureState.line, measureState.dots, measureState.ring]) {
     if (!obj) continue;
     measureGroup.remove(obj);
     obj.geometry.dispose();
@@ -1384,16 +1421,26 @@ function clearMeasure() {
   }
   measureState.line = null;
   measureState.dots = null;
+  measureState.ring = null;
   disposeMeasureLabel();
   measureHint();
   renderer.render(scene, camera);
 }
 
 function addMeasurePoint(point) {
-  if (measureState.mode === 'size') return;
   const limit = measureLimit();
   if (measureState.points.length >= limit) clearMeasure(); // лишний клик — заново
   measureState.points.push(point.clone());
+
+  // Отзыв 36: «Радиус» — описанная окружность по трём точкам; её центр
+  // рисуем отдельной точкой вместе с самими тремя точками.
+  if (measureState.mode === 'radius' && measureState.points.length === 3) {
+    const [a, b, c] = measureState.points;
+    measureState.circle = circumcircle(a, b, c);
+  }
+
+  const dotPoints = measureState.points.slice();
+  if (measureState.circle) dotPoints.push(measureState.circle.center);
 
   if (measureState.dots) {
     measureGroup.remove(measureState.dots);
@@ -1401,41 +1448,82 @@ function addMeasurePoint(point) {
     measureState.dots.material.dispose();
   }
   measureState.dots = new THREE.Points(
-    new THREE.BufferGeometry().setFromPoints(measureState.points),
+    new THREE.BufferGeometry().setFromPoints(dotPoints),
     new THREE.PointsMaterial({ color: MEASURE_COLOR, size: 12, sizeAttenuation: false, depthTest: false })
   );
   measureState.dots.renderOrder = 999;
   measureGroup.add(measureState.dots);
 
   if (measureState.points.length === limit) {
-    const linePts = measureState.mode === 'radius'
-      ? [...measureState.points, measureState.points[0]]
-      : measureState.points;
-    measureState.line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(linePts),
-      new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
-    );
-    measureState.line.renderOrder = 999;
-    measureGroup.add(measureState.line);
-
-    disposeMeasureLabel();
-    const txt = measureResultText();
-    measureState.label = makeMeasureLabel(txt);
-    const pts = measureState.points;
-    let lp;
-    if (pts.length === 3) {
-      if (measureState.mode === 'angle') lp = pts[1].clone();
-      else lp = pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1 / 3);
+    if (measureState.mode === 'radius') {
+      finishRadiusMeasure();
     } else {
-      lp = pts[0].clone().add(pts[1]).multiplyScalar(0.5);
+      measureState.line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(measureState.points),
+        new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
+      );
+      measureState.line.renderOrder = 999;
+      measureGroup.add(measureState.line);
+
+      disposeMeasureLabel();
+      const txt = measureResultText();
+      measureState.label = makeMeasureLabel(txt);
+      const pts = measureState.points;
+      const lp = pts.length === 3
+        ? pts[1].clone() // угол — подпись у средней точки
+        : pts[0].clone().add(pts[1]).multiplyScalar(0.5);
+      measureState.label.position.copy(lp);
+      measureGroup.add(measureState.label);
+      dom.measureInfo.textContent = txt;
     }
-    measureState.label.position.copy(lp);
-    measureGroup.add(measureState.label);
-    dom.measureInfo.textContent = txt;
   } else {
     measureHint();
   }
   renderer.render(scene, camera);
+}
+
+/** Отзыв 36: «Радиус» — рисуем саму окружность (LineLoop из 64 точек в
+ *  плоскости трёх точек), центр уже в точках; при почти коллинеарных
+ *  точках вместо окружности — сообщение «Точки на одной прямой». */
+function finishRadiusMeasure() {
+  const pts = measureState.points;
+  const circle = measureState.circle;
+  disposeMeasureLabel();
+
+  if (!circle) {
+    const txt = t('Точки на одной прямой');
+    dom.measureInfo.textContent = txt;
+    measureState.label = makeMeasureLabel(txt);
+    measureState.label.position.copy(
+      pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1 / 3)
+    );
+    measureGroup.add(measureState.label);
+    return;
+  }
+
+  const e1 = pts[1].clone().sub(pts[0]).normalize();
+  const e2 = new THREE.Vector3().crossVectors(circle.normal, e1).normalize();
+  const ringPoints = [];
+  for (let i = 0; i < 64; i += 1) {
+    const ang = (i / 64) * Math.PI * 2;
+    ringPoints.push(
+      circle.center.clone()
+        .addScaledVector(e1, Math.cos(ang) * circle.radius)
+        .addScaledVector(e2, Math.sin(ang) * circle.radius)
+    );
+  }
+  measureState.ring = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(ringPoints),
+    new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
+  );
+  measureState.ring.renderOrder = 999;
+  measureGroup.add(measureState.ring);
+
+  const txt = measureResultText();
+  measureState.label = makeMeasureLabel(txt);
+  measureState.label.position.copy(circle.center);
+  measureGroup.add(measureState.label);
+  dom.measureInfo.textContent = txt;
 }
 
 /** Перерисовать подсказку/подпись после смены языка (setTranslations). */
@@ -1509,6 +1597,61 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   if (hit) addMeasurePoint(hit.point);
 });
 renderer.domElement.addEventListener('pointercancel', () => { measureDown = null; });
+
+// Отзыв 36: в режиме измерения наведение на деталь подсвечивает её
+// (emissive в цвет измерителя); при уходе курсора материал восстанавливается.
+// Подсвечивается вся деталь (mesh), а не отдельная B-rep-грань.
+const hoverState = { mesh: null, saved: new Map() };
+
+function setHoverHighlight(mesh) {
+  if (hoverState.mesh === mesh) return;
+  for (const [material, saved] of hoverState.saved) {
+    if (material.emissive) material.emissive.setHex(saved.emissive);
+    if (saved.intensity !== undefined) material.emissiveIntensity = saved.intensity;
+  }
+  hoverState.saved.clear();
+  hoverState.mesh = mesh;
+  if (!mesh) return;
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const material of materials) {
+    if (!material || !material.emissive || hoverState.saved.has(material)) continue;
+    hoverState.saved.set(material, {
+      emissive: material.emissive.getHex(),
+      intensity: material.emissiveIntensity,
+    });
+    material.emissive.setHex(MEASURE_COLOR);
+    material.emissiveIntensity = 0.35;
+  }
+}
+
+// Raycast на каждый pointermove тяжёл для подробных моделей — не чаще чем раз в кадр.
+let hoverRaf = 0;
+let hoverEvent = null;
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (!measureState.on || !state.modelGroup || event.buttons !== 0) return;
+  hoverEvent = event;
+  if (hoverRaf) return;
+  hoverRaf = requestAnimationFrame(() => {
+    hoverRaf = 0;
+    const e = hoverEvent;
+    hoverEvent = null;
+    if (!e || !measureState.on || !state.modelGroup) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    measureRaycaster.setFromCamera(ndc, camera);
+    const hit = measureRaycaster.intersectObject(state.modelGroup, true)
+      .find((h) => h.object.isMesh && !h.object.userData.hiddenPart);
+    setHoverHighlight(hit ? hit.object : null);
+    renderer.render(scene, camera);
+  });
+});
+renderer.domElement.addEventListener('pointerleave', () => {
+  setHoverHighlight(null);
+  renderer.render(scene, camera);
+});
 
 function updateInfo(elapsedMs) {
   // Отзыв владельца 26.11: внизу не показываем ни имя файла (это ID на
