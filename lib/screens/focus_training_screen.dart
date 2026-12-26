@@ -6,9 +6,11 @@ import 'package:uuid/uuid.dart';
 import '../i18n/i18n.dart';
 import '../models/comment.dart';
 import '../services/comments_repository.dart';
+import '../services/shot_note_tags.dart';
 import '../state/app_data_store.dart';
 import '../state/personalization_view_model.dart';
 import '../state/target_view_model.dart';
+import '../widgets/shot_note_tag_chips.dart';
 import 'final_run_screen.dart' show ShotPad;
 
 /// Режим концентрации: чёрный экран («как будто экран выключен»), по центру круг мишени без бумажного листа,
@@ -54,19 +56,37 @@ class _FocusTrainingScreenState extends State<FocusTrainingScreen> {
   Future<void> _note(TargetViewModel vm) async {
     final shot = vm.selectedShot ?? (vm.session.shots.isEmpty ? null : vm.session.shots.last);
     if (shot == null) return;
+    final store = context.read<AppDataStore>();
+    // Теги-подсказки — частые фразы из прошлых заметок к выстрелам
+    // (запрос 26.12.2026).
+    final tags = shotNoteTags(store.db);
     final ctl = TextEditingController();
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF111111),
         title: Text(tr('Заметка к выстрелу'), style: const TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          minLines: 1,
-          maxLines: 4,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(hintText: tr('Что почувствовали?'), hintStyle: const TextStyle(color: Colors.white54)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (tags.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ShotNoteTagChips(
+                  tags: tags,
+                  // Тап по тегу — то же, что «Сохранить» с этим текстом.
+                  onTag: (tag) => Navigator.pop(ctx, tag),
+                ),
+              ),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              minLines: 1,
+              maxLines: 4,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(hintText: tr('Что почувствовали?'), hintStyle: const TextStyle(color: Colors.white54)),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Отмена'))),
@@ -76,7 +96,6 @@ class _FocusTrainingScreenState extends State<FocusTrainingScreen> {
     );
     ctl.dispose();
     if (text == null || text.isEmpty || !mounted) return;
-    final store = context.read<AppDataStore>();
     CommentsRepository(store.db).add(Comment(
       id: const Uuid().v4(),
       sessionId: vm.session.id,

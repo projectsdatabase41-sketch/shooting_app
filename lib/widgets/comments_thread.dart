@@ -8,10 +8,12 @@ import '../logic/copy_text.dart';
 import '../models/comment.dart';
 import '../services/chat_preferences.dart';
 import '../services/comments_repository.dart';
+import '../services/shot_note_tags.dart';
 import '../state/app_data_store.dart';
 import '../state/target_view_model.dart';
 import 'glass_pill.dart';
 import 'messenger_bubble.dart';
+import 'shot_note_tag_chips.dart';
 import '../i18n/i18n.dart';
 
 /// Лента комментариев — НЕ перезаписываемое поле, а лента записей с
@@ -109,6 +111,8 @@ class _CommentsThreadSheetState extends State<CommentsThreadSheet> {
     final df = DateFormat('dd.MM HH:mm');
     final myRole = store.workMode == WorkMode.coach ? AuthorRole.coach : AuthorRole.athlete;
     final prefs = ChatPreferences(store.db);
+    // Теги-подсказки — только для заметок к выстрелу (запрос 26.12.2026).
+    final tags = widget.level == CommentLevel.shot ? shotNoteTags(store.db) : const <(String, int)>[];
 
     return SafeArea(
       child: Column(
@@ -147,6 +151,19 @@ class _CommentsThreadSheetState extends State<CommentsThreadSheet> {
                     },
                   ),
           ),
+          // Теги-подсказки (частые фразы из прошлых заметок к выстрелам):
+          // тап вставляет текст и отправляет тем же путём, что кнопка send.
+          if (tags.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+              child: ShotNoteTagChips(
+                tags: tags,
+                onTag: (tag) {
+                  _controller.text = tag;
+                  _send(repo, vm, store);
+                },
+              ),
+            ),
           // Поле ввода с кнопкой отправки, без «Сохранить»/«Отмена» (решение
           // пользователя): лента живёт прямо на экране тренировки, и закрытие
           // по «Сохранить» выкидывало из неё. Отправил — поле очистилось,
@@ -181,23 +198,7 @@ class _CommentsThreadSheetState extends State<CommentsThreadSheet> {
                   tooltip: tr('Отправить'),
                   color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.85),
                   icon: Icon(Icons.send, color: Theme.of(context).colorScheme.onPrimary),
-                  onTap: () {
-                    final text = _controller.text.trim();
-                    if (text.isEmpty) return;
-                    repo.add(Comment(
-                      id: _uuid.v4(),
-                      sessionId: vm.session.id,
-                      level: widget.level,
-                      shotId: widget.level == CommentLevel.shot ? widget.shotId : null,
-                      seriesNo: widget.level == CommentLevel.series ? widget.seriesNo : null,
-                      authorRole: store.workMode == WorkMode.coach ? AuthorRole.coach : AuthorRole.athlete,
-                      text: text,
-                      createdAt: DateTime.now(),
-                    ));
-                    _controller.clear();
-                    vm.noteExternalEdit();
-                    setState(() {});
-                  },
+                  onTap: () => _send(repo, vm, store),
                 ),
               ],
             ),
@@ -205,6 +206,25 @@ class _CommentsThreadSheetState extends State<CommentsThreadSheet> {
         ],
       ),
     );
+  }
+
+  /// Отправка поля ввода — общий путь для кнопки send и тапа по тегу.
+  void _send(CommentsRepository repo, TargetViewModel vm, AppDataStore store) {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    repo.add(Comment(
+      id: _uuid.v4(),
+      sessionId: vm.session.id,
+      level: widget.level,
+      shotId: widget.level == CommentLevel.shot ? widget.shotId : null,
+      seriesNo: widget.level == CommentLevel.series ? widget.seriesNo : null,
+      authorRole: store.workMode == WorkMode.coach ? AuthorRole.coach : AuthorRole.athlete,
+      text: text,
+      createdAt: DateTime.now(),
+    ));
+    _controller.clear();
+    vm.noteExternalEdit();
+    setState(() {});
   }
 
   /// Меню "Изменить"/"Удалить" по долгому нажатию (пункт 6 списка

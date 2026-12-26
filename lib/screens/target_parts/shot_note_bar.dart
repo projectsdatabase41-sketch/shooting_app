@@ -121,6 +121,9 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
     final direction =
         (_sessionMode || shot == null) ? '' : ShotNoteTemplatesService.directionForShot(shot.xMm, shot.yMm);
     final templates = templateService.suggestions(direction: direction, limit: 10);
+    // Теги-подсказки — частые фразы из прошлых заметок к выстрелам
+    // (запрос 26.12.2026); в режиме отзыва к тренировке не показываем.
+    final tags = _sessionMode ? const <(String, int)>[] : shotNoteTags(store.db);
     // Отзыв 21: шаблоны синхронизируются с личной базой. Стартовый набор
     // (засеян при первом показе) отправляем один раз в фоне.
     if (!_templatesQueued) {
@@ -206,6 +209,22 @@ class _ShotNoteBarState extends State<_ShotNoteBar> {
               ),
             ),
           const SizedBox(height: 4),
+          // Теги-подсказки: тап вставляет текст и сохраняет тем же путём,
+          // что кнопка send (_save).
+          if (tags.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: ShotNoteTagChips(
+                tags: tags,
+                onTag: (tag) {
+                  _ctl.value = TextEditingValue(
+                    text: tag,
+                    selection: TextSelection.collapsed(offset: tag.length),
+                  );
+                  _save(vm);
+                },
+              ),
+            ),
           Row(children: [
             Expanded(
               child: TextField(
