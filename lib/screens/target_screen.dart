@@ -26,6 +26,8 @@ import '../state/target_view_model.dart';
 import '../state/workspace_view_model.dart';
 import '../widgets/analytics_panel.dart';
 import '../widgets/comments_thread.dart';
+import '../services/shot_note_tags.dart';
+import '../widgets/shot_note_tag_chips.dart';
 import '../widgets/finished_edit_exit_dialog.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/raised_3d_button.dart';
