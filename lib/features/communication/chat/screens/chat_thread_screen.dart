@@ -55,6 +55,8 @@ import '../../../../services/message_sound.dart';
 import '../../../../services/web_push_token.dart';
 import '../../../../services/chat_sync_service.dart';
 import '../../../../services/coach_link.dart';
+import '../../../../services/supabase_auth_service.dart';
+import '../../../../screens/settings_data_screen.dart';
 import '../../../../services/demo_mode.dart';
 import '../../../../services/p2p_file_transfer.dart';
 import '../../../../services/push_service.dart'
@@ -3255,8 +3257,54 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             ? tr('Приглашение отправлено')
             : tr('Тренер приглашает вас подключиться');
         if ('${d['name'] ?? ''}'.isNotEmpty) lines.add('${d['name']}');
+        if (mine) {
+          // Подсказка тренеру, чтобы invitation не «висел» молча: ответ еще
+          // не пришел, а спортсмена нет в списке — возможно, у него не
+          // подключена личная база и он не может принять приглашение.
+          final answered = _messages.any((x) =>
+              x.direction == ChatMessageDirection.incoming &&
+              x.contactId == m.contactId &&
+              CoachLink.parse(x.text)?['k'] == 'coach_req' &&
+              x.createdAt.isAfter(m.createdAt));
+          if (!answered) {
+            lines.add(tr(
+                'Если спортсмен не появился в вашем списке — возможно, у него не подключена личная база.'));
+          }
+        }
         if (!mine) {
-          if (st == null) {
+          // Без личной базы (Supabase) спортсмен не может принять приглашение:
+          // доступ тренеру выдаётся только из своей базы. Вместо обычных
+          // «Принять/Отказать» — заблокированное уведомление и переход
+          // к подключению личной базы.
+          final hasPersonalBase =
+              SupabaseAuthService(context.read<AppDataStore>().db).isSignedIn;
+          if (st == null && !hasPersonalBase) {
+            final coachName = '${d['name'] ?? ''}'.isNotEmpty
+                ? '${d['name']}'.trim()
+                : (widget.repo.contactById(m.contactId)?.nickname ?? '').trim();
+            actions = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton(
+                  onPressed: null, // заблокировано: нужна личная база
+                  child: Text(coachName.isEmpty
+                      ? tr(
+                          'Приглашение в добавление вас как спортсмена. Функция не доступна. У вас не подключена личная база.')
+                      : tr(
+                          'Приглашение в добавление вас как спортсмена тренеру {name}. Функция не доступна. У вас не подключена личная база.',
+                          {'name': coachName})),
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.cloud_off_outlined),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const SettingsDataScreen())),
+                  label: Text(tr('Перейти к подключению')),
+                ),
+              ],
+            );
+          } else if (st == null) {
             lines.add(tr(
                 'Он увидит ваши тренировки только после вашего согласия на следующем шаге.'));
             actions = Wrap(spacing: 8, runSpacing: 6, children: [
