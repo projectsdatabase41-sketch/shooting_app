@@ -42,6 +42,7 @@ class HistoryReportScreen extends StatefulWidget {
 
 class _HistoryReportScreenState extends State<HistoryReportScreen> {
   bool _detailed = false;
+  int _graphMode = 0; // 0=стабильность, 1=отклонения, 2=корреляция
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +88,6 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     };
     // График стабильности («Результат по сериям»): очки выстрелов по порядку
     // и СТП каждой серии как расстояние от центра мишени, мм (как в PDF).
-    final scorePts = [for (final s in counting) s.score];
     final stpMm = <double>[];
     final stpCenter = <double>[];
     var shotsRun = 0;
@@ -244,27 +244,39 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   // Отзыв 36: таблица серий заменена одним графиком с двумя
                   // линиями — очки каждого выстрела (слева) и СТП серий,
-                  // мм от центра (справа).
+                  // мм от центра (справа). Тап переключает 3 режима.
                   child: Column(children: [
-                    SizedBox(
-                      height: 180,
-                      child: CustomPaint(
-                        painter: _SeriesStabilityPainter(
-                          scores: scorePts,
-                          seriesMm: stpMm,
-                          seriesCenter: stpCenter,
-                          scoreColor: cs.primary,
-                          stpColor: cs.tertiary,
-                          axisColor: cs.onSurfaceVariant,
+                    Text(_graphModeTitle(), style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    GestureDetector(
+                      onTap: () => setState(() => _graphMode = (_graphMode + 1) % 3),
+                      child: SizedBox(
+                        height: 180,
+                        child: CustomPaint(
+                          painter: _MultiModeChartPainter(
+                            mode: _graphMode,
+                            counting: counting,
+                            seriesMm: stpMm,
+                            seriesCenter: stpCenter,
+                            scoreColor: cs.primary,
+                            stpColor: cs.tertiary,
+                            axisColor: cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(spacing: 14, runSpacing: 4, children: [
-                      _legendItem(cs.primary, tr('очки выстрела'), theme),
-                      _legendItem(
-                          cs.tertiary, tr('СТП серии, мм от центра'), theme),
-                    ]),
+                    const SizedBox(height: 4),
+                    Text(
+                      tr('Нажмите, чтобы переключить: {a} → {b} → {c}', {
+                        'a': tr('стабильность'),
+                        'b': tr('отклонения'),
+                        'c': tr('корреляция'),
+                      }),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
                   ]),
                 ),
               ],
@@ -315,11 +327,12 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          // Отзыв 36: «Динамика результата» убрана — её линию очков
-          // дублирует график стабильности в блоке «Результат по сериям».
-          // Отзыв 36 (A, п.7): блок скрыт, если заметок нет; у заметки к
-          // выстрелу слева — номер (зачётный порядковый), стрелка направления
-          // и значение выстрела, а не кругляшок.
+          // «Звезда» — радар из 6 лучей (отзыв: сводный профиль тренировки).
+          Text(tr('Звезда'), 
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          _buildStarCard(theme, cs, counting, widget.face),
           if (notes.isNotEmpty) ...[
             Text(tr('Отметки к выстрелам'),
                 style: theme.textTheme.titleMedium
@@ -615,19 +628,183 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     );
   }
 
-  /// Элемент легенды графика: цветная точка + подпись линии.
-  Widget _legendItem(Color color, String label, ThemeData theme) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  String _graphModeTitle() {
+    switch (_graphMode) {
+      case 0:
+        return tr('График стабильности результата');
+      case 1:
+        return tr('График отклонений выстрелов');
+      case 2:
+        return tr('График корреляции');
+      default:
+        return '';
+    }
+  }
+
+  /// Карточка «Звезда»: радар из 6 лучей + подписи со значениями.
+  Widget _buildStarCard(ThemeData theme, ColorScheme cs,
+      List<dynamic> counting, TargetFace face) {
+    if (counting.length < 3) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainer,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Text(tr('Мало данных'),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: cs.onSurfaceVariant)),
+      );
+    }
+
+    // Вычисляем 6 показателей, нормированных 0..1.
+    final n = counting.length;
+    final scores = [for (final s in counting) s.score as double];
+
+    // 1. Средний выстрел (avg / 10.9).
+    final avg = scores.reduce((a, b) => a + b) / n;
+    final vAvg = (avg / 10.9).clamp(0.0, 1.0);
+
+    // 2. Стабильность результата (1 − σ(очков)/размах, clamp).
+    final mean = avg;
+    var variance = 0.0;
+    for (final s in scores) {
+      variance += (s - mean) * (s - mean);
+    }
+    variance /= n;
+    final sigma = math.sqrt(variance);
+    final range = scores.reduce(math.max) - scores.reduce(math.min);
+    final vResultStability = range < 1e-9
+        ? 1.0
+        : (1.0 - sigma / range).clamp(0.0, 1.0);
+
+    // 3. Стабильность выстрела (1 − среднее расстояние от СТП / радиус мишени).
+    var sumDist = 0.0;
+    var stpX = 0.0, stpY = 0.0;
+    for (final s in counting) {
+      stpX += s.xMm;
+      stpY += s.yMm;
+    }
+    stpX /= n;
+    stpY /= n;
+    for (final s in counting) {
+      final dx = s.xMm - stpX;
+      final dy = s.yMm - stpY;
+      sumDist += math.sqrt(dx * dx + dy * dy);
+    }
+    final avgDistFromStp = sumDist / n;
+    final vShotStability = face.faceRadiusMm < 1e-9
+        ? 0.0
+        : (1.0 - avgDistFromStp / face.faceRadiusMm).clamp(0.0, 1.0);
+
+    // 4. Смещение к лучшему/худшему (1 − |i_best − i_worst| / n).
+    var iBest = 0, iWorst = 0;
+    for (var i = 1; i < n; i++) {
+      if (scores[i] > scores[iBest]) iBest = i;
+      if (scores[i] < scores[iWorst]) iWorst = i;
+    }
+    final vBestWorst = (1.0 - (iBest - iWorst).abs() / n).clamp(0.0, 1.0);
+
+    // 5. Смещение СТП от вектора «прошлый выстрел → центр мишени».
+    // Средний угол между вектором СТП-смещения и направлением на центр.
+    var angleSum = 0.0;
+    var angleCount = 0;
+    for (var i = 1; i < n; i++) {
+      final prev = counting[i - 1];
+      final curr = counting[i];
+      // Вектор движения: prev → curr.
+      final moveX = curr.xMm - prev.xMm;
+      final moveY = curr.yMm - prev.yMm;
+      // Вектор на центр: curr → (0,0).
+      final toCenterX = -curr.xMm;
+      final toCenterY = -curr.yMm;
+      final moveLen = math.sqrt(moveX * moveX + moveY * moveY);
+      final centerLen = math.sqrt(
+          toCenterX * toCenterX + toCenterY * toCenterY);
+      if (moveLen < 1e-9 || centerLen < 1e-9) continue;
+      final cosAngle =
+          (moveX * toCenterX + moveY * toCenterY) / (moveLen * centerLen);
+      final angle = math.acos(cosAngle.clamp(-1.0, 1.0));
+      angleSum += angle;
+      angleCount++;
+    }
+    final vStpOffset = angleCount == 0
+        ? 0.5
+        : (1.0 - (angleSum / angleCount) / math.pi).clamp(0.0, 1.0);
+
+    // 6. Стабильность времени выстрела (1 − σ(интервалов)/средний интервал).
+    final intervals = <double>[];
+    for (var i = 1; i < n; i++) {
+      final dt = counting[i].time.difference(counting[i - 1].time);
+      intervals.add(dt.inMilliseconds / 1000.0);
+    }
+    double vTimeStability;
+    if (intervals.length < 2) {
+      vTimeStability = 0.5;
+    } else {
+      final avgInterval =
+          intervals.reduce((a, b) => a + b) / intervals.length;
+      if (avgInterval < 1e-9) {
+        vTimeStability = 1.0;
+      } else {
+        var ivar = 0.0;
+        for (final iv in intervals) {
+          ivar += (iv - avgInterval) * (iv - avgInterval);
+        }
+        ivar /= intervals.length;
+        final isigma = math.sqrt(ivar);
+        vTimeStability = (1.0 - isigma / avgInterval).clamp(0.0, 1.0);
+      }
+    }
+
+    final values = [
+      (label: tr('Средний выстрел'), value: vAvg, display: avg.toStringAsFixed(1)),
+      (label: tr('Стабильность результата'), value: vResultStability,
+          display: (vResultStability * 100).round().toString()),
+      (label: tr('Стабильность выстрела'), value: vShotStability,
+          display: (vShotStability * 100).round().toString()),
+      (label: tr('Смещение к лучшему/худшему'), value: vBestWorst,
+          display: (vBestWorst * 100).round().toString()),
+      (label: tr('Смещение СТП от центра'), value: vStpOffset,
+          display: (vStpOffset * 100).round().toString()),
+      (label: tr('Стабильность времени'), value: vTimeStability,
+          display: (vTimeStability * 100).round().toString()),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant),
       ),
-      const SizedBox(width: 4),
-      Text(label,
-          style: theme.textTheme.labelSmall
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-    ]);
+      child: Column(children: [
+        SizedBox(
+          height: 200,
+          child: CustomPaint(
+            painter: _StarRadarPainter(
+              values: values.map((e) => e.value).toList(),
+              labels: values.map((e) => e.label).toList(),
+              color: cs.primary,
+              axisColor: cs.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 12, runSpacing: 4, children: [
+          for (final v in values)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('${v.label}: ',
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant)),
+              Text(v.display,
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+            ]),
+        ]),
+      ]),
+    );
   }
 
   static String _dateLabel(DateTime? d) {
@@ -969,14 +1146,11 @@ class _StpByShotsPainter extends CustomPainter {
   bool shouldRepaint(_StpByShotsPainter old) =>
       old.series != series || old.color != color || old.radiusMm != radiusMm;
 }
-
-/// График стабильности результата, как в PDF-отчёте (отзыв 36): линия очков
-/// каждого выстрела по порядку 1..N (левая ось, очки) и линия СТП серий как
-/// расстояние от центра мишени, мм (правая ось); точка серии стоит на
-/// середине её выстрелов по оси X.
-class _SeriesStabilityPainter extends CustomPainter {
-  _SeriesStabilityPainter({
-    required this.scores,
+/// 2 — корреляция (scatter + линия тренда + r).
+class _MultiModeChartPainter extends CustomPainter {
+  _MultiModeChartPainter({
+    required this.mode,
+    required this.counting,
     required this.seriesMm,
     required this.seriesCenter,
     required this.scoreColor,
@@ -984,15 +1158,10 @@ class _SeriesStabilityPainter extends CustomPainter {
     required this.axisColor,
   });
 
-  /// Очки выстрелов по порядку 1..N.
-  final List<double> scores;
-
-  /// СТП каждой серии, мм от центра мишени.
+  final int mode;
+  final List<dynamic> counting; // зачётные выстрелы по порядку
   final List<double> seriesMm;
-
-  /// Позиция серии по оси X — средний номер её выстрелов.
   final List<double> seriesCenter;
-
   final Color scoreColor;
   final Color stpColor;
   final Color axisColor;
@@ -1004,6 +1173,19 @@ class _SeriesStabilityPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    switch (mode) {
+      case 0:
+        _paintStability(canvas, size);
+      case 1:
+        _paintDeviations(canvas, size);
+      case 2:
+        _paintCorrelation(canvas, size);
+    }
+  }
+
+  // ---- Режим 0: стабильность (как _SeriesStabilityPainter) ----
+  void _paintStability(Canvas canvas, Size size) {
+    final scores = [for (final s in counting) s.score as double];
     final pr = size.width - _right;
     final pb = size.height - _bottom;
     final pw = (pr - _left).clamp(1.0, double.infinity);
@@ -1011,12 +1193,8 @@ class _SeriesStabilityPainter extends CustomPainter {
     final grid = Paint()
       ..color = axisColor.withValues(alpha: 0.25)
       ..strokeWidth = 1;
-    final axis = Paint()
-      ..color = axisColor
-      ..strokeWidth = 1.2;
+    final axis = Paint()..color = axisColor..strokeWidth = 1.2;
 
-    // Шкала очков (слева): низ подтягиваем к худшему выстрелу, верх — не
-    // выше максимума одного выстрела (10.9), как в PDF.
     var lo = 0.0, hi = 10.9;
     if (scores.isNotEmpty) {
       lo = 10.9;
@@ -1030,7 +1208,6 @@ class _SeriesStabilityPainter extends CustomPainter {
       hi = math.min(hi, 10.9);
       if (hi - lo < 1e-9) hi = lo + 1;
     }
-    // Шкала мм (справа): максимум СТП серии с запасом 15%.
     var mMax = 0.1;
     for (final v in seriesMm) {
       mMax = math.max(mMax, v);
@@ -1039,7 +1216,6 @@ class _SeriesStabilityPainter extends CustomPainter {
 
     String f1(double v) => v.toStringAsFixed(1);
 
-    // Сетка и подписи обеих осей: 3 деления.
     for (final t in [0.0, 0.5, 1.0]) {
       final y = pb - ph * t;
       canvas.drawLine(Offset(_left, y), Offset(pr, y), grid);
@@ -1047,10 +1223,8 @@ class _SeriesStabilityPainter extends CustomPainter {
           alignRight: true);
       _text(canvas, t == 0 ? '0.0' : f1(mMax * t), Offset(pr + 6, y));
     }
-    // Оси.
     canvas.drawLine(Offset(_left, pb), Offset(pr, pb), axis);
     canvas.drawLine(Offset(_left, _top), Offset(_left, pb), axis);
-    // Подписи осей.
     _text(canvas, tr('очки'), Offset(_left - 6, _top - 12), alignRight: true);
     _text(canvas, tr('мм'), Offset(pr + 6, _top - 12));
 
@@ -1067,7 +1241,7 @@ class _SeriesStabilityPainter extends CustomPainter {
     double yOf(double v) => pb - ph * (v - lo) / (hi - lo);
     double yMm(double v) => pb - ph * (v / mMax);
 
-    // Линия СТП серий, мм от центра (правая ось).
+    // СТП серий (правая ось).
     final stpPath = Path();
     for (var i = 0; i < seriesMm.length; i++) {
       final x = xOf(seriesCenter[i]);
@@ -1078,20 +1252,17 @@ class _SeriesStabilityPainter extends CustomPainter {
         stpPath.lineTo(x, y);
       }
     }
-    canvas.drawPath(
-        stpPath,
+    canvas.drawPath(stpPath,
         Paint()
           ..color = stpColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5);
     for (var i = 0; i < seriesMm.length; i++) {
-      canvas.drawCircle(
-          Offset(xOf(seriesCenter[i]), yMm(seriesMm[i])),
-          3,
+      canvas.drawCircle(Offset(xOf(seriesCenter[i]), yMm(seriesMm[i])), 3,
           Paint()..color = stpColor);
     }
 
-    // Линия очков каждого выстрела (левая ось).
+    // Очки выстрелов (левая ось).
     final scorePath = Path();
     for (var i = 0; i < n; i++) {
       final x = xOf(i + 1);
@@ -1102,8 +1273,7 @@ class _SeriesStabilityPainter extends CustomPainter {
         scorePath.lineTo(x, y);
       }
     }
-    canvas.drawPath(
-        scorePath,
+    canvas.drawPath(scorePath,
         Paint()
           ..color = scoreColor
           ..style = PaintingStyle.stroke
@@ -1113,7 +1283,181 @@ class _SeriesStabilityPainter extends CustomPainter {
           Paint()..color = scoreColor);
     }
 
-    // Подписи X: первый и последний выстрел + название оси.
+    _text(canvas, '1', Offset(_left, pb + 4));
+    _text(canvas, '$n', Offset(pr, pb + 4), alignRight: true);
+    _text(canvas, tr('номер выстрела'),
+        Offset((_left + pr) / 2, pb + 16), centered: true);
+  }
+
+  // ---- Режим 1: отклонения выстрелов ----
+  void _paintDeviations(Canvas canvas, Size size) {
+    final pr = size.width - _right;
+    final pb = size.height - _bottom;
+    final pw = (pr - _left).clamp(1.0, double.infinity);
+    final ph = (pb - _top).clamp(1.0, double.infinity);
+    final grid = Paint()
+      ..color = axisColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    final axis = Paint()..color = axisColor..strokeWidth = 1.2;
+
+    // Расстояния между последовательными зачётными выстрелами, мм.
+    final dists = <double>[];
+    for (var i = 1; i < counting.length; i++) {
+      final dx = counting[i].xMm - counting[i - 1].xMm;
+      final dy = counting[i].yMm - counting[i - 1].yMm;
+      dists.add(math.sqrt(dx * dx + dy * dy));
+    }
+
+    var dMax = 0.1;
+    for (final d in dists) {
+      dMax = math.max(dMax, d);
+    }
+    dMax *= 1.15;
+
+    String f1(double v) => v.toStringAsFixed(1);
+
+    for (final t in [0.0, 0.5, 1.0]) {
+      final y = pb - ph * t;
+      canvas.drawLine(Offset(_left, y), Offset(pr, y), grid);
+      _text(canvas, f1(dMax * t), Offset(_left - 6, y), alignRight: true);
+    }
+    canvas.drawLine(Offset(_left, pb), Offset(pr, pb), axis);
+    canvas.drawLine(Offset(_left, _top), Offset(_left, pb), axis);
+    _text(canvas, tr('мкм'), Offset(_left - 6, _top - 12), alignRight: true);
+
+    if (dists.isEmpty) {
+      _text(canvas, tr('Мало данных'),
+          Offset((_left + pr) / 2, (_top + pb) / 2), centered: true);
+      return;
+    }
+
+    final n = dists.length;
+    final stepX = n <= 1 ? 0.0 : pw / (n - 1);
+    double xOf(int i) => n <= 1 ? _left + pw / 2 : _left + i * stepX;
+    double yOf(double v) => pb - ph * (v / dMax);
+
+    final path = Path();
+    for (var i = 0; i < n; i++) {
+      final x = xOf(i);
+      final y = yOf(dists[i]);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path,
+        Paint()
+          ..color = scoreColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(xOf(i), yOf(dists[i])), 2.5,
+          Paint()..color = scoreColor);
+    }
+
+    _text(canvas, '2', Offset(_left, pb + 4));
+    _text(canvas, '${n + 1}', Offset(pr, pb + 4), alignRight: true);
+    _text(canvas, tr('номер выстрела'),
+        Offset((_left + pr) / 2, pb + 16), centered: true);
+  }
+
+  // ---- Режим 2: корреляция ----
+  void _paintCorrelation(Canvas canvas, Size size) {
+    final pr = size.width - _right;
+    final pb = size.height - _bottom;
+    final pw = (pr - _left).clamp(1.0, double.infinity);
+    final ph = (pb - _top).clamp(1.0, double.infinity);
+    final grid = Paint()
+      ..color = axisColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    final axis = Paint()..color = axisColor..strokeWidth = 1.2;
+
+    final scores = [for (final s in counting) s.score as double];
+    final n = scores.length;
+    if (n < 2) {
+      _text(canvas, tr('Мало данных'),
+          Offset((_left + pr) / 2, (_top + pb) / 2), centered: true);
+      return;
+    }
+
+    // Линейная регрессия: score = a + b * i
+    var sumX = 0.0, sumY = 0.0, sumXX = 0.0, sumXY = 0.0;
+    for (var i = 0; i < n; i++) {
+      sumX += i + 1;
+      sumY += scores[i];
+      sumXX += (i + 1) * (i + 1);
+      sumXY += (i + 1) * scores[i];
+    }
+    final denom = n * sumXX - sumX * sumX;
+    final b = denom.abs() < 1e-9 ? 0.0 : (n * sumXY - sumX * sumY) / denom;
+    final a = (sumY - b * sumX) / n;
+
+    // Коэффициент корреляции Пирсона.
+    final meanX = sumX / n;
+    final meanY = sumY / n;
+    var num = 0.0, denX = 0.0, denY = 0.0;
+    for (var i = 0; i < n; i++) {
+      final dx = (i + 1) - meanX;
+      final dy = scores[i] - meanY;
+      num += dx * dy;
+      denX += dx * dx;
+      denY += dy * dy;
+    }
+    final r = (denX < 1e-9 || denY < 1e-9)
+        ? 0.0
+        : num / math.sqrt(denX * denY);
+
+    var lo = 0.0, hi = 10.9;
+    lo = 10.9;
+    hi = 0.0;
+    for (final v in scores) {
+      lo = math.min(lo, v);
+      hi = math.max(hi, v);
+    }
+    final pad = math.max(0.15, (hi - lo) * 0.15);
+    lo -= pad;
+    hi = math.min(hi, 10.9);
+    if (hi - lo < 1e-9) hi = lo + 1;
+
+    String f1(double v) => v.toStringAsFixed(1);
+
+    for (final t in [0.0, 0.5, 1.0]) {
+      final y = pb - ph * t;
+      canvas.drawLine(Offset(_left, y), Offset(pr, y), grid);
+      _text(canvas, f1(lo + (hi - lo) * t), Offset(_left - 6, y),
+          alignRight: true);
+    }
+    canvas.drawLine(Offset(_left, pb), Offset(pr, pb), axis);
+    canvas.drawLine(Offset(_left, _top), Offset(_left, pb), axis);
+    _text(canvas, tr('очки'), Offset(_left - 6, _top - 12), alignRight: true);
+
+    final stepX = n <= 1 ? 0.0 : pw / (n - 1);
+    double xOf(int i) => n <= 1 ? _left + pw / 2 : _left + i * stepX;
+    double yOf(double v) => pb - ph * (v - lo) / (hi - lo);
+
+    // Линия тренда.
+    final yStart = a + b * 1;
+    final yEnd = a + b * n;
+    canvas.drawLine(
+      Offset(xOf(0), yOf(yStart)),
+      Offset(xOf(n - 1), yOf(yEnd)),
+      Paint()
+        ..color = stpColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // Scatter.
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(xOf(i), yOf(scores[i])), 3,
+          Paint()..color = scoreColor);
+    }
+
+    // Подпись r.
+    _text(canvas, tr('r = {v}', {'v': r.toStringAsFixed(3)}),
+        Offset(pr - 4, _top + 4), alignRight: true);
+
     _text(canvas, '1', Offset(_left, pb + 4));
     _text(canvas, '$n', Offset(pr, pb + 4), alignRight: true);
     _text(canvas, tr('номер выстрела'),
@@ -1136,11 +1480,139 @@ class _SeriesStabilityPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SeriesStabilityPainter old) =>
-      old.scores != scores ||
+  bool shouldRepaint(covariant _MultiModeChartPainter old) =>
+      old.mode != mode ||
+      old.counting != counting ||
       old.seriesMm != seriesMm ||
       old.seriesCenter != seriesCenter ||
       old.scoreColor != scoreColor ||
       old.stpColor != stpColor ||
+      old.axisColor != axisColor;
+}
+
+/// Радар «Звезда»: 6 лучей по кругу, значения нормированы 0..1.
+class _StarRadarPainter extends CustomPainter {
+  _StarRadarPainter({
+    required this.values,
+    required this.labels,
+    required this.color,
+    required this.axisColor,
+  });
+
+  final List<double> values;
+  final List<String> labels;
+  final Color color;
+  final Color axisColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length != 6) return;
+    final c = Offset(size.width / 2, size.height / 2 - 10);
+    final radius = math.min(size.width, size.height) / 2 - 40;
+    final gridPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.4)
+      ..strokeWidth = 1;
+
+    // Сетка: 3 концентрических шестиугольника.
+    for (final t in [0.33, 0.66, 1.0]) {
+      final path = Path();
+      for (var i = 0; i <= 6; i++) {
+        final angle = -math.pi / 2 + i * math.pi / 3;
+        final r = radius * t;
+        final p = Offset(c.dx + r * math.cos(angle),
+            c.dy + r * math.sin(angle));
+        if (i == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      canvas.drawPath(path, gridPaint);
+    }
+
+    // Оси лучей.
+    for (var i = 0; i < 6; i++) {
+      final angle = -math.pi / 2 + i * math.pi / 3;
+      canvas.drawLine(
+        c,
+        Offset(c.dx + radius * math.cos(angle),
+            c.dy + radius * math.sin(angle)),
+        axisPaint,
+      );
+    }
+
+    // Данные: многоугольник по значениям.
+    final dataPath = Path();
+    for (var i = 0; i < 6; i++) {
+      final angle = -math.pi / 2 + i * math.pi / 3;
+      final r = radius * values[i].clamp(0.0, 1.0);
+      final p = Offset(c.dx + r * math.cos(angle),
+          c.dy + r * math.sin(angle));
+      if (i == 0) {
+        dataPath.moveTo(p.dx, p.dy);
+      } else {
+        dataPath.lineTo(p.dx, p.dy);
+      }
+    }
+    dataPath.close();
+    canvas.drawPath(
+      dataPath,
+      Paint()
+        ..color = color.withValues(alpha: 0.2)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      dataPath,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    // Точки на вершинах.
+    for (var i = 0; i < 6; i++) {
+      final angle = -math.pi / 2 + i * math.pi / 3;
+      final r = radius * values[i].clamp(0.0, 1.0);
+      canvas.drawCircle(
+        Offset(c.dx + r * math.cos(angle), c.dy + r * math.sin(angle)),
+        3,
+        Paint()..color = color,
+      );
+    }
+
+    // Подписи лучей (короткие).
+    final shortLabels = [
+      tr('Средний'),
+      tr('Стаб. рез.'),
+      tr('Стаб. выстр.'),
+      tr('Лучш/худш'),
+      tr('СТП от centra'),
+      tr('Стаб. време'),
+    ];
+    for (var i = 0; i < 6; i++) {
+      final angle = -math.pi / 2 + i * math.pi / 3;
+      final r = radius + 18;
+      final p = Offset(c.dx + r * math.cos(angle),
+          c.dy + r * math.sin(angle));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: shortLabels[i],
+          style: TextStyle(color: axisColor, fontSize: 9),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(p.dx - tp.width / 2, p.dy - tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StarRadarPainter old) =>
+      old.values != values ||
+      old.labels != labels ||
+      old.color != color ||
       old.axisColor != axisColor;
 }
