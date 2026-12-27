@@ -19,7 +19,6 @@ import '../report/training_report_pdf.dart';
 import '../logic/save_file.dart';
 import '../services/user_profile.dart';
 import '../painters/target_painter.dart';
-import '../painters/score_graph_painter.dart';
 import '../models/comment.dart';
 import '../services/comments_repository.dart';
 
@@ -70,8 +69,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
         group = math.max(group, math.sqrt(dx * dx + dy * dy));
       }
     }
+    // «Центральных» — выстрелы в десятке (10.x), целым числом (как в PDF).
     final centers =
-        counting.where((s) => s.score >= 10.3).length;
+        counting.where((s) => s.score >= 10.0).length;
     final notes = CommentsRepository(context.read<AppDataStore>().db)
         .forSessionAll(widget.session.id);
     // Отзыв 36 (A): текст заметки к выстрелу — в колонку «Отметка» таблицы,
@@ -85,6 +85,25 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     final shotById = <String, dynamic>{
       for (final s in widget.session.shots) s.id: s
     };
+    // График стабильности («Результат по сериям»): очки выстрелов по порядку
+    // и СТП каждой серии как расстояние от центра мишени, мм (как в PDF).
+    final scorePts = [for (final s in counting) s.score];
+    final stpMm = <double>[];
+    final stpCenter = <double>[];
+    var shotsRun = 0;
+    for (final s in layout.series) {
+      if (s.isEmpty) continue;
+      shotsRun += s.length;
+      // Точка серии по оси X — середина её выстрелов.
+      stpCenter.add(shotsRun - s.length / 2.0 + 0.5);
+      var sx = 0.0, sy = 0.0;
+      for (final sh in s) {
+        sx += sh.xMm;
+        sy += sh.yMm;
+      }
+      final mx = sx / s.length, my = sy / s.length;
+      stpMm.add(math.sqrt(mx * mx + my * my));
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -171,11 +190,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
           const SizedBox(height: 12),
           // Плитки расчётов.
           Wrap(spacing: 8, runSpacing: 8, children: [
-            _statTile(theme, tr('Средний'), avg.toStringAsFixed(2)),
+            _statTile(theme, tr('Средний'), avg.toStringAsFixed(1)),
             _statTile(theme, tr('Лучший'), best.toStringAsFixed(1)),
             _statTile(theme, tr('Худший'), worst.toStringAsFixed(1)),
             _statTile(theme, tr('Поперечник'), '${group.toStringAsFixed(1)} мм'),
-            _statTile(theme, tr('В десятке'), '${centers}'),
+            _statTile(theme, tr('Центральных'), '$centers'),
           ]),
           const SizedBox(height: 12),
           // Мишень и разбор по сериям: на широком экране — рядом, как просил
@@ -223,19 +242,29 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   ),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  // Отзыв 36: таблица серий заменена одним графиком с двумя
+                  // линиями — очки каждого выстрела (слева) и СТП серий,
+                  // мм от центра (справа).
                   child: Column(children: [
-                    if (layout.sighting.isNotEmpty) ...[
-                      _seriesRow(theme, 0, layout.sighting,
-                          label: tr('Пристрелка'), muted: true),
-                      const Divider(height: 8),
-                    ],
-                    for (var i = 0; i < layout.series.length; i++)
-                      _seriesRow(theme, i + 1, layout.series[i]),
-                    if (layout.extra.isNotEmpty) ...[
-                      const Divider(height: 8),
-                      _seriesRow(theme, 0, layout.extra,
-                          label: tr('Лишние'), muted: true),
-                    ],
+                    SizedBox(
+                      height: 180,
+                      child: CustomPaint(
+                        painter: _SeriesStabilityPainter(
+                          scores: scorePts,
+                          seriesMm: stpMm,
+                          seriesCenter: stpCenter,
+                          scoreColor: cs.primary,
+                          stpColor: cs.tertiary,
+                          axisColor: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 14, runSpacing: 4, children: [
+                      _legendItem(cs.primary, tr('очки выстрела'), theme),
+                      _legendItem(
+                          cs.tertiary, tr('СТП серии, мм от центра'), theme),
+                    ]),
                   ]),
                 ),
               ],
@@ -286,34 +315,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text(tr('Динамика результата'),
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Container(
-            // График был слишком крупным для своего же текста (отзыв 12):
-            // уменьшили высоту, а подписи в нём сделали крупнее.
-            height: 150,
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: cs.outlineVariant),
-            ),
-            child: CustomPaint(
-              painter: ScoreGraphPainter(
-                shots: counting,
-                lineColor: cs.primary,
-                axisColor: cs.onSurfaceVariant,
-                maxY: 10.9,
-                minY: counting.isEmpty
-                    ? 0
-                    : counting.map((s) => s.score).reduce(math.min) - 1,
-                yTickStep: 1,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
+          // Отзыв 36: «Динамика результата» убрана — её линию очков
+          // дублирует график стабильности в блоке «Результат по сериям».
           // Отзыв 36 (A, п.7): блок скрыт, если заметок нет; у заметки к
           // выстрелу слева — номер (зачётный порядковый), стрелка направления
           // и значение выстрела, а не кругляшок.
@@ -612,38 +615,24 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
     );
   }
 
+  /// Элемент легенды графика: цветная точка + подпись линии.
+  Widget _legendItem(Color color, String label, ThemeData theme) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 4),
+      Text(label,
+          style: theme.textTheme.labelSmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+    ]);
+  }
+
   static String _dateLabel(DateTime? d) {
     if (d == null) return '—';
     return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
-  }
-
-  Widget _seriesRow(ThemeData theme, int no, List<dynamic> shots,
-      {String? label, bool muted = false}) {
-    final sum = shots.fold<double>(0.0, (a, s) => a + (s.score as num).toDouble());
-    final avg = shots.isEmpty ? 0.0 : sum / shots.length;
-    final cs = theme.colorScheme;
-    // Данные крупнее (отзыв 12: «сделать более видимой для чтения»): строка
-    // серии читается с телефона, а не разглядывается.
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        Expanded(
-          child: Text(label ?? tr('Серия {n}', {'n': no}),
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-        ),
-        Text(avg.toStringAsFixed(2),
-            style: theme.textTheme.bodySmall?.copyWith(
-                color: muted ? cs.onSurfaceVariant : cs.onSurfaceVariant)),
-        const SizedBox(width: 12),
-        Text(sum.toStringAsFixed(1),
-            style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                // ТЗ Синего (3.2): результат серии — акцентным цветом, чтобы
-                // читался и на чёрно-белой печати.
-                color: muted ? cs.onSurfaceVariant : cs.primary)),
-      ]),
-    );
   }
 
   Widget _seriesHeader(ThemeData theme, int no, List<dynamic> shots) {
@@ -670,7 +659,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                 color: theme.colorScheme.primary)),
         TextSpan(
             text: tr(' · среднее {avg} · СТП {d} мм', {
-              'avg': avg.toStringAsFixed(2),
+              'avg': avg.toStringAsFixed(1),
               'd': dist.toStringAsFixed(1),
             })),
       ]),
@@ -979,4 +968,179 @@ class _StpByShotsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_StpByShotsPainter old) =>
       old.series != series || old.color != color || old.radiusMm != radiusMm;
+}
+
+/// График стабильности результата, как в PDF-отчёте (отзыв 36): линия очков
+/// каждого выстрела по порядку 1..N (левая ось, очки) и линия СТП серий как
+/// расстояние от центра мишени, мм (правая ось); точка серии стоит на
+/// середине её выстрелов по оси X.
+class _SeriesStabilityPainter extends CustomPainter {
+  _SeriesStabilityPainter({
+    required this.scores,
+    required this.seriesMm,
+    required this.seriesCenter,
+    required this.scoreColor,
+    required this.stpColor,
+    required this.axisColor,
+  });
+
+  /// Очки выстрелов по порядку 1..N.
+  final List<double> scores;
+
+  /// СТП каждой серии, мм от центра мишени.
+  final List<double> seriesMm;
+
+  /// Позиция серии по оси X — средний номер её выстрелов.
+  final List<double> seriesCenter;
+
+  final Color scoreColor;
+  final Color stpColor;
+  final Color axisColor;
+
+  static const double _left = 34;
+  static const double _right = 34;
+  static const double _top = 16;
+  static const double _bottom = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pr = size.width - _right;
+    final pb = size.height - _bottom;
+    final pw = (pr - _left).clamp(1.0, double.infinity);
+    final ph = (pb - _top).clamp(1.0, double.infinity);
+    final grid = Paint()
+      ..color = axisColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    final axis = Paint()
+      ..color = axisColor
+      ..strokeWidth = 1.2;
+
+    // Шкала очков (слева): низ подтягиваем к худшему выстрелу, верх — не
+    // выше максимума одного выстрела (10.9), как в PDF.
+    var lo = 0.0, hi = 10.9;
+    if (scores.isNotEmpty) {
+      lo = 10.9;
+      hi = 0.0;
+      for (final v in scores) {
+        lo = math.min(lo, v);
+        hi = math.max(hi, v);
+      }
+      final pad = math.max(0.15, (hi - lo) * 0.15);
+      lo -= pad;
+      hi = math.min(hi, 10.9);
+      if (hi - lo < 1e-9) hi = lo + 1;
+    }
+    // Шкала мм (справа): максимум СТП серии с запасом 15%.
+    var mMax = 0.1;
+    for (final v in seriesMm) {
+      mMax = math.max(mMax, v);
+    }
+    mMax *= 1.15;
+
+    String f1(double v) => v.toStringAsFixed(1);
+
+    // Сетка и подписи обеих осей: 3 деления.
+    for (final t in [0.0, 0.5, 1.0]) {
+      final y = pb - ph * t;
+      canvas.drawLine(Offset(_left, y), Offset(pr, y), grid);
+      _text(canvas, f1(lo + (hi - lo) * t), Offset(_left - 6, y),
+          alignRight: true);
+      _text(canvas, t == 0 ? '0.0' : f1(mMax * t), Offset(pr + 6, y));
+    }
+    // Оси.
+    canvas.drawLine(Offset(_left, pb), Offset(pr, pb), axis);
+    canvas.drawLine(Offset(_left, _top), Offset(_left, pb), axis);
+    // Подписи осей.
+    _text(canvas, tr('очки'), Offset(_left - 6, _top - 12), alignRight: true);
+    _text(canvas, tr('мм'), Offset(pr + 6, _top - 12));
+
+    if (scores.isEmpty) {
+      _text(canvas, tr('Нет выстрелов'),
+          Offset((_left + pr) / 2, (_top + pb) / 2), centered: true);
+      return;
+    }
+
+    final n = scores.length;
+    final stepX = n <= 1 ? 0.0 : pw / (n - 1);
+    double xOf(double ord) =>
+        n <= 1 ? _left + pw / 2 : _left + (ord - 1) * stepX;
+    double yOf(double v) => pb - ph * (v - lo) / (hi - lo);
+    double yMm(double v) => pb - ph * (v / mMax);
+
+    // Линия СТП серий, мм от центра (правая ось).
+    final stpPath = Path();
+    for (var i = 0; i < seriesMm.length; i++) {
+      final x = xOf(seriesCenter[i]);
+      final y = yMm(seriesMm[i]);
+      if (i == 0) {
+        stpPath.moveTo(x, y);
+      } else {
+        stpPath.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+        stpPath,
+        Paint()
+          ..color = stpColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5);
+    for (var i = 0; i < seriesMm.length; i++) {
+      canvas.drawCircle(
+          Offset(xOf(seriesCenter[i]), yMm(seriesMm[i])),
+          3,
+          Paint()..color = stpColor);
+    }
+
+    // Линия очков каждого выстрела (левая ось).
+    final scorePath = Path();
+    for (var i = 0; i < n; i++) {
+      final x = xOf(i + 1);
+      final y = yOf(scores[i]);
+      if (i == 0) {
+        scorePath.moveTo(x, y);
+      } else {
+        scorePath.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+        scorePath,
+        Paint()
+          ..color = scoreColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(Offset(xOf(i + 1), yOf(scores[i])), 2.5,
+          Paint()..color = scoreColor);
+    }
+
+    // Подписи X: первый и последний выстрел + название оси.
+    _text(canvas, '1', Offset(_left, pb + 4));
+    _text(canvas, '$n', Offset(pr, pb + 4), alignRight: true);
+    _text(canvas, tr('номер выстрела'),
+        Offset((_left + pr) / 2, pb + 16), centered: true);
+  }
+
+  void _text(Canvas canvas, String text, Offset pos,
+      {bool alignRight = false, bool centered = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: text, style: TextStyle(color: axisColor, fontSize: 10)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = alignRight
+        ? pos.dx - tp.width
+        : centered
+            ? pos.dx - tp.width / 2
+            : pos.dx;
+    tp.paint(canvas, Offset(dx, pos.dy - tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeriesStabilityPainter old) =>
+      old.scores != scores ||
+      old.seriesMm != seriesMm ||
+      old.seriesCenter != seriesCenter ||
+      old.scoreColor != scoreColor ||
+      old.stpColor != stpColor ||
+      old.axisColor != axisColor;
 }
