@@ -200,54 +200,134 @@ Future<Uint8List> buildTrainingReportPdf({
   // ---------------- мишень с кольцами и пробоинами ----------------
   pw.Widget targetMap(List<Shot> list, {double size = 190}) {
     final face = TargetFace.byCode(exercise.targetFaceCode);
-    final rings = face.ringRadiiMm; // пусто у многоугольных мишеней (IPSC)
-    final maxR = list.fold<double>(0.0, (a, s) => math.max(a, s.radiusMm));
-    final outer = rings.isEmpty ? math.max(2.5, maxR) : math.max(rings.last, maxR + 0.5);
-    final lim = outer * 1.06;
+    final rings = face.ringRadiiMm;
     final stp = stpOf(list);
+
+    // Видимая область: bbox пробоин с полем 50% bbox с каждой стороны.
+    // Для квадратного холста берём больший из двух размеров, чтобы не
+    // искажать круги. Один выстрел показывает область ±2.5 мм.
+    var viewX = 0.0, viewY = 0.0;
+    var halfView = face.faceRadiusMm;
+    if (list.length == 1) {
+      viewX = list.single.xMm;
+      viewY = list.single.yMm;
+      halfView = 2.5;
+    } else if (list.length > 1) {
+      var minX = list.first.xMm, maxX = minX;
+      var minY = list.first.yMm, maxY = minY;
+      for (final s in list.skip(1)) {
+        minX = math.min(minX, s.xMm);
+        maxX = math.max(maxX, s.xMm);
+        minY = math.min(minY, s.yMm);
+        maxY = math.max(maxY, s.yMm);
+      }
+      final left = minX - (maxX - minX) * 0.5;
+      final right = maxX + (maxX - minX) * 0.5;
+      final bottom = minY - (maxY - minY) * 0.5;
+      final top = maxY + (maxY - minY) * 0.5;
+      viewX = (left + right) / 2;
+      viewY = (bottom + top) / 2;
+      halfView = math.max((right - left) / 2, (top - bottom) / 2);
+      if (halfView == 0) halfView = 2.5;
+    }
+
+    const paper = PdfColor.fromInt(0xFFB0BEC5);
+    const bullseye = PdfColor.fromInt(0xFF1A1A1A);
+    const ringLine = PdfColor.fromInt(0xFF37474F);
+    const ipscLine = PdfColor.fromInt(0xFF6B4F35);
+    const ipscOuter = PdfColor.fromInt(0xFFB98F5E);
+    const ipscD = PdfColor.fromInt(0xFFB98F5E);
+    const ipscC = PdfColor.fromInt(0xFFD9B98A);
+    const ipscA = PdfColor.fromInt(0xFFF2D49B);
+
+    PdfColor archeryColor(int ring) {
+      if (ring >= 9) return const PdfColor.fromInt(0xFFFFD84A);
+      if (ring >= 7) return const PdfColor.fromInt(0xFFE53935);
+      if (ring >= 5) return const PdfColor.fromInt(0xFF3FA7E0);
+      if (ring >= 3) return const PdfColor.fromInt(0xFF1B1B1B);
+      return const PdfColor.fromInt(0xFFFFFFFF);
+    }
+
     return pw.CustomPaint(
       size: PdfPoint(size, size),
       painter: (canvas, sz) {
-        final cx = sz.x / 2, cy = sz.y / 2;
-        final sc = (sz.x / 2 - 6) / lim;
+        final sc = (math.min(sz.x, sz.y) / 2 - 5) / halfView;
+        double px(double xMm) => sz.x / 2 + (xMm - viewX) * sc;
+        double py(double yMm) => sz.y / 2 + (yMm - viewY) * sc;
+        void circle(double xMm, double yMm, double rMm, PdfColor color) {
+          canvas
+            ..setFillColor(color)
+            ..drawEllipse(px(xMm), py(yMm), rMm * sc, rMm * sc)
+            ..fillPath();
+        }
+        void polygon(List<List<double>> points, PdfColor fill) {
+          if (points.isEmpty) return;
+          canvas.moveTo(px(points.first[0]), py(points.first[1]));
+          for (final p in points.skip(1)) {
+            canvas.lineTo(px(p[0]), py(p[1]));
+          }
+          canvas
+            ..closePath()
+            ..setFillColor(fill)
+            ..setStrokeColor(ipscLine)
+            ..setLineWidth(0.45)
+            ..fillAndStrokePath();
+        }
+
         canvas
           ..setFillColor(_panel2)
-          ..drawEllipse(cx, cy, sz.x / 2 - 1, sz.y / 2 - 1)
-          ..fillPath()
-          ..setStrokeColor(_border)
-          ..setLineWidth(0.8)
-          ..drawEllipse(cx, cy, sz.x / 2 - 2, sz.y / 2 - 2)
-          ..strokePath()
-          ..setStrokeColor(_muted)
-          ..setLineWidth(0.35)
-          ..drawLine(cx - sz.x / 2 + 7, cy, cx + sz.x / 2 - 7, cy)
-          ..drawLine(cx, cy - sz.y / 2 + 7, cx, cy + sz.y / 2 - 7);
-        if (rings.isEmpty) {
-          // Многоугольная мишень: как раньше — красное кольцо зоны 10.
-          canvas
-            ..setStrokeColor(_red)
-            ..setLineWidth(0.9)
-            ..drawEllipse(cx, cy, 2.5 * sc, 2.5 * sc)
-            ..strokePath();
+          ..drawRect(1, 1, sz.x - 2, sz.y - 2)
+          ..fillPath();
+        canvas.saveContext();
+        canvas
+          ..drawRect(2, 2, sz.x - 4, sz.y - 4)
+          ..clipPath();
+
+        if (face.zones.isNotEmpty) {
+          // IPSC: настоящие контуры зон, от внешней к внутренней.
+          final outline = face.outline;
+          if (outline != null) polygon(outline.poly, ipscOuter);
+          for (var i = face.zones.length - 1; i >= 0; i--) {
+            final color = i == 0 ? ipscA : (i == 1 ? ipscC : ipscD);
+            polygon(face.zones[i].poly, color);
+          }
+        } else if (face.isArchery) {
+          circle(0, 0, face.faceRadiusMm, paper);
+          for (var i = rings.length - 1; i >= 0; i--) {
+            circle(0, 0, rings[i], archeryColor(10 - i));
+          }
         } else {
-          // Кольца реальной мишени (границы 10..1), десятка — красным.
+          // Бланк ISSF — квадрат, яблоко — чёрный круг.
+          final r = face.faceRadiusMm;
+          canvas
+            ..setFillColor(paper)
+            ..drawRect(px(-r), py(-r), 2 * r * sc, 2 * r * sc)
+            ..fillPath();
+          if (face.bullseyeRadiusMm > 0) {
+            circle(0, 0, face.bullseyeRadiusMm, bullseye);
+          }
+        }
+
+        if (face.zones.isEmpty) {
           for (var i = 0; i < rings.length; i++) {
             canvas
-              ..setStrokeColor(i == 0 ? _red : _border)
-              ..setLineWidth(i == 0 ? 0.9 : 0.35)
-              ..drawEllipse(cx, cy, rings[i] * sc, rings[i] * sc)
+              ..setStrokeColor(ringLine)
+              ..setLineWidth(0.35)
+              ..drawEllipse(px(0), py(0), rings[i] * sc, rings[i] * sc)
               ..strokePath();
           }
           final innerTen = face.innerTenRadiusMm;
           if (innerTen != null) {
             canvas
-              ..setStrokeColor(_muted)
+              ..setStrokeColor(ringLine)
               ..setLineWidth(0.35)
-              ..drawEllipse(cx, cy, innerTen * sc, innerTen * sc)
+              ..drawEllipse(px(0), py(0), innerTen * sc, innerTen * sc)
               ..strokePath();
           }
         }
-        // Пунктир поперечника.
+        canvas.restoreContext();
+
+        // Пунктир поперечника (не координатная сетка).
         if (list.length >= 2) {
           Shot? a, b;
           var mx = 0.0;
@@ -265,8 +345,8 @@ Future<Uint8List> buildTrainingReportPdf({
           }
           if (a != null && b != null) {
             canvas..setStrokeColor(_blue)..setLineWidth(0.5);
-            final x1 = cx + a.xMm * sc, y1 = cy + a.yMm * sc;
-            final x2 = cx + b.xMm * sc, y2 = cy + b.yMm * sc;
+            final x1 = px(a.xMm), y1 = py(a.yMm);
+            final x2 = px(b.xMm), y2 = py(b.yMm);
             const n = 14;
             for (var k = 0; k < n; k += 2) {
               final t1 = k / n, t2 = (k + 1) / n;
@@ -277,21 +357,29 @@ Future<Uint8List> buildTrainingReportPdf({
             canvas.strokePath();
           }
         }
+
+        // Реальный калибр мишени; для IPSC с caliberMm = 0 оставляем
+        // минимальный видимый кружок.
+        final holeRadius = math.max(1.2, face.caliberRadiusMm * sc);
         for (final s in list) {
-          final x = cx + s.xMm * sc;
-          final y = cy + s.yMm * sc;
           canvas
             ..setFillColor(_gold)
-            ..drawEllipse(x, y, 2.0, 2.0)
+            ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
             ..fillPath();
         }
-        // Крест СТП.
-        final sx = cx + stp[0] * sc, sy = cy + stp[1] * sc;
+        if (list.isNotEmpty) {
+          final sx = px(stp[0]), sy = py(stp[1]);
+          canvas
+            ..setStrokeColor(_blue)
+            ..setLineWidth(0.8)
+            ..drawLine(sx - 4, sy, sx + 4, sy)
+            ..drawLine(sx, sy - 4, sx, sy + 4)
+            ..strokePath();
+        }
         canvas
-          ..setStrokeColor(_blue)
+          ..setStrokeColor(_border)
           ..setLineWidth(0.8)
-          ..drawLine(sx - 4, sy, sx + 4, sy)
-          ..drawLine(sx, sy - 4, sx, sy + 4)
+          ..drawRect(1, 1, sz.x - 2, sz.y - 2)
           ..strokePath();
       },
     );
@@ -814,7 +902,7 @@ Future<Uint8List> buildTrainingReportPdf({
         panel(
           tr('Мишень'),
           targetMap(counting),
-          subtitle: '${tr('красное кольцо')} — ${tr('зона 10')} · ${tr('крест')} — ${tr('СТП')}',
+          subtitle: '${tr('крест')} — ${tr('СТП')}',
         ),
         pw.Expanded(
           child: pw.Column(children: [
