@@ -5,7 +5,7 @@
 // Правки отзыва 36: очки с десятыми, «центральных» целым числом; KPI «В десятке»
 // заменён на «Центральных»; «Результат по сериям» (столбики) — график стабильности
 // с двумя линиями (очки выстрела + СТП серии, мм от центра); компактная карта СТП
-// (● первый, ■ последний); сводка по сериям упрощена, СТП — стрелкой; полный
+// (1 — первый, N — последний); сводка по сериям упрощена, СТП — стрелкой; полный
 // протокол на последнюю страницу (без колонки «Серия», X/Y вместе, очки со
 // стрелкой направления); страницы серий без повтора даты/имени и мелкого текста
 // в заголовке, мишень с кольцами, динамика серии с разметкой осей и подписью
@@ -36,6 +36,16 @@ const _muted = PdfColor.fromInt(0xFFB4A7C4);
 const _gold = PdfColor.fromInt(0xFFF3D27A);
 const _red = PdfColor.fromInt(0xFFFF7B7B);
 const _blue = PdfColor.fromInt(0xFF7FB8FF);
+/// Градиент траектории СТП: «холодный» — первый выстрел, «тёплый» — последний.
+const _trajCold = PdfColor.fromInt(0xFF6FB3FF);
+const _trajWarm = PdfColor.fromInt(0xFFFF7B3D);
+
+/// Линейная интерполяция цветов.
+PdfColor lerpColor(PdfColor a, PdfColor b, double t) => PdfColor(
+      a.red + (b.red - a.red) * t,
+      a.green + (b.green - a.green) * t,
+      a.blue + (b.blue - a.blue) * t,
+    );
 
 /// Подписи осей графиков.
 const _tick = pw.TextStyle(fontSize: 5.5, color: _muted);
@@ -386,8 +396,9 @@ Future<Uint8List> buildTrainingReportPdf({
   }
 
   // ---------------- карта СТП и траектория (компактная, квадратная) ----------------
-  /// Сетка, точки по порядку выстрелов, соединённые линиями; ● — первый,
-  /// ■ — последний выстрел, крест — СТП.
+  /// Сетка, точки по порядку выстрелов, соединённые линиями градиентом
+  /// «холодный» → «тёплый» (первый → последний выстрел); кружок — первый,
+  /// квадрат — последний выстрел, крест — СТП.
   pw.Widget trajectoryMap(double size) {
     final pts = allShots;
     var lim = 2.5;
@@ -408,33 +419,38 @@ Future<Uint8List> buildTrainingReportPdf({
           ..drawLine(cx, 0, cx, sz.y)
           ..strokePath();
         if (pts.isEmpty) return;
-        canvas..setStrokeColor(_blue)..setLineWidth(0.55);
-        for (var i = 0; i < pts.length; i++) {
-          final x = cx + pts[i].xMm * sc, y = cy + pts[i].yMm * sc;
-          if (i == 0) {
-            canvas.moveTo(x, y);
-          } else {
-            canvas.lineTo(x, y);
-          }
+        final n = pts.length;
+        double px(int i) => cx + pts[i].xMm * sc;
+        double py(int i) => cy + pts[i].yMm * sc;
+        // Траектория — градиентом: каждый сегмент крашен в lerp(холодный, тёплый).
+        canvas..setLineWidth(0.55);
+        for (var i = 0; i < n - 1; i++) {
+          final t = n > 1 ? (i + 0.5) / (n - 1) : 0.0;
+          canvas
+            ..setStrokeColor(lerpColor(_trajCold, _trajWarm, t))
+            ..moveTo(px(i), py(i))
+            ..lineTo(px(i + 1), py(i + 1))
+            ..strokePath();
         }
-        canvas.strokePath();
-        for (var i = 0; i < pts.length; i++) {
-          final x = cx + pts[i].xMm * sc, y = cy + pts[i].yMm * sc;
+        for (var i = 0; i < n; i++) {
+          final x = px(i), y = py(i);
+          // Точки тоже по градиенту: t = 0 — первый, t = 1 — последний.
+          final c = lerpColor(_trajCold, _trajWarm, n > 1 ? i / (n - 1) : 0);
           if (i == 0) {
-            // ● первый выстрел.
+            // Первый выстрел — векторный кружок (глифа ● в Roboto нет).
             canvas
-              ..setFillColor(_gold)
+              ..setFillColor(c)
               ..drawEllipse(x, y, 2.6, 2.6)
               ..fillPath();
-          } else if (i == pts.length - 1) {
-            // ■ последний выстрел.
+          } else if (i == n - 1) {
+            // Последний выстрел — векторный квадрат (глифа ■ в Roboto нет).
             canvas
-              ..setFillColor(_red)
+              ..setFillColor(c)
               ..drawRect(x - 2.2, y - 2.2, 4.4, 4.4)
               ..fillPath();
           } else {
             canvas
-              ..setFillColor(_gold)
+              ..setFillColor(c)
               ..drawEllipse(x, y, 1.3, 1.3)
               ..fillPath();
           }
@@ -956,7 +972,7 @@ Future<Uint8List> buildTrainingReportPdf({
         panel(
           tr('Карта СТП и траектория (X/Y, мм)'),
           trajectoryMap(150),
-          subtitle: '● ${tr('первый')} · ■ ${tr('последний')} · ${tr('крест')} — ${tr('СТП')}',
+          subtitle: '1 — ${tr('первый')} · N — ${tr('последний')} · ${tr('крест')} — ${tr('СТП')}',
         ),
       ],
     ),
