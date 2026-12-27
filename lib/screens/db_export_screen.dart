@@ -3,10 +3,13 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n/i18n.dart';
 import '../logic/friendly_error.dart';
 import '../logic/save_file.dart';
+import '../services/chat_auth_service.dart';
+import '../services/chat_drive_service.dart';
 import '../services/db_export_service.dart';
 import '../state/app_data_store.dart';
 import '../widgets/app_backdrop.dart';
@@ -41,6 +44,7 @@ class _DbExportScreenState extends State<DbExportScreen> {
   String? _progress;
   String? _error;
   ExportReport? _report; // отчёт последнего экспорта (вкладка «Экспорт»)
+  String? _driveFileId; // id файла на Google Диске после «Экспорт в Google Диск»
 
   // Вкладка «Удаление»: отчёт обязательно предшествует кнопке удаления.
   ExportReport? _deleteReport;
@@ -73,6 +77,7 @@ class _DbExportScreenState extends State<DbExportScreen> {
       _busy = true;
       _error = null;
       _report = null;
+      _driveFileId = null;
       _progress = null;
     });
     try {
@@ -87,6 +92,43 @@ class _DbExportScreenState extends State<DbExportScreen> {
               : tr('Экспорт готов, но файл не сохранён'))));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Экспорт выбранных пространств сразу на Google Диск (без сохранения
+  /// файла на устройство). Загрузка идёт напрямую в googleapis.com через
+  /// [ChatDriveService.uploadBytes]; нужен вход в чат (токен уже есть).
+  Future<void> _exportToDrive() async {
+    final db = context.read<AppDataStore>().db;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _report = null;
+      _driveFileId = null;
+      _progress = null;
+    });
+    try {
+      final report = await _export(_exportSelected,
+          onProgress: (label) => setState(() => _progress = label));
+      final drive = ChatDriveService(ChatAuthService(db));
+      final fileId = await drive.uploadBytes(
+        bytes: report.bytes,
+        fileName: report.fileName,
+        mime: 'application/zip',
+      );
+      if (!mounted) return;
+      setState(() {
+        _report = report;
+        _driveFileId = fileId;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                tr('Не удалось загрузить на Диск: {e}', {'e': friendlyError(e)}))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -225,7 +267,8 @@ class _DbExportScreenState extends State<DbExportScreen> {
     );
   }
 
-  Widget _reportCard(ExportReport report, {required bool green}) {
+  Widget _reportCard(ExportReport report,
+      {required bool green, String? driveFileId}) {
     final theme = Theme.of(context);
     final sizeKb = (report.bytes.length / 1024).round();
     return Card(
@@ -249,6 +292,15 @@ class _DbExportScreenState extends State<DbExportScreen> {
             Text(tr('Пространств: {n}', {'n': report.spaces})),
             Text(tr('SHA-256: {n}', {'n': report.sha256})),
             Text(tr('Время: {n}', {'n': report.time.toLocal()})),
+            if (driveFileId != null) ...[
+              Text(tr('Загружено на Google Диск')),
+              TextButton.icon(
+                onPressed: () => launchUrl(Uri.parse(
+                    'https://drive.google.com/file/d/$driveFileId/view')),
+                icon: const Icon(Icons.open_in_new),
+                label: Text(tr('Открыть в Диске')),
+              ),
+            ],
           ],
         ),
       ),
@@ -285,7 +337,8 @@ class _DbExportScreenState extends State<DbExportScreen> {
         if (_report != null)
           Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: _reportCard(_report!, green: true)),
+              child:
+                  _reportCard(_report!, green: true, driveFileId: _driveFileId)),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: FilledButton.icon(
@@ -298,6 +351,20 @@ class _DbExportScreenState extends State<DbExportScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.download_outlined),
             label: Text(tr('Скачать выбранное (.nexus.zip)')),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: FilledButton.tonalIcon(
+            onPressed:
+                (_busy || _exportSelected.isEmpty) ? null : _exportToDrive,
+            icon: _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_upload_outlined),
+            label: Text(tr('Экспорт в Google Диск')),
           ),
         ),
       ],
