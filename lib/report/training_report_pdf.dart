@@ -111,11 +111,13 @@ Future<Uint8List> buildTrainingReportPdf({
     ordBase.add(ordBase.last + s.length);
   }
 
-  pw.Widget kpi(String label, String value, {PdfColor color = _ink, double valueSize = 12.5}) =>
+  pw.Widget kpi(String label, String value,
+          {PdfColor color = _ink, double valueSize = 12.5, bool compact = false}) =>
       pw.Expanded(
         child: pw.Container(
-          margin: const pw.EdgeInsets.symmetric(horizontal: 3),
-          padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          margin: pw.EdgeInsets.symmetric(horizontal: compact ? 2 : 3),
+          padding: pw.EdgeInsets.symmetric(
+              horizontal: compact ? 4 : 6, vertical: compact ? 3 : 6),
           decoration: pw.BoxDecoration(
             color: _panel2,
             borderRadius: pw.BorderRadius.circular(8),
@@ -125,7 +127,8 @@ Future<Uint8List> buildTrainingReportPdf({
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Text(label.toUpperCase(),
-                  style: const pw.TextStyle(fontSize: 6.2, color: _muted)),
+                  style: pw.TextStyle(
+                      fontSize: compact ? 5.8 : 6.2, color: _muted)),
               pw.SizedBox(height: 2),
               pw.Text(value,
                   style: pw.TextStyle(
@@ -932,39 +935,52 @@ Future<Uint8List> buildTrainingReportPdf({
               style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
           pw.SizedBox(height: 8),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            panel(tr('Мишень серии'), targetMap(s, size: 170)),
+            panel(tr('Мишень серии'), targetMap(s, size: 240)),
+            pw.SizedBox(width: 8),
             pw.Expanded(
-              child: panel(
-                tr('Динамика серии'),
-                framedChart(
-                  w: 330,
-                  h: 84,
-                  plot: dyn.chart,
-                  yTicks: dyn.yTicks,
-                  yTitle: tr('очки'),
-                  xTicks: [
-                    (0.0, '1'),
-                    (1.0, '${s.length}'),
-                  ],
-                  xTitle: tr('номер выстрела'),
-                ),
-                subtitle: dynamicsCaption(),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(children: [
+                    kpi(tr('Сумма'), f1(ss.sum), compact: true, valueSize: 10.5),
+                    kpi(tr('Среднее'), f1(ss.avg), compact: true, valueSize: 10.5),
+                    kpi(tr('Центральных'), '${ss.central}',
+                        color: _gold, compact: true, valueSize: 10.5),
+                  ]),
+                  pw.SizedBox(height: 4),
+                  pw.Row(children: [
+                    kpi(tr('Поперечник'), '${f1(ss.spread)} ${tr('мм')}',
+                        compact: true, valueSize: 10.5),
+                    kpi(tr('СТП (мм)'), '${f1(stp[0])} / ${f1(stp[1])}',
+                        compact: true, valueSize: 9),
+                  ]),
+                  pw.SizedBox(height: 6),
+                  pw.Text(tr('Протокол серии'),
+                      style: pw.TextStyle(
+                          fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
+                  pw.SizedBox(height: 4),
+                  protocolTable(s, ordBase[i]),
+                ],
               ),
             ),
           ]),
-          // Сумма/среднее/СТП/поперечник — ниже крупными KPI (отзыв 36).
-          pw.Row(children: [
-            kpi(tr('Сумма'), f1(ss.sum)),
-            kpi(tr('Среднее'), f1(ss.avg)),
-            kpi(tr('Центральных'), '${ss.central}', color: _gold),
-            kpi(tr('Поперечник'), '${f1(ss.spread)} ${tr('мм')}'),
-            kpi(tr('СТП (мм)'), '${f1(stp[0])} / ${f1(stp[1])}', valueSize: 10),
-          ]),
-          pw.SizedBox(height: 6),
-          pw.Text(tr('Протокол серии'),
-              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
-          pw.SizedBox(height: 4),
-          protocolTable(s, ordBase[i]),
+          pw.SizedBox(height: 8),
+          panel(
+            tr('Динамика серии'),
+            framedChart(
+              w: 500,
+              h: 84,
+              plot: dyn.chart,
+              yTicks: dyn.yTicks,
+              yTitle: tr('очки'),
+              xTicks: [
+                (0.0, '1'),
+                (1.0, '${s.length}'),
+              ],
+              xTitle: tr('номер выстрела'),
+            ),
+            subtitle: dynamicsCaption(),
+          ),
         ],
       ));
     }
