@@ -535,7 +535,8 @@ Future<Uint8List> buildTrainingReportPdf({
     }
     final pad = math.max(0.15, (hi - lo) * 0.15);
     lo -= pad;
-    hi += pad;
+    // Шкала — не выше фактического максимума выстрелов (≤10.9, без 11.1).
+    hi = math.min(hi, 10.9);
     var mMax = 0.1;
     for (final v in smm) {
       mMax = math.max(mMax, v);
@@ -683,8 +684,58 @@ Future<Uint8List> buildTrainingReportPdf({
         ],
       );
 
+  // ---------------- сводка по сериям: таблица + строка «Итого» ----------------
+  final totShots = <Shot>[
+    for (final s in series) ...s,
+    ...layout.sighting,
+    ...layout.extra,
+  ];
+  final totSum = totShots.fold<double>(0.0, (a, s) => a + s.score);
+  final totAvg = totShots.isEmpty ? 0.0 : totSum / totShots.length;
+  final summaryTable = pw.Table(children: [
+    row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП')], head: true),
+    for (var i = 0; i < series.length; i++) ...[
+      if (series[i].isNotEmpty)
+        rowW([
+          cell('${i + 1}'),
+          cell('${series[i].length}'),
+          cell(f1(_stats(series[i]).avg)),
+          // Сумма серии — жирнее и цветом.
+          cell(f1(_stats(series[i]).sum), bold: true, color: _gold),
+          // СТП — стрелкой направления смещения от центра.
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
+            child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1]),
+          ),
+        ]),
+    ],
+    if (layout.sighting.isNotEmpty)
+      rowW([
+        cell(tr('Пристрелка')),
+        cell('${layout.sighting.length}'),
+        cell(f1(_stats(layout.sighting).avg)),
+        cell(f1(_stats(layout.sighting).sum), bold: true, color: _gold),
+        cell('—'),
+      ]),
+    if (layout.extra.isNotEmpty)
+      rowW([
+        cell(tr('Лишние')),
+        cell('${layout.extra.length}'),
+        cell(f1(_stats(layout.extra).avg)),
+        cell(f1(_stats(layout.extra).sum), bold: true, color: _gold),
+        cell('—'),
+      ]),
+    // «Итого» — сумма итогов (колонка «Сумма» по всем строкам таблицы).
+    rowW([
+      cell(tr('Итого'), bold: true),
+      cell('${totShots.length}', bold: true),
+      cell(f1(totAvg), bold: true),
+      cell(f1(totSum), bold: true, color: _gold),
+      cell('—'),
+    ]),
+  ]);
+
   // ---------------- страница 1: краткий отчёт ----------------
-  final dynAll = dynamics(allShots);
   final stab = stability();
   final dev = deviations();
   final p1 = <pw.Widget>[
@@ -802,76 +853,22 @@ Future<Uint8List> buildTrainingReportPdf({
         ),
       ],
     ),
+    // Сводка по сериям — уже и слева, карта СТП — справа (одна строка Row).
     pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
+        pw.SizedBox(
+          width: 260,
+          child: panel(tr('Сводка по сериям'), summaryTable),
+        ),
+        pw.Spacer(),
         panel(
           tr('Карта СТП и траектория (X/Y, мм)'),
           trajectoryMap(150),
           subtitle: '● ${tr('первый')} · ■ ${tr('последний')} · ${tr('крест')} — ${tr('СТП')}',
         ),
-        pw.Expanded(
-          child: panel(
-            tr('Динамика результата'),
-            framedChart(
-              w: 330,
-              h: 84,
-              plot: dynAll.chart,
-              yTicks: dynAll.yTicks,
-              yTitle: tr('очки'),
-              xTicks: [
-                (0.0, '1'),
-                (1.0, '${allShots.length}'),
-              ],
-              xTitle: tr('номер выстрела'),
-            ),
-            subtitle: '${tr('мин')} ${f1(st.worst)} · ${tr('макс')} ${f1(st.best)} · ${tr('средняя')} ${f1(st.avg)}',
-          ),
-        ),
       ],
     ),
-  ];
-
-  // ---------------- страница 2: сводка по сериям ----------------
-  // Отзыв 36: дата и имя не повторяются (они в шапке краткого отчёта).
-  final p2 = <pw.Widget>[
-    pw.Text(tr('Сводка по сериям'),
-        style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
-    pw.SizedBox(height: 4),
-    pw.Table(children: [
-      row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП')], head: true),
-      for (var i = 0; i < series.length; i++) ...[
-        if (series[i].isNotEmpty)
-          rowW([
-            cell('${i + 1}'),
-            cell('${series[i].length}'),
-            cell(f1(_stats(series[i]).avg)),
-            // Сумма серии — жирнее и цветом.
-            cell(f1(_stats(series[i]).sum), bold: true, color: _gold),
-            // СТП — стрелкой направления смещения от центра.
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
-              child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1]),
-            ),
-          ]),
-      ],
-      if (layout.sighting.isNotEmpty)
-        rowW([
-          cell(tr('Пристрелка')),
-          cell('${layout.sighting.length}'),
-          cell(f1(_stats(layout.sighting).avg)),
-          cell(f1(_stats(layout.sighting).sum), bold: true, color: _gold),
-          cell('—'),
-        ]),
-      if (layout.extra.isNotEmpty)
-        rowW([
-          cell(tr('Лишние')),
-          cell('${layout.extra.length}'),
-          cell(f1(_stats(layout.extra).avg)),
-          cell(f1(_stats(layout.extra).sum), bold: true, color: _gold),
-          cell('—'),
-        ]),
-    ]),
   ];
 
   // ---------------- последняя страница: полный протокол ----------------
@@ -905,7 +902,7 @@ Future<Uint8List> buildTrainingReportPdf({
   doc.addPage(pw.MultiPage(
     pageTheme: pt(),
     footer: footer,
-    build: (ctx) => [...p1, pw.SizedBox(height: 8), ...p2],
+    build: (ctx) => p1,
   ));
 
   if (detailed) {
@@ -931,7 +928,7 @@ Future<Uint8List> buildTrainingReportPdf({
         footer: footer,
         build: (ctx) => [
           // Отзыв 36: только «Серия N» — без даты, имени и мелкого текста статистики.
-          pw.Text('${tr('Серия {n}', {'n': '${i + 1}'})}',
+          pw.Text(tr('Серия {n}', {'n': '${i + 1}'}),
               style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
           pw.SizedBox(height: 8),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
