@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../logic/friendly_error.dart';
 import 'mini_app_device.dart';
 import 'mini_app_package.dart';
+import 'mini_app_partner.dart';
 import 'mini_apps_cloud.dart';
 import 'mini_apps_installed_store.dart';
 
@@ -80,6 +81,8 @@ class MiniAppBridgeHost {
           return await _update(args);
         case 'rpc':
           return await _rpc(args);
+        case 'partner':
+          return await _partner(args);
         case 'fetch':
           return await _fetch(args);
         case 'openUrl':
@@ -111,7 +114,9 @@ class MiniAppBridgeHost {
           return {'__bridgeError': 'Неизвестный метод моста: $method'};
       }
     } catch (e) {
-      return {'__bridgeError': friendlyError(e).replaceAll(RegExp(r'\s+'), ' ').trim()};
+      return {
+        '__bridgeError': friendlyError(e).replaceAll(RegExp(r'\s+'), ' ').trim()
+      };
     }
   }
 
@@ -134,7 +139,11 @@ class MiniAppBridgeHost {
     try {
       final remote = await cloud.pullData(appId);
       if (remote == null) {
-        return {'data': local.data, 'rev': local.rev, 'pending': local.pendingSync};
+        return {
+          'data': local.data,
+          'rev': local.rev,
+          'pending': local.pendingSync
+        };
       }
       // Есть несохранённое в облако локальное изменение — сначала пробуем
       // дожать его поверх актуального rev сервера.
@@ -171,8 +180,8 @@ class MiniAppBridgeHost {
     }
     // Прогоняем через JSON, чтобы в SQLite/Postgres ушли только
     // JSON-совместимые значения (и не остались ссылки на объекты WebView).
-    final data = Map<String, dynamic>.from(
-        jsonDecode(jsonEncode(rawData)) as Map);
+    final data =
+        Map<String, dynamic>.from(jsonDecode(jsonEncode(rawData)) as Map);
     final revArg = args['rev'];
     final rev = revArg is int ? revArg : (int.tryParse('$revArg') ?? local.rev);
     final nextRev = rev + 1;
@@ -257,10 +266,42 @@ class MiniAppBridgeHost {
     return {'result': result};
   }
 
+  /// Scoped call to a provider RPC through a locally imported
+  /// `nexus-partner:` link.  The token never reaches the mini-app HTML; the
+  /// app only names a local connection id (permissions.partners) and a method.
+  Future<Map<String, dynamic>> _partner(Map<String, dynamic> args) async {
+    final p = _require().permissions;
+    final connection = '${args['connection'] ?? ''}'.trim();
+    if (connection.isEmpty) throw Exception('partner: не указано подключение');
+    if (!p.canPartner(connection)) {
+      throw Exception(
+          'Нет разрешения на подключение $connection (permissions.partners)');
+    }
+    final method = '${args['method'] ?? ''}'.trim();
+    final paramsRaw = args['params'];
+    final params = <String, dynamic>{
+      if (paramsRaw is Map)
+        for (final e in paramsRaw.entries) '${e.key}': e.value
+    }..remove('p_token'); // the app must never override the capability token
+    final link = MiniAppPartnerVault(store.db).byId(connection);
+    if (link == null)
+      throw Exception('Подключение партнёра не найдено: $connection');
+    final result = await MiniAppPartnerClient(clientFactory: clientFactory)
+        .call(link: link, method: method, params: params);
+    return {'result': result};
+  }
+
   // ------------------------------------------------------------ интернет
 
   static const _fetchMaxBytes = 3 * 1024 * 1024;
-  static const _fetchMethods = {'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'};
+  static const _fetchMethods = {
+    'GET',
+    'POST',
+    'PUT',
+    'PATCH',
+    'DELETE',
+    'HEAD'
+  };
 
   Uri _checkedUrl(Object? raw, MiniAppPermissions p, {required String what}) {
     final s = '${raw ?? ''}'.trim();
@@ -363,8 +404,7 @@ class MiniAppBridgeHost {
   Future<Map<String, dynamic>> _openUrl(Map<String, dynamic> args) async {
     final p = _require().permissions;
     final uri = _checkedUrl(args['url'], p, what: 'openUrl');
-    final ok =
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok) throw Exception('openUrl: не удалось открыть ссылку');
     return {'ok': true};
   }
@@ -448,7 +488,8 @@ class MiniAppBridgeHost {
 
   // ------------------------------------------------------------- микрофон
 
-  Future<Map<String, dynamic>> _startRecording(Map<String, dynamic> args) async {
+  Future<Map<String, dynamic>> _startRecording(
+      Map<String, dynamic> args) async {
     if (!_require().permissions.mic) {
       throw Exception('Нет разрешения на микрофон (permissions.mic: true)');
     }
@@ -536,8 +577,7 @@ Map<String, String> miniAppCssVars({
       '--nexus-radius': '16px',
     };
 
-const _csp =
-    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; "
+const _csp = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; "
     "style-src 'unsafe-inline'; img-src data: blob:; font-src data:; "
     "media-src data: blob:; connect-src 'none'; form-action 'none'; "
     "base-uri 'none'";
@@ -546,11 +586,8 @@ const _csp =
 /// (никаких внешних сетевых запросов — только мост) и CSS-переменные темы
 /// приложения в `:root`.
 String buildMiniAppDocument(String raw, Map<String, String> cssVars) {
-  const cspMeta =
-      '<meta http-equiv="Content-Security-Policy" content="$_csp">';
-  final vars = cssVars.entries
-      .map((e) => '${e.key}:${e.value}')
-      .join(';');
+  const cspMeta = '<meta http-equiv="Content-Security-Policy" content="$_csp">';
+  final vars = cssVars.entries.map((e) => '${e.key}:${e.value}').join(';');
   final theme = '<style id="nexus-theme">:root{$vars}</style>';
   final inject = '$cspMeta$theme';
 
@@ -559,7 +596,8 @@ String buildMiniAppDocument(String raw, Map<String, String> cssVars) {
   if (head != null) {
     return html.replaceRange(head.end, head.end, inject);
   }
-  final htmlTag = RegExp(r'<html\b[^>]*>', caseSensitive: false).firstMatch(html);
+  final htmlTag =
+      RegExp(r'<html\b[^>]*>', caseSensitive: false).firstMatch(html);
   if (htmlTag != null) {
     return html.replaceRange(htmlTag.end, htmlTag.end, '<head>$inject</head>');
   }
@@ -610,6 +648,7 @@ const miniAppBridgeShim = r'''
     insert: function (table, row) { return call('insert', { table: table, row: row }); },
     update: function (table, patch, query) { return call('update', { table: table, patch: patch, query: query || '' }); },
     rpc: function (name, params) { return call('rpc', { name: name, params: params || {} }); },
+    partner: function (connection, method, params) { return call('partner', { connection: connection, method: method, params: params || {} }); },
     fetch: function (url, options) {
       options = options || {};
       return call('fetch', {

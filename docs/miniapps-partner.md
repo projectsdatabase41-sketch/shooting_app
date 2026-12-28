@@ -1,6 +1,6 @@
 # Связка «поставщик — клиент» для мини-приложений
 
-Дата: 28.12.2026. Статус: SQL, модели/сервис и тесты готовы; мост `Nexus.partner` и экран импорта кода ещё не подключены.
+Дата: 28.12.2026. Статус: SQL, модели/сервис, мост `Nexus.partner` (право `permissions.partners`) и тесты готовы; экрана импорта/выдачи кода в UI ещё нет.
 
 ## Идея
 
@@ -62,14 +62,14 @@ end $$;
 - `MiniAppPartnerVault` — локальное хранилище импортированных ссылок в SQLite `miniapp_partner_links` (`importCode`, `save`, `byId`, `remove`).
 - `MiniAppPartnerClient.call(link, method, params)` — POST на `${url}/rest/v1/rpc/${method}` с телом `{p_token, ...params}` и anon key; имя RPC проверяется по `^[a-z_][a-z0-9_]{0,63}$`.
 - `MiniAppPartnerAdmin` — `issueGrant`, `revoke`, `linkFor` для приложения поставщика (работает с личной сессией владельца).
+- Мост мини-приложения: `Nexus.partner(connectionId, method, params)`; `permissions.partners` должен перечислять id подключений; хост берёт токен из локального хранилища сам, `p_token` из HTML игнорируется; без права — `__bridgeError`. Анализатор кода проверяет `Nexus.partner('id', ...)` по `permissions.partners`.
 
 ## Проверки
 
 - SQL прогнан на временном PostgreSQL 16: выдача и хеширование токена, проверка scope (чужой scope → 0 строк), неверный токен → 0 строк, RLS (другой владелец не видит), отзыв (сразу 0 строк).
-- `test/mini_app_partner_test.dart` — 5 тестов: код-ссыллка и отказы (http, опасные scopes), хранилище, вызов RPC с `p_token`, запрет опасного имени метода, административные issue/revoke/linkFor.
+- `test/mini_app_partner_test.dart` — 6 тестов: код-ссылка и отказы (http, опасные scopes), хранилище, вызов RPC с `p_token`, запрет опасного имени метода, административные issue/revoke/linkFor, мост (разрешённое подключение + подмена p_token игнорируется; без права — отказ).
 
 ## Что осталось
 
-- Подключить к мосту мини-приложения метод `Nexus.partner(connectionId, method, params)` с отдельным правом `partners` в permissions; без права — отказ.
 - Экран/поток импорта кода `nexus-partner:` в настройках и выдача кода поставщиком из интерфейса.
 - Роль `provider/client` в манифесте и UX связки; сейчас контракт подготовлен на уровне SQL/сервиса.

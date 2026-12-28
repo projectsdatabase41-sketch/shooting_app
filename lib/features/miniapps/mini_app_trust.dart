@@ -233,6 +233,27 @@ class MiniAppTrustAnalyzer {
 
     // 5. Nexus bridge calls must stay inside declared permissions.
     for (final m in RegExp(
+            r'''Nexus\.partner\(\s*(['"])(.*?)\1\s*,\s*(['"])(.*?)\3''',
+            dotAll: true)
+        .allMatches(code)) {
+      final connection = m.group(2)!;
+      if (!permissions.canPartner(connection)) {
+        add(
+          'permission_missing',
+          MiniAppTrustSeverity.critical,
+          'Nexus.partner("$connection", ...) is not listed in permissions.partners',
+          lineAt(m.start),
+        );
+      }
+    }
+    addPattern(
+      pattern: RegExp(r'''Nexus\.partner\(\s*(?!['"])'''),
+      codeName: 'dynamic_partner_connection',
+      severity: MiniAppTrustSeverity.warning,
+      message:
+          'a partner call uses a non-literal connection id; verify it at runtime',
+    );
+    for (final m in RegExp(
             r'''Nexus\.(select|insert|update|rpc|fetch|openUrl)\s*\(\s*(['"])(.*?)\2''',
             dotAll: true)
         .allMatches(code)) {

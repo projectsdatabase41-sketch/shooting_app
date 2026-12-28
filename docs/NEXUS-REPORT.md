@@ -123,7 +123,8 @@
 - `sql/miniapp-partner.sql` (личная база поставщика; включён в общий установщик, часть 15): `miniapp_partner_grants` (SHA-256, scopes, active/revoked, last_used), RPC `miniapp_partner_issue_grant`, `miniapp_partner_revoke`, `miniapp_partner_check` (anon/authenticated, проверяет scope, возвращает owner_id/partner_app_id/scopes). RLS: владелец видит свои строки; anon таблицу не читает.
 - Инструкция для веб-ИИ поставщика: RPC должен быть `security definer`, сначала вызывать `miniapp_partner_check(p_token, 'scope')`, не строить динамический SQL и не отдавать оригинальные модели/креды принтера.
 - `lib/features/miniapps/mini_app_partner.dart`: `MiniAppPartnerLink` (код `nexus-partner:<base64url>` с проверкой https/scopes/токена), `MiniAppPartnerVault` (SQLite `miniapp_partner_links`), `MiniAppPartnerClient.call` (POST на RPC поставщика с `p_token`), `MiniAppPartnerAdmin` (issue/revoke/linkFor).
+- Мост мини-приложения: `Nexus.partner(connectionId, method, params)` в JS-шиме и `MiniAppBridgeHost._partner`; право `permissions.partners`; токен берётся из локального vault, `p_token` из HTML удаляется; анализатор проверяет `Nexus.partner` по permissions.
 - Документация: `docs/miniapps-partner.md`.
-- Проверки: SQL на временном PostgreSQL 16 (выдача/хеш, scope, неверный токен, RLS, отзыв); `test/mini_app_partner_test.dart` — 5 тестов, проходят.
+- Проверки: SQL на временном PostgreSQL 16 (выдача/хеш, scope, неверный токен, RLS, отзыв); `test/mini_app_partner_test.dart` — 6 тестов, проходят; также проходят `miniapps_test.dart` и `miniapps_manifest_test.dart`.
 
-Не подключено к интерфейсу/мосту: `Nexus.partner` в JS-мосте и право `partners` в permissions, экран импорта/выдачи кода. Сейчас это фундамент для следующего шага.
+Не подключено к интерфейсу: экрана импорта/выдачи кода `nexus-partner:` в настройках пока нет (сервис `MiniAppPartnerVault.importCode` готов).

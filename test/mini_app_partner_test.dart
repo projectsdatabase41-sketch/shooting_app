@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shooting_app/features/miniapps/mini_app_partner.dart';
+import 'package:shooting_app/features/miniapps/mini_app_bridge.dart';
+import 'package:shooting_app/features/miniapps/mini_app_package.dart';
+import 'package:shooting_app/features/miniapps/mini_apps_cloud.dart';
+import 'package:shooting_app/features/miniapps/mini_apps_installed_store.dart';
 import 'package:shooting_app/services/local_db_service.dart';
 import 'package:shooting_app/services/supabase_auth_service.dart';
 
@@ -144,5 +148,68 @@ void main() {
     );
     expect(built.isValid, isTrue);
     expect(built.url, personal.url);
+  });
+
+  test(
+      'bridge allows only permitted partner connections and keeps token hidden',
+      () async {
+    final db = LocalDbService();
+    await db.open(overridePath: ':memory:');
+    final store = MiniAppsInstalledStore(db);
+    MiniAppPackage pkg(bool allowed) => MiniAppPackage(
+          id: allowed ? 'buyer-allowed' : 'buyer-denied',
+          title: 'Buyer',
+          icon: '',
+          version: 1,
+          code: '<html></html>',
+          codeHash: 'x',
+          permissions: MiniAppPermissions(
+            partners: allowed ? const ['shop-provider'] : const [],
+          ),
+          data: const {},
+          rev: 1,
+          updatedAt: '',
+        );
+    store.install(pkg(true));
+    store.install(pkg(false));
+    MiniAppPartnerVault(db).save(_link);
+    late http.Request seen;
+    final cloud = MiniAppsCloud(SupabaseAuthService(db));
+    final client = () => MockClient((req) async {
+          seen = req;
+          return http.Response('{"catalog":[]}', 200);
+        });
+    final allowed = MiniAppBridgeHost(
+      store: store,
+      cloud: cloud,
+      appId: 'buyer-allowed',
+      theme: const {},
+      onToast: (_) {},
+      onClose: () {},
+      clientFactory: client,
+    );
+    final ok = await allowed.handle('partner', {
+      'connection': 'shop-provider',
+      'method': 'ma_shop_catalog',
+      'params': {'p_token': 'attacker', 'limit': 5},
+    }) as Map;
+    expect(ok['result'], {'catalog': []});
+    expect(jsonDecode(seen.body)['p_token'], _link.token);
+    expect(jsonDecode(seen.body)['limit'], 5);
+
+    final denied = MiniAppBridgeHost(
+      store: store,
+      cloud: cloud,
+      appId: 'buyer-denied',
+      theme: const {},
+      onToast: (_) {},
+      onClose: () {},
+      clientFactory: client,
+    );
+    final no = await denied.handle('partner', {
+      'connection': 'shop-provider',
+      'method': 'ma_shop_catalog',
+    }) as Map;
+    expect(no['__bridgeError'], contains('permissions.partners'));
   });
 }

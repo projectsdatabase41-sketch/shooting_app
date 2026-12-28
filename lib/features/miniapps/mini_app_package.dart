@@ -31,6 +31,7 @@ class MiniAppPermissions {
   final List<String> sensors;
   final bool mic;
   final bool storage;
+  final List<String> partners;
 
   const MiniAppPermissions({
     this.tables = const [],
@@ -41,6 +42,7 @@ class MiniAppPermissions {
     this.sensors = const [],
     this.mic = false,
     this.storage = false,
+    this.partners = const [],
   });
 
   bool canRead(String table) => tables.contains(table) || write.contains(table);
@@ -48,6 +50,7 @@ class MiniAppPermissions {
   bool canRpc(String name) => rpc.contains(name);
   bool hasFile(String kind) => files.contains(kind);
   bool hasSensor(String sensor) => sensors.contains(sensor);
+  bool canPartner(String id) => partners.contains(id);
 
   /// Домен разрешён через `Nexus.fetch`: точное совпадение или
   /// `*.example.com` для поддоменов (сам `example.com` тогда не разрешён).
@@ -90,6 +93,7 @@ class MiniAppPermissions {
       sensors: strs(j['sensors']),
       mic: j['mic'] == true || '${j['mic']}' == 'true',
       storage: j['storage'] == true || '${j['storage']}' == 'true',
+      partners: strs(j['partners']),
     );
   }
 
@@ -102,6 +106,7 @@ class MiniAppPermissions {
         'sensors': sensors,
         'mic': mic,
         'storage': storage,
+        'partners': partners,
       };
 
   String encode() => jsonEncode(toJson());
