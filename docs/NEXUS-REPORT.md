@@ -134,3 +134,5 @@
 
 - `MiniAppsCloud.exportAppData` теперь читает каждую `owned_table` страницами по 1000 строк (`limit`/`offset`) до конца таблицы, а не одним ответом PostgREST (в локальном стеке `max_rows` по умолчанию 1000). RLS действует на каждой странице. Тест `test/miniapp_export_test.dart` — 1 тест (2500 строк, 3 страницы), проходит.
 - В `deploy/local-backend/README.md` скрипты и конфиг; запуск `supabase start` проверяется отдельно (требует загрузки Docker-образов).
+- Попытка `supabase start` 28.12.2026 ~16:40 не завершилась: Docker Hub отдавал TLS handshake timeout на `supabase/postgres-meta`, `supabase/storage-api`, `timberio/vector` (образы gotrue/postgrest/mailpit загрузились). Стек не запущен; скрипты/конфиг остаются готовыми к повторному запуску при доступном Docker Hub.
+- **Итоговая проверка 28.12.2026:** полный `flutter test` в `D:\dev\shooting_app` — **887 тестов, все прошли**; полный `npm test` в `D:\dev\nexus` — **66 тестов, все прошли**; `npm run build` в Nexus PC проходит.
