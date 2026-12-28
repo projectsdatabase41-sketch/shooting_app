@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../i18n/i18n.dart';
 import '../../logic/friendly_error.dart';
@@ -14,6 +14,8 @@ import '../../widgets/service_icon_picker.dart';
 import 'mini_app_lifecycle.dart';
 import 'mini_app_library.dart';
 import 'mini_app_package.dart';
+import 'mini_app_preview_screen.dart';
+import 'mini_app_review_brief.dart';
 import 'mini_app_screen.dart';
 import 'mini_app_trust.dart';
 import 'mini_apps_cloud.dart';
@@ -216,6 +218,10 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
         ),
         actions: [
           TextButton(
+            onPressed: () => _copyReviewBrief(pkg, report),
+            child: Text(tr('Задание для ИИ')),
+          ),
+          TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(tr('Отмена')),
           ),
@@ -227,6 +233,17 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _copyReviewBrief(
+      MiniAppPackage pkg, MiniAppTrustReport report) async {
+    final brief = MiniAppReviewBrief.build(pkg: pkg, report: report);
+    await Clipboard.setData(ClipboardData(text: brief));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Задание для ИИ-проверки скопировано')),
+      ));
+    }
   }
 
   Future<bool?> _showLibraryDialog(
@@ -275,6 +292,10 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () => _copyReviewBrief(item.toPackage(), report),
+            child: Text(tr('Задание для ИИ')),
+          ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(tr('Отмена')),
@@ -337,6 +358,21 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy.remove(id));
+    }
+  }
+
+  Future<void> _previewLibrary(MiniAppLibraryItem item) async {
+    try {
+      final full = await _libraryClient.fetchVersion(item.versionId);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => MiniAppPreviewScreen(item: full),
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
     }
   }
 
@@ -691,6 +727,7 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
             child: ListTile(
               leading: Icon(_iconFor(item.icon)),
               title: Text(item.title),
+              onTap: () => _previewLibrary(item),
               subtitle: Text(
                 [
                   if (item.publisherName.isNotEmpty) item.publisherName,
