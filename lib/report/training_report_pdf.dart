@@ -208,7 +208,7 @@ Future<Uint8List> buildTrainingReportPdf({
   }
 
   // ---------------- мишень с кольцами и пробоинами ----------------
-  pw.Widget targetMap(List<Shot> list, {double size = 190}) {
+  pw.Widget targetMap(List<Shot> list, {double size = 190, bool seriesZoom = false}) {
     final face = TargetFace.byCode(exercise.targetFaceCode);
     final rings = face.ringRadiiMm;
     final stp = stpOf(list);
@@ -221,7 +221,7 @@ Future<Uint8List> buildTrainingReportPdf({
     if (list.length == 1) {
       viewX = list.single.xMm;
       viewY = list.single.yMm;
-      halfView = 2.5;
+      halfView = seriesZoom ? 4 : 2.5;
     } else if (list.length > 1) {
       var minX = list.first.xMm, maxX = minX;
       var minY = list.first.yMm, maxY = minY;
@@ -231,14 +231,22 @@ Future<Uint8List> buildTrainingReportPdf({
         minY = math.min(minY, s.yMm);
         maxY = math.max(maxY, s.yMm);
       }
-      final left = minX - (maxX - minX) * 0.5;
-      final right = maxX + (maxX - minX) * 0.5;
-      final bottom = minY - (maxY - minY) * 0.5;
-      final top = maxY + (maxY - minY) * 0.5;
+      // Отзыв 36: для мишени серии зум мягче — поле ~60% bbox с каждой
+      // стороны (итог ~2.2×span), минимум 4 мм, чтобы была видна часть
+      // мишени вокруг группы; для главной мишени — прежнее поле 50%.
+      final pad = seriesZoom ? 0.6 : 0.5;
+      final left = minX - (maxX - minX) * pad;
+      final right = maxX + (maxX - minX) * pad;
+      final bottom = minY - (maxY - minY) * pad;
+      final top = maxY + (maxY - minY) * pad;
       viewX = (left + right) / 2;
       viewY = (bottom + top) / 2;
       halfView = math.max((right - left) / 2, (top - bottom) / 2);
-      if (halfView == 0) halfView = 2.5;
+      if (seriesZoom) {
+        if (halfView < 4) halfView = 4;
+      } else if (halfView == 0) {
+        halfView = 2.5;
+      }
     }
 
     const paper = PdfColor.fromInt(0xFFB0BEC5);
@@ -1021,7 +1029,7 @@ Future<Uint8List> buildTrainingReportPdf({
               style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
           pw.SizedBox(height: 8),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            panel(tr('Мишень серии'), targetMap(s, size: 240)),
+            panel(tr('Мишень серии'), targetMap(s, size: 240, seriesZoom: true)),
             pw.SizedBox(width: 8),
             pw.Expanded(
               child: pw.Column(

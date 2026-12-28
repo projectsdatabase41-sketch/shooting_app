@@ -294,33 +294,31 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Center(
-            child: SizedBox(
-              width: 240,
-              height: 200,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: ClipRect(
-                  child: CustomPaint(
-                    painter: _StpByShotsPainter(
-                      series: [
-                        for (final shots in layout.series)
-                          [
-                            for (final sh in shots)
-                              (x: sh.xMm, y: sh.yMm),
-                          ]
-                      ],
-                      color: cs.primary,
-                      axis: cs.onSurfaceVariant,
-                      // Отзыв 22 (п.6): центр графика — центр мишени, масштаб
-                      // фиксирован размером мишени (мм), а не «под данные».
-                      radiusMm: widget.face.faceRadiusMm,
-                    ),
+          SizedBox(
+            width: double.infinity,
+            height: 260,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: cs.outlineVariant),
+              ),
+              child: ClipRect(
+                child: CustomPaint(
+                  painter: _StpByShotsPainter(
+                    series: [
+                      for (final shots in layout.series)
+                        [
+                          for (final sh in shots)
+                            (x: sh.xMm, y: sh.yMm),
+                        ]
+                    ],
+                    color: cs.primary,
+                    axis: cs.onSurfaceVariant,
+                    // Отзыв 22 (п.6): центр графика — центр мишени, масштаб
+                    // фиксирован размером мишени (мм), а не «под данные».
+                    radiusMm: widget.face.faceRadiusMm,
                   ),
                 ),
               ),
@@ -1122,7 +1120,8 @@ class _StpByShotsPainter extends CustomPainter {
     for (final p in pts) {
       far = math.max(far, math.max(p.dx.abs(), p.dy.abs()));
     }
-    final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
+    // Отзыв 36: масштаб крупнее (0.95 вместо 0.8).
+    final scale = (size.shortestSide / 2 - 18) * 0.95 / far;
     final screen = [for (final p in pts) c + Offset(p.dx * scale, -p.dy * scale)];
     final path = Path()..moveTo(screen.first.dx, screen.first.dy);
     for (var i = 1; i < screen.length; i++) {
