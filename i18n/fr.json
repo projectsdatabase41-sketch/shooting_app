@@ -181,6 +181,7 @@
   "{v} из 5, n = {n}": "{v} sur 5, n = {n}",
   "{x} / {y} мм": "{x} / {y} mm",
   "«{name}» будет отключён, а все его чаты и история удалятся из базы.": "«{name}» sera déconnecté, et tous ses chats et son historique seront supprimés de la base.",
+  "«{name}» будет удалено из вашей личной базы вместе с его данными (data) и пропадёт с устройства. Таблицы, принадлежащие приложению (ma_*), будут поставлены в очередь на физическое удаление — его выполнит веб-ИИ. Сначала сделайте экспорт данных в настройках приложения. Отменить удаление нельзя.": "«{name}» sera supprimé de votre base personnelle ainsi que de ses données (data) et disparaîtra de l'appareil. Les tables appartenant à l'application (ma_*) seront mises en file d'attente pour suppression physique — cela sera fait par l'IA web. Tout d'abord, exportez les données dans les paramètres de l'application. La suppression ne peut pas être annulée.",
   "«{name}» будет удалено насовсем — или можно просто скрыть его из списка.": "«{name}» sera définitivement supprimé — ou vous pouvez simplement le masquer de la liste.",
   "«{name}» пропадёт из настроек и с главного экрана.": "«{name}» disparaîtra des paramètres et de l'écran principal.",
   "«{name}» пропадёт с устройства и с главного экрана. Строка в базе и её данные останутся — при следующей загрузке мини-приложение вернётся.": "«{name}» disparaît de l'appareil et de l'écran principal. La ligne et ses données restent — le mini-application reviendra au prochain chargement.",
