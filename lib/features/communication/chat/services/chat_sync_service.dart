@@ -474,6 +474,20 @@ class ChatSyncService {
     }
   }
 
+  /// E2EE: расшифровка входящего текста (enc:v1:…). Старые/открытые
+  /// сообщения и любые ошибки возвращаются как есть.
+  Future<String?> _e2eePlain(String contactId, String? text) async {
+    if (text == null || !text.startsWith('enc:v1:')) return text;
+    try {
+      final key = await ChatE2ee(auth.db).chatKeyFor(auth, contactId);
+      if (key == null) return text;
+      final p = await ChatE2ee.decryptText(key, text);
+      return p ?? text;
+    } catch (_) {
+      return text;
+    }
+  }
+
   Future<void> _retryOnce(ChatMessage message) async {
     // Большое вложение (Google Drive) — путь на диске есть, а обычных
     // байт для Storage нет: своя ветка, см. `_retryLargeAttachment`.
@@ -483,7 +497,10 @@ class ChatSyncService {
     // E2EE: шифруем текст перед отправкой (если у всех участников есть ключи).
     final wire = await _e2eeWire(message);
     final l = live;
-    if (l != null && l.contactId == message.contactId && await l.trySend(message, wireText: wire)) return;
+    // Шифртекст в live-канал не шлём: он доходит без расшифровки у получателя;
+    // зашифрованные сообщения идут через базу (pollIncoming расшифрует).
+    final e2eeOn = wire != message.text;
+    if (!e2eeOn && l != null && l.contactId == message.contactId && await l.trySend(message, wireText: wire)) return;
     // Вложение: сначала напрямую (P2P); не вышло — дальше обычная отправка через базу.
     if (l != null &&
         l.contactId == message.contactId &&
@@ -496,7 +513,7 @@ class ChatSyncService {
     // (broadcastText создаёт у получателя ТЕКСТОВОЕ входящее сообщение,
     // фото/файл так не передать).
     final gl = groupLive;
-    if (gl != null && gl.groupId == message.contactId && message.type == ChatMessageType.text) {
+    if (!e2eeOn && gl != null && gl.groupId == message.contactId && message.type == ChatMessageType.text) {
       gl.broadcastText(message, wireText: wire);
     }
     if (!ChatSettings.isConfigured) {
@@ -916,7 +933,7 @@ class ChatSyncService {
               direction: ChatMessageDirection.incoming,
               status: ChatMessageStatus.delivered,
               type: type,
-              text: row['text'] as String?,
+              text: await _e2eePlain(threadId, row['text'] as String?),
               attachmentName: row['attachment_name'] as String?,
               attachmentMime: row['attachment_mime'] as String?,
               attachmentSize: expected,
@@ -958,7 +975,7 @@ class ChatSyncService {
           direction: ChatMessageDirection.incoming,
           text: blockedNote != null
               ? '⚠️ $blockedNote'
-              : row['text'] as String?,
+              : await _e2eePlain(threadId, row['text'] as String?),
           status: ChatMessageStatus.delivered,
           type: blockedNote == null ? type : ChatMessageType.text,
           attachmentBase64: attachmentBase64,
