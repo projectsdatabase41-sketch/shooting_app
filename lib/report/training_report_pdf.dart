@@ -566,7 +566,8 @@ Future<Uint8List> buildTrainingReportPdf({
     }
     final pad = math.max(0.15, (hi - lo) * 0.15);
     lo -= pad;
-    hi += pad;
+    // Шкала — не выше фактического максимума выстрелов (≤10.9, без 11.1).
+    hi = math.min(hi, 10.9);
     final n = pts.length;
     final chart = pw.CustomPaint(
       painter: (canvas, sz) {
@@ -792,13 +793,10 @@ Future<Uint8List> buildTrainingReportPdf({
       );
 
   // ---------------- сводка по сериям: таблица + строка «Итого» ----------------
-  final totShots = <Shot>[
-    for (final s in series) ...s,
-    ...layout.sighting,
-    ...layout.extra,
-  ];
-  final totSum = totShots.fold<double>(0.0, (a, s) => a + s.score);
-  final totAvg = totShots.isEmpty ? 0.0 : totSum / totShots.length;
+  // «Итого» — только зачётные серии (пристрелка и лишние не включены).
+  final totShots = counting;
+  final totSum = st.sum;
+  final totAvg = st.avg;
   final summaryTable = pw.Table(children: [
     row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП')], head: true),
     for (var i = 0; i < series.length; i++) ...[
@@ -816,23 +814,7 @@ Future<Uint8List> buildTrainingReportPdf({
           ),
         ]),
     ],
-    if (layout.sighting.isNotEmpty)
-      rowW([
-        cell(tr('Пристрелка')),
-        cell('${layout.sighting.length}'),
-        cell(f1(_stats(layout.sighting).avg)),
-        cell(f1(_stats(layout.sighting).sum), bold: true, color: _gold),
-        cell('—'),
-      ]),
-    if (layout.extra.isNotEmpty)
-      rowW([
-        cell(tr('Лишние')),
-        cell('${layout.extra.length}'),
-        cell(f1(_stats(layout.extra).avg)),
-        cell(f1(_stats(layout.extra).sum), bold: true, color: _gold),
-        cell('—'),
-      ]),
-    // «Итого» — сумма итогов (колонка «Сумма» по всем строкам таблицы).
+    // «Итого» — только зачётные серии (строки пристрелки/лишних убраны из сводки).
     rowW([
       cell(tr('Итого'), bold: true),
       cell('${totShots.length}', bold: true),
