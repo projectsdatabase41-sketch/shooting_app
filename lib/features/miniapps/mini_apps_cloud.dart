@@ -211,11 +211,26 @@ class MiniAppsCloud {
   /// producing a silently incomplete archive.
   Future<Map<String, dynamic>> exportAppData(MiniAppPackage pkg) async {
     final tables = <String, dynamic>{};
+    // Supabase/PostgREST может ограничивать один ответ (например, 1000 строк
+    // в локальном стеке), поэтому экспорт идёт страницами, пока таблица не
+    // закончится.  Это чтение владельца — RLS действует на каждой странице.
+    const pageSize = 1000;
     for (final table in pkg.manifest.ownedTables) {
-      tables[table] = await auth.rest(
-        'GET',
-        '$table?select=*',
-      );
+      final rows = <dynamic>[];
+      var offset = 0;
+      while (true) {
+        final page = await auth.rest(
+          'GET',
+          '$table?select=*&limit=$pageSize&offset=$offset',
+        );
+        if (page is! List) {
+          throw Exception('Экспорт $table: неожиданный ответ сервера');
+        }
+        rows.addAll(page);
+        if (page.length < pageSize) break;
+        offset += pageSize;
+      }
+      tables[table] = rows;
     }
     return {
       'format': 'nexus-miniapp-export/1',

@@ -129,3 +129,8 @@
 - Проверки: SQL на временном PostgreSQL 16 (выдача/хеш, scope, неверный токен, RLS, отзыв); `test/mini_app_partner_test.dart` — 6 тестов, проходят; также проходят `miniapps_test.dart` и `miniapps_manifest_test.dart`.
 
 Остаётся: создание конкретных RPC поставщика (например, каталог/расчёт/заказ) веб-ИИ по инструкции и UX-роли provider/client в манифесте.
+
+## Этап 8 — надёжный экспорт и проверка локального Supabase (28.12.2026)
+
+- `MiniAppsCloud.exportAppData` теперь читает каждую `owned_table` страницами по 1000 строк (`limit`/`offset`) до конца таблицы, а не одним ответом PostgREST (в локальном стеке `max_rows` по умолчанию 1000). RLS действует на каждой странице. Тест `test/miniapp_export_test.dart` — 1 тест (2500 строк, 3 страницы), проходит.
+- В `deploy/local-backend/README.md` скрипты и конфиг; запуск `supabase start` проверяется отдельно (требует загрузки Docker-образов).
