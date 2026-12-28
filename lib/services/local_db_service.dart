@@ -822,6 +822,18 @@ CREATE TABLE IF NOT EXISTS miniapp_cleanup_local (
   requested_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Messenger personal-inbox links cached on this device.  Keeping the
+-- capability locally lets friends keep writing after the shared project is
+-- switched off (and offline); the token is a write-only capability.
+CREATE TABLE IF NOT EXISTS chat_inbox_links (
+  recipient_id TEXT PRIMARY KEY,
+  nickname     TEXT NOT NULL DEFAULT '',
+  url          TEXT NOT NULL,
+  anon_key     TEXT NOT NULL,
+  token        TEXT NOT NULL,
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Отзыв 21: шаблоны отзывов к выстрелам (то же, что в local_schema.sql).
 CREATE TABLE IF NOT EXISTS shot_note_templates (
   id          TEXT PRIMARY KEY,

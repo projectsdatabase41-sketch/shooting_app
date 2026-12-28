@@ -59,6 +59,59 @@ class ChatPersonalInbox {
   bool get available =>
       personal.hasBase && personal.isSignedIn && chat.isSignedIn;
 
+  static const _flagPrefix = 'chat_inbox_grant_sent_';
+
+  String _flagKey(String peerChatUserId) => '$_flagPrefix$peerChatUserId';
+
+  bool _hasFlag(String peerChatUserId) {
+    final rows = chat.db.db.select(
+      'SELECT hex FROM color_prefs WHERE key = ?',
+      [_flagKey(peerChatUserId)],
+    );
+    return rows.isNotEmpty;
+  }
+
+  void _setFlag(String peerChatUserId) {
+    chat.db.db.execute(
+      'INSERT INTO color_prefs (key, hex) VALUES (?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET hex = excluded.hex',
+      [_flagKey(peerChatUserId), '1'],
+    );
+  }
+
+  void _clearFlag(String peerChatUserId) {
+    chat.db.db.execute(
+      'DELETE FROM color_prefs WHERE key = ?',
+      [_flagKey(peerChatUserId)],
+    );
+  }
+
+  /// For every accepted friend whose link was not published from this
+  /// installation yet, issue and publish a personal inbox token.  The local
+  /// flag prevents rotating the token on every friend-list refresh.  Returns
+  /// the number of newly published links.
+  Future<int> ensureFriendGrants() async {
+    if (!available) return 0;
+    final friends = await chat.friendOverview();
+    var published = 0;
+    for (final f in friends) {
+      if (f.state != 'friend') continue;
+      if (_hasFlag(f.userId)) continue;
+      try {
+        await issueAndPublishGrant(
+          peerChatUserId: f.userId,
+          peerNickname: f.nickname,
+        );
+        _setFlag(f.userId);
+        published++;
+      } catch (_) {
+        // Personal inbox SQL may not be applied yet or the network is down;
+        // retry on a later friend-list refresh.
+      }
+    }
+    return published;
+  }
+
   /// Issue a new write-only token in the personal DB for [peerChatUserId] and
   /// publish it to the shared project so the peer can fetch it.
   Future<String> issueAndPublishGrant({
@@ -107,6 +160,13 @@ class ChatPersonalInbox {
     } catch (e) {
       firstError ??= e;
     }
+    _clearFlag(peerChatUserId);
+    try {
+      chat.db.db.execute(
+        'DELETE FROM chat_inbox_links WHERE recipient_id = ?',
+        [peerChatUserId],
+      );
+    } catch (_) {}
     if (firstError != null) throw firstError;
   }
 
@@ -120,10 +180,62 @@ class ChatPersonalInbox {
     ];
   }
 
-  Future<List<Map<String, dynamic>>> fetchMessages({int limit = 100}) async {
+  /// Links cached on this device.  They let existing friends keep delivering
+  /// messages after the shared chat project is unavailable.
+  List<ChatInboxLink> cachedLinks() {
+    final rows = chat.db.db.select(
+      'SELECT recipient_id, nickname, url, anon_key, token, updated_at '
+      'FROM chat_inbox_links ORDER BY updated_at DESC',
+    );
+    return [
+      for (final r in rows)
+        ChatInboxLink(
+          recipientId: '${r['recipient_id']}',
+          nickname: '${r['nickname'] ?? ''}',
+          url: '${r['url'] ?? ''}',
+          anonKey: '${r['anon_key'] ?? ''}',
+          token: '${r['token'] ?? ''}',
+          updatedAt: '${r['updated_at'] ?? ''}',
+        ),
+    ];
+  }
+
+  void _replaceCache(List<ChatInboxLink> links) {
+    chat.db.db.execute('DELETE FROM chat_inbox_links');
+    for (final l in links) {
+      chat.db.db.execute(
+        'INSERT INTO chat_inbox_links '
+        '(recipient_id, nickname, url, anon_key, token, updated_at) '
+        "VALUES (?, ?, ?, ?, ?, datetime('now'))",
+        [l.recipientId, l.nickname, l.url, l.anonKey, l.token],
+      );
+    }
+  }
+
+  /// Fetch fresh links from the shared broker and replace the local cache.
+  Future<List<ChatInboxLink>> refreshLinks() async {
+    final fresh = await myLinks();
+    _replaceCache(fresh);
+    return fresh;
+  }
+
+  /// Cache-first lookup for sending: uses stored links, and only asks the
+  /// shared broker when the cache is empty.
+  Future<List<ChatInboxLink>> linksForSending() async {
+    final cached = cachedLinks();
+    if (cached.isNotEmpty) return cached;
+    return refreshLinks();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMessages({
+    int limit = 100,
+    bool unreadOnly = true,
+  }) async {
+    final filter = unreadOnly ? '&read_at=is.null' : '';
+    final order = unreadOnly ? 'created_at.asc' : 'created_at.desc';
     final res = await personal.rest(
       'GET',
-      'chat_inbox_messages?select=*&order=created_at.desc&limit=${limit.clamp(1, 500)}',
+      'chat_inbox_messages?select=*$filter&order=$order&limit=${limit.clamp(1, 500)}',
     );
     return [
       for (final r in (res as List? ?? const []))

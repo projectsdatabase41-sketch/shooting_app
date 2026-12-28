@@ -42,8 +42,27 @@ class _FakePersonal extends SupabaseAuthService {
 }
 
 class _FakeChat extends ChatAuthService {
-  _FakeChat() : super(LocalDbService());
+  _FakeChat([LocalDbService? db]) : super(db ?? LocalDbService());
   final rpcCalls = <Map<String, dynamic>>[];
+
+  @override
+  Future<
+      List<
+          ({
+            String userId,
+            String nickname,
+            String? avatarBase64,
+            String about,
+            String state
+          })>> friendOverview() async => [
+        (
+          userId: 'bob-chat-id',
+          nickname: 'Bob',
+          avatarBase64: null,
+          about: '',
+          state: 'friend',
+        ),
+      ];
 
   @override
   bool get isSignedIn => true;
@@ -151,11 +170,45 @@ void main() {
   });
 
   test('revoke touches both personal grant and shared link', () async {
+    final db = LocalDbService();
+    await db.open(overridePath: ':memory:');
     final personal = _FakePersonal();
-    final chat = _FakeChat();
+    final chat = _FakeChat(db);
     final inbox = ChatPersonalInbox(chat: chat, personal: personal);
     await inbox.revokeGrant('bob-chat-id');
     expect(personal.restCalls.single['path'], 'rpc/chat_inbox_revoke_grant');
     expect(chat.rpcCalls.single['name'], 'chat_inbox_revoke_link');
+  });
+
+  test('ensureFriendGrants publishes once and does not rotate on refresh',
+      () async {
+    final db = LocalDbService();
+    await db.open(overridePath: ':memory:');
+    final personal = _FakePersonal();
+    final chat = _FakeChat(db);
+    final inbox = ChatPersonalInbox(chat: chat, personal: personal);
+    expect(await inbox.ensureFriendGrants(), 1);
+    expect(chat.rpcCalls.where((c) => c['name'] == 'chat_inbox_publish').length,
+        1);
+    expect(await inbox.ensureFriendGrants(), 0);
+    expect(chat.rpcCalls.where((c) => c['name'] == 'chat_inbox_publish').length,
+        1);
+    // revoke clears the local flag, so a later refresh can issue a new link
+    await inbox.revokeGrant('bob-chat-id');
+    expect(await inbox.ensureFriendGrants(), 1);
+  });
+
+  test('links cached locally are used without asking the shared broker again',
+      () async {
+    final db = LocalDbService();
+    await db.open(overridePath: ':memory:');
+    final chat = _FakeChat(db);
+    final inbox = ChatPersonalInbox(chat: chat, personal: _FakePersonal());
+    await inbox.refreshLinks();
+    chat.rpcCalls.clear();
+    final links = await inbox.linksForSending();
+    expect(links.single.recipientId, 'bob');
+    expect(links.single.token, 'bob-token-0123456789abcdef0123456789');
+    expect(chat.rpcCalls, isEmpty);
   });
 }

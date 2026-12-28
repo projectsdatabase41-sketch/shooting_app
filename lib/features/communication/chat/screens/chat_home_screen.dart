@@ -23,6 +23,7 @@ import '../../../../services/chat_messages_repository.dart';
 import '../../../../services/chat_preferences.dart';
 import '../../../../services/chat_settings.dart';
 import '../../../../services/chat_sync_service.dart';
+import '../services/chat_personal_inbox.dart';
 import '../../../../services/live_chat_session.dart';
 import '../../../../services/coach_access_service.dart';
 import '../../../../services/local_db_service.dart';
@@ -82,9 +83,11 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
   late final LocalDbService _db;
   late final ChatAuthService _auth;
   late final SupabaseAuthService _mainAuth;
+  late final ChatPersonalInbox _inbox;
   late final ChatMessagesRepository _repo;
   late final ChatSyncService _sync;
-  late final CoachLink _coachLink = CoachLink(db: _db, auth: _auth, repo: _repo, sync: _sync);
+  late final CoachLink _coachLink =
+      CoachLink(db: _db, auth: _auth, repo: _repo, sync: _sync);
 
   void _coachSteps() {
     _coachLink.processIncoming(context.read<AppDataStore>()).then((n) {
@@ -108,6 +111,12 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
     _db = context.read<AppDataStore>().db;
     _auth = ChatAuthService(_db);
     _mainAuth = SupabaseAuthService(_db);
+    _inbox = ChatPersonalInbox(chat: _auth, personal: _mainAuth);
+    ChatAuthService.onFriendRemoved = (peerId) async {
+      try {
+        await _inbox.revokeGrant(peerId);
+      } catch (_) {}
+    };
     _repo = ChatMessagesRepository(_db);
     _sync = ChatSyncService(_auth, _repo);
     _prefs = ChatPreferences(_db);
@@ -121,7 +130,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
       // уже поднимается — открытие чата не ждёт ICE (27–31). Сначала берём
       // того, кто сейчас в сети: с офлайн-собеседником соединение всё равно
       // не поднимется, а ресурс потратится.
-      final online = _contacts.where((c) => !c.isGroup && ChatPresence.online(c.id));
+      final online =
+          _contacts.where((c) => !c.isGroup && ChatPresence.online(c.id));
       final target = online.isNotEmpty ? online.first : null;
       for (final c in _contacts) {
         if (c.isGroup) continue;
@@ -130,7 +140,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
           break;
         }
       }
-      _auth.isActiveDevice().catchError((_) => true); // прогрев: первый опрос в переписке без лишнего круга по сети
+      _auth.isActiveDevice().catchError((_) =>
+          true); // прогрев: первый опрос в переписке без лишнего круга по сети
       _startPolling();
       // При открытии мессенджера сразу проверяем входящие, а не ждём первого
       // такта опроса: пришедшее раньше должно быть в списке с самого начала.
@@ -180,7 +191,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
       return;
     }
     m.showMaterialBanner(MaterialBanner(
-      content: Text(tr('Аккаунт открыт на другом устройстве. Здесь новые сообщения не принимаются, чтобы они не терялись.')),
+      content: Text(tr(
+          'Аккаунт открыт на другом устройстве. Здесь новые сообщения не принимаются, чтобы они не терялись.')),
       actions: [
         TextButton(
           onPressed: () async {
@@ -235,6 +247,9 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
     try {
       await _auth.myBlocks();
       final people = await _auth.friendOverview();
+      if (_mainAuth.hasBase && _mainAuth.isSignedIn) {
+        unawaited(_inbox.ensureFriendGrants().catchError((_) => 0));
+      }
       for (final f in people.where((f) => f.state == 'friend')) {
         if (_repo.contactById(f.userId) != null) continue;
         _repo.addContact(ChatContact(
@@ -591,7 +606,9 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
     // Отзыв 33: группы (список чатов и «Новая группа») — в режиме разработчика.
     // В тестах/вне оболочки провайдера может не быть — считаем devMode выключенным.
     final devMode =
-        Provider.of<PersonalizationViewModel?>(context, listen: true)?.devMode ?? false;
+        Provider.of<PersonalizationViewModel?>(context, listen: true)
+                ?.devMode ??
+            false;
     // Диалоги с историей — по времени последнего сообщения, без истории —
     // в конце по алфавиту (порядок из repo.listContacts).
     final last = {for (final c in contacts) c.id: repo.lastForContact(c.id)};
@@ -615,7 +632,9 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
     // Поиск по видимому списку (ревью Синего).
     final visible = _query.isEmpty
         ? sorted
-        : sorted.where((c) => c.nickname.toLowerCase().contains(_query)).toList();
+        : sorted
+            .where((c) => c.nickname.toLowerCase().contains(_query))
+            .toList();
     void openSettings() => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ChatSettingsScreen(
             auth: auth,
@@ -638,30 +657,30 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
         // Меню (шторка с профилем, контактами, настройками) — справа, после широкой шапки.
         actions: [
           Builder(
-          builder: (ctx) => Stack(
-            clipBehavior: Clip.none,
-            children: [
-              GlassCircleButton(
-                icon: const Icon(Icons.menu),
-                tooltip: tr('Меню'),
-                onTap: () => Scaffold.of(ctx).openEndDrawer(),
-              ),
-              // Красный кружок: есть заявки в друзья — они в меню → «Друзья».
-              if (incomingRequests > 0)
-                const Positioned(
-                  top: 2,
-                  right: 2,
-                  child: SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: DecoratedBox(
-                        decoration: BoxDecoration(
-                            color: Colors.red, shape: BoxShape.circle)),
-                  ),
+            builder: (ctx) => Stack(
+              clipBehavior: Clip.none,
+              children: [
+                GlassCircleButton(
+                  icon: const Icon(Icons.menu),
+                  tooltip: tr('Меню'),
+                  onTap: () => Scaffold.of(ctx).openEndDrawer(),
                 ),
-            ],
-          ),
-        )
+                // Красный кружок: есть заявки в друзья — они в меню → «Друзья».
+                if (incomingRequests > 0)
+                  const Positioned(
+                    top: 2,
+                    right: 2,
+                    child: SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: Colors.red, shape: BoxShape.circle)),
+                    ),
+                  ),
+              ],
+            ),
+          )
         ],
       ),
       // Шторка справа (кнопка меню в шапке справа): профиль, контакты, настройки.
@@ -769,9 +788,15 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
                 // Строка поиска прямо в списке (ревью Синего).
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                      14, MediaQuery.paddingOf(context).top + GlassHeader.height + 4, 14, 6),
+                      14,
+                      MediaQuery.paddingOf(context).top +
+                          GlassHeader.height +
+                          4,
+                      14,
+                      6),
                   child: TextField(
-                    onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                    onChanged: (v) =>
+                        setState(() => _query = v.trim().toLowerCase()),
                     decoration: InputDecoration(
                       hintText: tr('Поиск по чатам'),
                       prefixIcon: const Icon(Icons.search),
@@ -819,68 +844,70 @@ class _ChatContactsViewState extends State<_ChatContactsView> {
                                 margin: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 4),
                                 child: ListTile(
-                                // Ниже стандартной строки на ~15% (решение пользователя).
-                                visualDensity:
-                                    const VisualDensity(vertical: -1),
-                                minVerticalPadding: 2,
-                                leading: ChatAvatar(
-                                  base64: c.avatarBase64,
-                                  nickname: c.nickname,
-                                  background: c.isGroup
-                                      ? chatGroupColor(c.color)
-                                      : null,
-                                  online:
-                                      !c.isGroup && ChatPresence.online(c.id),
-                                  // Жёлтое кольцо: писал недавно, но не 
-                                  // в сети (ревью Синего).
-                                  recently: !c.isGroup &&
-                                      !ChatPresence.online(c.id) &&
-                                      (m != null &&
-                                          DateTime.now().difference(
-                                                  m.createdAt) <
-                                              const Duration(hours: 24)),
-                                ),
-                                title: Row(
-                                  children: [
-                                    if (c.isGroup) ...[
-                                      Icon(Icons.groups_outlined,
-                                          size: 16, color: theme.hintColor),
-                                      const SizedBox(width: 4),
+                                  // Ниже стандартной строки на ~15% (решение пользователя).
+                                  visualDensity:
+                                      const VisualDensity(vertical: -1),
+                                  minVerticalPadding: 2,
+                                  leading: ChatAvatar(
+                                    base64: c.avatarBase64,
+                                    nickname: c.nickname,
+                                    background: c.isGroup
+                                        ? chatGroupColor(c.color)
+                                        : null,
+                                    online:
+                                        !c.isGroup && ChatPresence.online(c.id),
+                                    // Жёлтое кольцо: писал недавно, но не
+                                    // в сети (ревью Синего).
+                                    recently: !c.isGroup &&
+                                        !ChatPresence.online(c.id) &&
+                                        (m != null &&
+                                            DateTime.now()
+                                                    .difference(m.createdAt) <
+                                                const Duration(hours: 24)),
+                                  ),
+                                  title: Row(
+                                    children: [
+                                      if (c.isGroup) ...[
+                                        Icon(Icons.groups_outlined,
+                                            size: 16, color: theme.hintColor),
+                                        const SizedBox(width: 4),
+                                      ],
+                                      Expanded(
+                                          child: Text(c.nickname,
+                                              overflow: TextOverflow.ellipsis)),
                                     ],
-                                    Expanded(
-                                        child: Text(c.nickname,
-                                            overflow: TextOverflow.ellipsis)),
-                                  ],
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (sub.isNotEmpty)
+                                        Text(sub,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis),
+                                    ],
+                                  ),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      if (m != null)
+                                        Text(_time(m.createdAt),
+                                            style: theme.textTheme.bodySmall),
+                                      if (unread > 0)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 4),
+                                          child: CircleAvatar(
+                                              radius: 11,
+                                              child: Text('$unread',
+                                                  style: const TextStyle(
+                                                      fontSize: 11))),
+                                        ),
+                                    ],
+                                  ),
+                                  onTap: () => onOpenThread(c),
                                 ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (sub.isNotEmpty)
-                                      Text(sub,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis),
-                                  ],
-                                ),
-                                trailing: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    if (m != null)
-                                      Text(_time(m.createdAt),
-                                          style: theme.textTheme.bodySmall),
-                                    if (unread > 0)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: CircleAvatar(
-                                            radius: 11,
-                                            child: Text('$unread',
-                                                style: const TextStyle(
-                                                    fontSize: 11))),
-                                      ),
-                                  ],
-                                ),
-                                onTap: () => onOpenThread(c),
-                              ),
                               );
                             },
                           ),
@@ -998,7 +1025,8 @@ class _ChatAuthScreenState extends State<_ChatAuthScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Код из письма')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(tr('Мы отправили письмо на {e}. Если в нём есть код — введите его. Если только ссылка — пропустите и перейдите по ссылке.',
+          Text(tr(
+              'Мы отправили письмо на {e}. Если в нём есть код — введите его. Если только ссылка — пропустите и перейдите по ссылке.',
               {'e': _email.text.trim()})),
           const SizedBox(height: 12),
           TextField(
@@ -1009,8 +1037,12 @@ class _ChatAuthScreenState extends State<_ChatAuthScreen> {
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Пропустить'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text.trim()), child: Text(tr('Подтвердить'))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('Пропустить'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+              child: Text(tr('Подтвердить'))),
         ],
       ),
     );
@@ -1039,7 +1071,10 @@ class _ChatAuthScreenState extends State<_ChatAuthScreen> {
             return;
           }
           await widget.auth.verifySignupCode(
-              email: _email.text, code: code, nickname: _nickname.text, avatarBase64: _avatarBase64);
+              email: _email.text,
+              code: code,
+              nickname: _nickname.text,
+              avatarBase64: _avatarBase64);
         }
       } else {
         await widget.auth.signIn(email: _email.text, password: _password.text);
@@ -1051,12 +1086,14 @@ class _ChatAuthScreenState extends State<_ChatAuthScreen> {
       // «уже зарегистрирован». Тогда просто входим с теми же почтой и паролем.
       if (_register && e.message.toLowerCase().contains('already registered')) {
         try {
-          await widget.auth.signIn(email: _email.text, password: _password.text);
+          await widget.auth
+              .signIn(email: _email.text, password: _password.text);
           await _maybeSaveChatPasswordForMainAccount(_password.text);
           widget.onSignedIn();
           return;
         } on AuthException {
-          setState(() => _error = tr('Такая почта уже зарегистрирована. Если это вы — нажмите «Вход» и введите пароль; если пароль забыт — «Забыли пароль».'));
+          setState(() => _error = tr(
+              'Такая почта уже зарегистрирована. Если это вы — нажмите «Вход» и введите пароль; если пароль забыт — «Забыли пароль».'));
           return;
         } catch (_) {}
       }
@@ -1264,7 +1301,11 @@ class _ProfileSheetState extends State<_ProfileSheet> {
               onPressed: () async {
                 final ok = await copyText(auth.chatCode);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(ok ? tr('Код скопирован') : tr('Не удалось скопировать — выделите текст вручную'))),
+                  SnackBar(
+                      content: Text(ok
+                          ? tr('Код скопирован')
+                          : tr(
+                              'Не удалось скопировать — выделите текст вручную'))),
                 );
               },
               icon: const Icon(Icons.copy),

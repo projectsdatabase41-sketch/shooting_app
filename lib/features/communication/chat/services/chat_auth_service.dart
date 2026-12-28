@@ -771,6 +771,10 @@ class ChatAuthService {
   /// чатов без лишних запросов). Обновляет [friendOverview] / [myBlocks].
   static Set<String> friendIds = {};
 
+  /// Optional hook for revoking a personal-inbox grant when a friend is
+  /// removed or blocked.  Wired by the chat home screen; failures are ignored.
+  static Future<void> Function(String peerId)? onFriendRemoved;
+
   /// Сколько входящих заявок в друзья ждёт ответа — для красных индикаторов.
   static final ValueNotifier<int> pendingFriends = ValueNotifier<int>(0);
   static Set<String> blockedIds = {};
@@ -802,6 +806,9 @@ class ChatAuthService {
     await _rpc('remove_friend', {'p_user': userId});
     friendIds.remove(userId);
     outgoingIds.remove(userId);
+    try {
+      await onFriendRemoved?.call(userId);
+    } catch (_) {}
   }
 
   /// Все связи: state — friend | incoming | outgoing.
@@ -840,6 +847,9 @@ class ChatAuthService {
     await _rpc('block_user', {'p_user': userId});
     blockedIds.add(userId);
     friendIds.remove(userId);
+    try {
+      await onFriendRemoved?.call(userId);
+    } catch (_) {}
   }
 
   Future<void> unblockUser(String userId) async {

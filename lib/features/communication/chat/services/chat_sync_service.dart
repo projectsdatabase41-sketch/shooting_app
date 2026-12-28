@@ -12,10 +12,12 @@ import '../../../../logic/chat_media_utils.dart';
 import '../../../../models/chat_contact.dart';
 import '../../../../models/chat_message.dart';
 import '../../../../services/ai_service.dart';
+import '../../../../services/supabase_auth_service.dart';
 import 'chat_auth_service.dart';
 import '../../../../services/coach_link.dart';
 import 'chat_drive_service.dart';
 import 'chat_messages_repository.dart';
+import 'chat_personal_inbox.dart';
 import 'chat_e2ee.dart';
 import 'chat_settings.dart';
 import '../../../../services/group_live_session.dart';
@@ -45,7 +47,8 @@ class ChatSyncService {
   /// Большие вложения (свыше `ChatMediaUtils.maxAttachmentBytes`) — идут
   /// не через `chat-media` в Storage, а через отдельный Google Drive
   /// (см. `ChatDriveService`).
-  late final ChatDriveService drive = ChatDriveService(auth, clientFactory: clientFactory);
+  late final ChatDriveService drive =
+      ChatDriveService(auth, clientFactory: clientFactory);
 
   /// Живой канал открытого диалога (см. `LiveChatSession`) — если задан и
   /// собеседник в нём, текст уходит напрямую, иначе как обычно через базу.
@@ -67,10 +70,12 @@ class ChatSyncService {
   /// `chat_contacts` как kind = 'group', см. `ChatContact`).
   Object _fanOut(String contactId, Map<String, dynamic> row) {
     final contact = repo.contactById(contactId);
-    if (contact == null || !contact.isGroup) return {...row, 'recipient_id': contactId};
+    if (contact == null || !contact.isGroup)
+      return {...row, 'recipient_id': contactId};
     return [
       for (final m in contact.members)
-        if (m.id != auth.userId) {...row, 'recipient_id': m.id, 'group_id': contactId},
+        if (m.id != auth.userId)
+          {...row, 'recipient_id': m.id, 'group_id': contactId},
     ];
   }
 
@@ -109,7 +114,8 @@ class ChatSyncService {
   ///
   /// [replyTo] — сообщение, на которое отвечают (свайп по пузырю в
   /// интерфейсе) — цитата уходит собеседнику вместе с сообщением.
-  Future<ChatMessage> send(String contactId, String text, {ChatMessage? replyTo}) async {
+  Future<ChatMessage> send(String contactId, String text,
+      {ChatMessage? replyTo}) async {
     final message = ChatMessage(
       id: _uuid.v4(),
       clientMessageId: _uuid.v4(),
@@ -133,7 +139,8 @@ class ChatSyncService {
     if (CoachLink.isCard(m.text)) return CoachLink.preview(m.text);
     if (m.text != null && m.text!.isNotEmpty) {
       final (caption, chart) = AiService.splitChart(m.text!);
-      if (caption.isEmpty && chart != null) return '📊 ${chart['title'] ?? 'График'}';
+      if (caption.isEmpty && chart != null)
+        return '📊 ${chart['title'] ?? 'График'}';
       return caption.length > 80 ? '${caption.substring(0, 80)}…' : caption;
     }
     return switch (m.type) {
@@ -190,7 +197,8 @@ class ChatSyncService {
     repo.setReaction(m.clientMessageId, auth.userId, emoji);
     if (!ChatSettings.isConfigured) return;
     final l = live;
-    if (l != null && l.contactId == m.contactId) l.sendReaction(m.clientMessageId, emoji);
+    if (l != null && l.contactId == m.contactId)
+      l.sendReaction(m.clientMessageId, emoji);
     final token = await auth.ensureFreshToken();
     if (token == null) return;
     final client = clientFactory();
@@ -223,13 +231,15 @@ class ChatSyncService {
   /// Удаляет сообщение. [alsoRemote] — только для СВОИХ (outgoing)
   /// сообщений: шлёт собеседнику delete-сигнал, чтобы оно исчезло и у
   /// него. Чужое входящее можно удалить только у себя.
-  Future<void> deleteMessage(ChatMessage message, {required bool alsoRemote}) async {
+  Future<void> deleteMessage(ChatMessage message,
+      {required bool alsoRemote}) async {
     repo.deleteMessage(message.id);
     if (!alsoRemote || !ChatSettings.isConfigured) return;
     // Мгновенно, пока собеседник в сети — рядом с обычным путём через базу
     // ниже, не вместо него.
     final l = live;
-    if (l != null && l.contactId == message.contactId) l.sendDelete(message.clientMessageId);
+    if (l != null && l.contactId == message.contactId)
+      l.sendDelete(message.clientMessageId);
     final token = await auth.ensureFreshToken();
     if (token == null) return;
     final client = clientFactory();
@@ -449,7 +459,8 @@ class ChatSyncService {
   /// не должна ломаться.
   Future<String?> _e2eeWire(ChatMessage message) async {
     final text = message.text;
-    if (message.type != ChatMessageType.text || text == null || text.isEmpty) return text;
+    if (message.type != ChatMessageType.text || text == null || text.isEmpty)
+      return text;
     try {
       final e2ee = ChatE2ee(auth.db);
       await e2ee.publishKey(auth);
@@ -472,6 +483,58 @@ class ChatSyncService {
     } catch (_) {
       return text;
     }
+  }
+
+  /// Returns true only when the message was actually delivered to a personal
+  /// inbox.  A failed link lookup returns false (normal shared fallback); a
+  /// failed delivery after a link was found throws, so the message is not
+  /// duplicated across both transports.
+  Future<bool> _trySendPersonalInbox(ChatMessage message, String? wire) async {
+    final contact = repo.contactById(message.contactId);
+    if (contact == null || contact.isGroup) return false;
+    final personal = SupabaseAuthService(auth.db);
+    if (!personal.hasBase || !personal.isSignedIn) return false;
+    final inbox = ChatPersonalInbox(
+      chat: auth,
+      personal: personal,
+      clientFactory: clientFactory,
+    );
+    List<ChatInboxLink> links;
+    try {
+      links = await inbox.linksForSending();
+    } catch (_) {
+      return false;
+    }
+    ChatInboxLink? link;
+    for (final l in links) {
+      if (l.recipientId == message.contactId) {
+        link = l;
+        break;
+      }
+    }
+    if (link == null) {
+      // Cache may predate a new friend; ask the shared broker once more.
+      try {
+        links = await inbox.refreshLinks();
+      } catch (_) {
+        return false;
+      }
+      for (final l in links) {
+        if (l.recipientId == message.contactId) {
+          link = l;
+          break;
+        }
+      }
+    }
+    if (link == null) return false;
+    final body = wire ?? message.text ?? '';
+    if (body.isEmpty) return false;
+    await inbox.sendMessage(
+      link: link,
+      clientMessageId: message.clientMessageId,
+      ciphertext: body,
+    );
+    return true;
   }
 
   /// E2EE: расшифровка входящего текста (enc:v1:…). Старые/открытые
@@ -536,7 +599,8 @@ class ChatSyncService {
   Future<void> _retryOnce(ChatMessage message) async {
     // Большое вложение (Google Drive) — путь на диске есть, а обычных
     // байт для Storage нет: своя ветка, см. `_retryLargeAttachment`.
-    if (message.attachmentLocalPath != null && _attachmentTypes.contains(message.type)) {
+    if (message.attachmentLocalPath != null &&
+        _attachmentTypes.contains(message.type)) {
       return _retryLargeAttachment(message);
     }
     // E2EE: шифруем текст перед отправкой (если у всех участников есть ключи).
@@ -545,7 +609,21 @@ class ChatSyncService {
     // Шифртекст в live-канал не шлём: он доходит без расшифровки у получателя;
     // зашифрованные сообщения идут через базу (pollIncoming расшифрует).
     final e2eeOn = wire != message.text;
-    if (!e2eeOn && l != null && l.contactId == message.contactId && await l.trySend(message, wireText: wire)) return;
+    // Preferred 1:1 path: if the friend published a personal-inbox capability,
+    // deliver the (encrypted, when available) text straight to their personal
+    // database.  Groups, attachments, replies, calls and edit signals still
+    // use the shared transport for now.
+    if (message.type == ChatMessageType.text &&
+        message.replyToClientMessageId == null) {
+      if (await _trySendPersonalInbox(message, wire)) {
+        repo.updateStatus(message.id, ChatMessageStatus.sent);
+        return;
+      }
+    }
+    if (!e2eeOn &&
+        l != null &&
+        l.contactId == message.contactId &&
+        await l.trySend(message, wireText: wire)) return;
     // Вложение: сначала напрямую (P2P); не вышло — дальше обычная отправка через базу.
     // При E2EE (есть ключ чата) P2P-путь не используем — он шлёт байты открытыми.
     final e2eeAttachments = _attachmentTypes.contains(message.type) &&
@@ -562,7 +640,10 @@ class ChatSyncService {
     // (broadcastText создаёт у получателя ТЕКСТОВОЕ входящее сообщение,
     // фото/файл так не передать).
     final gl = groupLive;
-    if (!e2eeOn && gl != null && gl.groupId == message.contactId && message.type == ChatMessageType.text) {
+    if (!e2eeOn &&
+        gl != null &&
+        gl.groupId == message.contactId &&
+        message.type == ChatMessageType.text) {
       gl.broadcastText(message, wireText: wire);
     }
     if (!ChatSettings.isConfigured) {
@@ -592,11 +673,15 @@ class ChatSyncService {
               utf8.encode(await ChatE2ee.encryptText(aKey, b64)));
         }
         try {
-          final request = http.StreamedRequest('POST', Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$attachmentPath'))
+          final request = http.StreamedRequest(
+              'POST',
+              Uri.parse(
+                  '${ChatSettings.url}/storage/v1/object/chat-media/$attachmentPath'))
             ..headers.addAll({
               'apikey': ChatSettings.anonKey,
               'Authorization': 'Bearer $token',
-              'Content-Type': message.attachmentMime ?? 'application/octet-stream',
+              'Content-Type':
+                  message.attachmentMime ?? 'application/octet-stream',
               // Без x-upsert: перезапись требует ещё и права ЧИТАТЬ файл, а
               // оно появляется только после записи сообщения — Supabase
               // отвечал «violates row-level security policy».
@@ -608,9 +693,13 @@ class ChatSyncService {
             try {
               const chunk = 32 * 1024;
               for (var i = 0; i < bytes.length; i += chunk) {
-                final end = (i + chunk < bytes.length) ? i + chunk : bytes.length;
+                final end =
+                    (i + chunk < bytes.length) ? i + chunk : bytes.length;
                 request.sink.add(bytes.sublist(i, end));
-                uploadProgress.value = {...uploadProgress.value, message.clientMessageId: end / bytes.length};
+                uploadProgress.value = {
+                  ...uploadProgress.value,
+                  message.clientMessageId: end / bytes.length
+                };
               }
               await request.sink.close();
             } catch (_) {
@@ -622,17 +711,21 @@ class ChatSyncService {
           // Ответ читаем тоже с таймаутом: раньше `bytesToString()` мог ждать
           // вечно, сообщение оставалось «отправляется», и следующее фото уже
           // не отправлялось (отзыв 13.11).
-          final uploadBody = await streamedRes.stream.bytesToString().timeout(_timeout);
+          final uploadBody =
+              await streamedRes.stream.bytesToString().timeout(_timeout);
           // «Уже существует» — это повторная отправка после сбоя: файл уже на
           // месте, дальше просто записываем сообщение.
-          final duplicate =
-              streamedRes.statusCode == 409 || uploadBody.contains('Duplicate') || uploadBody.contains('already exists');
+          final duplicate = streamedRes.statusCode == 409 ||
+              uploadBody.contains('Duplicate') ||
+              uploadBody.contains('already exists');
           if (streamedRes.statusCode >= 300 && !duplicate) {
-            throw Exception(
-                tr('Не удалось загрузить файл ({statusCode}): {body}', {'statusCode': streamedRes.statusCode, 'body': uploadBody}));
+            throw Exception(tr(
+                'Не удалось загрузить файл ({statusCode}): {body}',
+                {'statusCode': streamedRes.statusCode, 'body': uploadBody}));
           }
         } finally {
-          final left = {...uploadProgress.value}..remove(message.clientMessageId);
+          final left = {...uploadProgress.value}
+            ..remove(message.clientMessageId);
           uploadProgress.value = left;
         }
       }
@@ -654,11 +747,16 @@ class ChatSyncService {
               'text': wire ?? message.text,
               'msg_type': message.type.name,
               if (attachmentPath != null) 'attachment_path': attachmentPath,
-              if (message.attachmentName != null) 'attachment_name': message.attachmentName,
-              if (message.attachmentMime != null) 'attachment_mime': message.attachmentMime,
-              if (message.attachmentSize != null) 'attachment_size': message.attachmentSize,
-              if (message.replyToClientMessageId != null) 'reply_to_client_message_id': message.replyToClientMessageId,
-              if (message.replyToPreview != null) 'reply_to_preview': message.replyToPreview,
+              if (message.attachmentName != null)
+                'attachment_name': message.attachmentName,
+              if (message.attachmentMime != null)
+                'attachment_mime': message.attachmentMime,
+              if (message.attachmentSize != null)
+                'attachment_size': message.attachmentSize,
+              if (message.replyToClientMessageId != null)
+                'reply_to_client_message_id': message.replyToClientMessageId,
+              if (message.replyToPreview != null)
+                'reply_to_preview': message.replyToPreview,
               'download_allowed': message.downloadAllowed,
             })),
           )
@@ -698,7 +796,8 @@ class ChatSyncService {
           final b = _largeBytes[message.id];
           if (b == null) {
             repo.updateStatus(message.id, ChatMessageStatus.error);
-            throw Exception(tr('Файл больше не в памяти — выберите его заново'));
+            throw Exception(
+                tr('Файл больше не в памяти — выберите его заново'));
           }
           driveFileId = await drive.uploadBytes(
             bytes: b,
@@ -733,11 +832,16 @@ class ChatSyncService {
                 'text': message.text,
                 'msg_type': message.type.name,
                 'drive_file_id': driveFileId,
-                if (message.attachmentName != null) 'attachment_name': message.attachmentName,
-                if (message.attachmentMime != null) 'attachment_mime': message.attachmentMime,
-                if (message.attachmentSize != null) 'attachment_size': message.attachmentSize,
-                if (message.replyToClientMessageId != null) 'reply_to_client_message_id': message.replyToClientMessageId,
-                if (message.replyToPreview != null) 'reply_to_preview': message.replyToPreview,
+                if (message.attachmentName != null)
+                  'attachment_name': message.attachmentName,
+                if (message.attachmentMime != null)
+                  'attachment_mime': message.attachmentMime,
+                if (message.attachmentSize != null)
+                  'attachment_size': message.attachmentSize,
+                if (message.replyToClientMessageId != null)
+                  'reply_to_client_message_id': message.replyToClientMessageId,
+                if (message.replyToPreview != null)
+                  'reply_to_preview': message.replyToPreview,
                 'download_allowed': message.downloadAllowed,
               })),
             )
@@ -762,17 +866,21 @@ class ChatSyncService {
   /// скачивания стирает файл с Диска (самоочистка, как и просил
   /// пользователь) — best-effort, неудача чистки не мешает пользователю
   /// увидеть уже скачанный файл.
-  Future<void> downloadLargeAttachment(ChatMessage message, {required String destPath, void Function(int, int?)? onProgress}) async {
+  Future<void> downloadLargeAttachment(ChatMessage message,
+      {required String destPath, void Function(int, int?)? onProgress}) async {
     final fileId = message.driveFileId;
     if (fileId == null) throw Exception(tr('Нечего скачивать'));
-    await drive.download(fileId: fileId, destPath: destPath, onProgress: onProgress);
-    final verdict = await AttachmentGuard.checkFile(destPath, message.attachmentName);
+    await drive.download(
+        fileId: fileId, destPath: destPath, onProgress: onProgress);
+    final verdict =
+        await AttachmentGuard.checkFile(destPath, message.attachmentName);
     if (!verdict.ok) {
       try {
         await File(destPath).delete();
       } catch (_) {}
       unawaited(drive.deleteFile(fileId));
-      throw Exception(tr('Файл заблокирован: {reason}', {'reason': verdict.reason}));
+      throw Exception(
+          tr('Файл заблокирован: {reason}', {'reason': verdict.reason}));
     }
     repo.updateAttachmentLocalPath(message.id, destPath);
     unawaited(drive.deleteFile(fileId));
@@ -784,8 +892,11 @@ class ChatSyncService {
     final fileId = message.driveFileId;
     if (fileId == null) throw Exception(tr('Нечего скачивать'));
     final bytes = await drive.downloadBytes(fileId: fileId);
-    final verdict = AttachmentGuard.check(bytes, message.attachmentName ?? 'file');
-    if (!verdict.ok) throw Exception(tr('Файл заблокирован: {reason}', {'reason': verdict.reason}));
+    final verdict =
+        AttachmentGuard.check(bytes, message.attachmentName ?? 'file');
+    if (!verdict.ok)
+      throw Exception(
+          tr('Файл заблокирован: {reason}', {'reason': verdict.reason}));
     return bytes;
   }
 
@@ -802,8 +913,69 @@ class ChatSyncService {
   Future<int> pollIncoming() async {
     final before = repo.messageCount();
     final r = await _pollIncomingImpl();
+    final personal = await _pollPersonalInboxImpl();
     lastNewMessages = repo.messageCount() - before;
-    return r;
+    return r + personal;
+  }
+
+  /// Incoming messages delivered directly to this user's personal database by
+  /// friends who already switched to the personal inbox.  The shared
+  /// transport remains the fallback for everyone else.  Decryption is the
+  /// same `enc:v1:` path as in `_pollIncomingImpl`.
+  Future<int> _pollPersonalInboxImpl() async {
+    try {
+      final personal = SupabaseAuthService(auth.db);
+      if (!personal.hasBase || !personal.isSignedIn) return 0;
+      final inbox = ChatPersonalInbox(
+        chat: auth,
+        personal: personal,
+        clientFactory: clientFactory,
+      );
+      final rows = await inbox.fetchMessages();
+      var added = 0;
+      for (final row in rows) {
+        final senderId = '${row['sender_id'] ?? ''}';
+        final clientId = '${row['client_message_id'] ?? ''}';
+        final messageId = '${row['id'] ?? ''}';
+        if (senderId.isEmpty || clientId.isEmpty) continue;
+        if (repo.existsByClientId(clientId)) {
+          if (messageId.isNotEmpty) await inbox.markRead(messageId);
+          continue;
+        }
+        if (repo.contactById(senderId) == null) {
+          final profile = (await auth.resolveProfiles([senderId]))[senderId];
+          repo.addContact(ChatContact(
+            id: senderId,
+            nickname: profile?.nickname ??
+                ('${row['sender_name'] ?? ''}'.isEmpty
+                    ? '—'
+                    : '${row['sender_name']}'),
+            chatCode: '',
+            avatarBase64: profile?.avatarBase64,
+            about: profile?.about ?? '',
+            addedAt: DateTime.now(),
+          ));
+        }
+        repo.addMessage(ChatMessage(
+          id: _uuid.v4(),
+          clientMessageId: clientId,
+          contactId: senderId,
+          direction: ChatMessageDirection.incoming,
+          text: await _e2eePlain(senderId, '${row['ciphertext'] ?? ''}'),
+          status: ChatMessageStatus.delivered,
+          type: ChatMessageType.text,
+          createdAt:
+              DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
+        ));
+        if (messageId.isNotEmpty) await inbox.markRead(messageId);
+        added++;
+      }
+      return added;
+    } catch (_) {
+      // Personal inbox SQL may not be applied or the network is down; the
+      // shared transport still works.
+      return 0;
+    }
   }
 
   Future<int> _pollIncomingImpl() async {
@@ -815,8 +987,12 @@ class ChatSyncService {
     final client = clientFactory();
     try {
       final res = await client.get(
-        Uri.parse('${ChatSettings.url}/rest/v1/chat_messages?recipient_id=eq.${auth.userId}&select=*'),
-        headers: {'apikey': ChatSettings.anonKey, 'Authorization': 'Bearer $token'},
+        Uri.parse(
+            '${ChatSettings.url}/rest/v1/chat_messages?recipient_id=eq.${auth.userId}&select=*'),
+        headers: {
+          'apikey': ChatSettings.anonKey,
+          'Authorization': 'Bearer $token'
+        },
       ).timeout(_timeout);
       if (res.statusCode >= 400) return 0;
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
@@ -854,11 +1030,13 @@ class ChatSyncService {
             await syncGroups();
             knownContacts.addAll(repo.listContacts().map((c) => c.id));
           }
-          if (!knownContacts.contains(groupId)) continue; // группа ещё не видна — в следующий раз
+          if (!knownContacts.contains(groupId))
+            continue; // группа ещё не видна — в следующий раз
         } else if (notYetFriends.contains(senderId)) {
           continue;
         } else if (!knownContacts.contains(senderId)) {
-          if (friendsOnly && await auth.friendStatusWith(senderId) != 'accepted') {
+          if (friendsOnly &&
+              await auth.friendStatusWith(senderId) != 'accepted') {
             notYetFriends.add(senderId);
             continue;
           }
@@ -878,8 +1056,10 @@ class ChatSyncService {
         // сообщения: применяем и чистим транзитную строку, минуя
         // обычную дедупликацию по client_message_id (у сигнала он свой).
         if (rawType == 'edit') {
-          final target = repo.byClientId(threadId, '${row['edit_of_client_message_id']}');
-          if (target != null) repo.updateText(target.id, '${row['text'] ?? ''}');
+          final target =
+              repo.byClientId(threadId, '${row['edit_of_client_message_id']}');
+          if (target != null)
+            repo.updateText(target.id, '${row['text'] ?? ''}');
           added++; // экран открытой ветки должен перерисоваться
           doneIds.add('${row['id']}');
           continue;
@@ -893,7 +1073,8 @@ class ChatSyncService {
           continue;
         }
         if (rawType == 'delete') {
-          final target = repo.byClientId(threadId, '${row['delete_of_client_message_id']}');
+          final target = repo.byClientId(
+              threadId, '${row['delete_of_client_message_id']}');
           if (target != null) repo.deleteMessage(target.id);
           added++;
           doneIds.add('${row['id']}');
@@ -901,7 +1082,9 @@ class ChatSyncService {
         }
         if (rawType == 'read') {
           try {
-            final ids = (jsonDecode('${row['text']}') as List).map((e) => '$e').toList();
+            final ids = (jsonDecode('${row['text']}') as List)
+                .map((e) => '$e')
+                .toList();
             repo.markPeerRead(threadId, ids);
             // ponytail: перерисовать открытую ветку, иначе галочка «прочитано»
             // не появится, пока не придёт ещё одно обычное сообщение.
@@ -911,14 +1094,16 @@ class ChatSyncService {
           continue;
         }
         if (rawType == 'call_ack') {
-          final target = repo.byClientId(threadId, '${row['ack_of_client_message_id']}');
+          final target =
+              repo.byClientId(threadId, '${row['ack_of_client_message_id']}');
           if (target != null) repo.updateCallStatus(target.id, 'acknowledged');
           added++;
           doneIds.add('${row['id']}');
           continue;
         }
         if (rawType == 'call_cancel') {
-          final target = repo.byClientId(threadId, '${row['cancel_of_client_message_id']}');
+          final target = repo.byClientId(
+              threadId, '${row['cancel_of_client_message_id']}');
           if (target != null) repo.updateCallStatus(target.id, 'cancelled');
           added++;
           doneIds.add('${row['id']}');
@@ -952,12 +1137,15 @@ class ChatSyncService {
                 threadId, await _downloadAttachment(path, token, client));
             final expected = (row['attachment_size'] as num?)?.toInt();
             if (bytes != null &&
-                (expected == null || expected <= 0 || bytes.length == expected)) {
-              final verdict = AttachmentGuard.check(
-                  Uint8List.fromList(bytes), '${row['attachment_name'] ?? 'file'}');
+                (expected == null ||
+                    expected <= 0 ||
+                    bytes.length == expected)) {
+              final verdict = AttachmentGuard.check(Uint8List.fromList(bytes),
+                  '${row['attachment_name'] ?? 'file'}');
               if (verdict.ok) {
                 repo.updateAttachmentBase64(existing.id, base64Encode(bytes));
-                if (groupId == null) await _deleteAttachment(path, token, client);
+                if (groupId == null)
+                  await _deleteAttachment(path, token, client);
                 added++; // заглушка в чате станет обычным вложением
               }
               doneIds.add('${row['id']}');
@@ -966,7 +1154,8 @@ class ChatSyncService {
             // попробуем в следующий опрос
             continue;
           }
-          doneIds.add('${row['id']}'); // уже приняли раньше, просто дочистим строку
+          doneIds.add(
+              '${row['id']}'); // уже приняли раньше, просто дочистим строку
           continue;
         }
 
@@ -996,10 +1185,11 @@ class ChatSyncService {
               attachmentName: row['attachment_name'] as String?,
               attachmentMime: row['attachment_mime'] as String?,
               attachmentSize: expected,
-              replyToClientMessageId: row['reply_to_client_message_id'] as String?,
+              replyToClientMessageId:
+                  row['reply_to_client_message_id'] as String?,
               replyToPreview: row['reply_to_preview'] as String?,
-              downloadAllowed:
-                  row['download_allowed'] == null || row['download_allowed'] == true,
+              downloadAllowed: row['download_allowed'] == null ||
+                  row['download_allowed'] == true,
               createdAt:
                   DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
             ));
@@ -1010,8 +1200,10 @@ class ChatSyncService {
           final verdict = AttachmentGuard.check(
               Uint8List.fromList(bytes), '${row['attachment_name'] ?? 'file'}');
           if (!verdict.ok) {
-            blockedNote = tr('Файл «{name}» заблокирован: {reason}',
-                {'name': row['attachment_name'] ?? 'file', 'reason': verdict.reason});
+            blockedNote = tr('Файл «{name}» заблокирован: {reason}', {
+              'name': row['attachment_name'] ?? 'file',
+              'reason': verdict.reason
+            });
           } else {
             attachmentBase64 = base64Encode(bytes);
           }
@@ -1038,14 +1230,20 @@ class ChatSyncService {
           status: ChatMessageStatus.delivered,
           type: blockedNote == null ? type : ChatMessageType.text,
           attachmentBase64: attachmentBase64,
-          attachmentName: blockedNote == null ? row['attachment_name'] as String? : null,
-          attachmentMime: blockedNote == null ? row['attachment_mime'] as String? : null,
-          attachmentSize: blockedNote == null ? (row['attachment_size'] as num?)?.toInt() : null,
+          attachmentName:
+              blockedNote == null ? row['attachment_name'] as String? : null,
+          attachmentMime:
+              blockedNote == null ? row['attachment_mime'] as String? : null,
+          attachmentSize: blockedNote == null
+              ? (row['attachment_size'] as num?)?.toInt()
+              : null,
           driveFileId: driveFileId,
           replyToClientMessageId: row['reply_to_client_message_id'] as String?,
           replyToPreview: row['reply_to_preview'] as String?,
-          downloadAllowed: row['download_allowed'] == null || row['download_allowed'] == true,
-          createdAt: DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
+          downloadAllowed: row['download_allowed'] == null ||
+              row['download_allowed'] == true,
+          createdAt:
+              DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
         ));
         added++;
         doneIds.add('${row['id']}');
@@ -1063,7 +1261,8 @@ class ChatSyncService {
   /// группах отметки не шлём — это N сообщений на каждое прочтение).
   Future<void> reportRead(String contactId) async {
     final contact = repo.contactById(contactId);
-    if (contact == null || contact.isGroup || !ChatSettings.isConfigured) return;
+    if (contact == null || contact.isGroup || !ChatSettings.isConfigured)
+      return;
     final ids = repo.unreportedRead(contactId);
     if (ids.isEmpty) return;
     // Мгновенно, пока собеседник в сети — не дожидаясь его следующего опроса
@@ -1121,11 +1320,15 @@ class ChatSyncService {
     }
   }
 
-  Future<Uint8List?> _downloadAttachment(String path, String token, http.Client client) async {
+  Future<Uint8List?> _downloadAttachment(
+      String path, String token, http.Client client) async {
     try {
       final res = await client.get(
         Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$path'),
-        headers: {'apikey': ChatSettings.anonKey, 'Authorization': 'Bearer $token'},
+        headers: {
+          'apikey': ChatSettings.anonKey,
+          'Authorization': 'Bearer $token'
+        },
       ).timeout(_timeout);
       return res.statusCode == 200 ? res.bodyBytes : null;
     } catch (_) {
@@ -1136,14 +1339,16 @@ class ChatSyncService {
   /// Объект в Storage надо стереть, пока строка `chat_messages` ещё
   /// существует — политика удаления (`chat_media_delete` в
   /// `sql/chat-schema.sql`) разрешает это только по ссылающейся строке.
-  Future<void> _deleteAttachment(String path, String token, http.Client client) async {
+  Future<void> _deleteAttachment(
+      String path, String token, http.Client client) async {
     try {
-      await client
-          .delete(
-            Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$path'),
-            headers: {'apikey': ChatSettings.anonKey, 'Authorization': 'Bearer $token'},
-          )
-          .timeout(_timeout);
+      await client.delete(
+        Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$path'),
+        headers: {
+          'apikey': ChatSettings.anonKey,
+          'Authorization': 'Bearer $token'
+        },
+      ).timeout(_timeout);
     } catch (_) {
       // Не страшно: осиротевший объект без строки никто больше не
       // скачает (политика на select/delete требует существующую
@@ -1151,20 +1356,22 @@ class ChatSyncService {
     }
   }
 
-  Future<void> _deleteMessages(List<String> ids, String token, http.Client client) async {
+  Future<void> _deleteMessages(
+      List<String> ids, String token, http.Client client) async {
     final filter = ids.map((id) => '"$id"').join(',');
-    await client
-        .delete(
-          Uri.parse('${ChatSettings.url}/rest/v1/chat_messages?id=in.($filter)'),
-          headers: {'apikey': ChatSettings.anonKey, 'Authorization': 'Bearer $token'},
-        )
-        .timeout(_timeout);
+    await client.delete(
+      Uri.parse('${ChatSettings.url}/rest/v1/chat_messages?id=in.($filter)'),
+      headers: {
+        'apikey': ChatSettings.anonKey,
+        'Authorization': 'Bearer $token'
+      },
+    ).timeout(_timeout);
   }
 
   /// 23503 — получателя нет на сервере: контакт остался со старого сервера
   /// мессенджера, а собеседник ещё не открывал обновлённое приложение.
   static String _sendError(int status, String body) => body.contains('23503')
-      ? tr('Собеседник ещё не заходил в обновлённый мессенджер. Как только он откроет приложение, контакт обновится сам.')
+      ? tr(
+          'Собеседник ещё не заходил в обновлённый мессенджер. Как только он откроет приложение, контакт обновится сам.')
       : tr('Сервер ответил {status}: {body}', {'status': status, 'body': body});
-
 }
