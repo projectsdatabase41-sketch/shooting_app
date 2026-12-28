@@ -124,7 +124,8 @@
 - Инструкция для веб-ИИ поставщика: RPC должен быть `security definer`, сначала вызывать `miniapp_partner_check(p_token, 'scope')`, не строить динамический SQL и не отдавать оригинальные модели/креды принтера.
 - `lib/features/miniapps/mini_app_partner.dart`: `MiniAppPartnerLink` (код `nexus-partner:<base64url>` с проверкой https/scopes/токена), `MiniAppPartnerVault` (SQLite `miniapp_partner_links`), `MiniAppPartnerClient.call` (POST на RPC поставщика с `p_token`), `MiniAppPartnerAdmin` (issue/revoke/linkFor).
 - Мост мини-приложения: `Nexus.partner(connectionId, method, params)` в JS-шиме и `MiniAppBridgeHost._partner`; право `permissions.partners`; токен берётся из локального vault, `p_token` из HTML удаляется; анализатор проверяет `Nexus.partner` по permissions.
+- Экран «Партнёрские подключения» (`mini_app_partner_dialog.dart`, иконка рукопожатия в шапке «Мини-приложения»): импорт кода покупателем, список/удаление импортированных подключений, выдача кода поставщиком через `MiniAppPartnerAdmin` с копированием.
 - Документация: `docs/miniapps-partner.md`.
 - Проверки: SQL на временном PostgreSQL 16 (выдача/хеш, scope, неверный токен, RLS, отзыв); `test/mini_app_partner_test.dart` — 6 тестов, проходят; также проходят `miniapps_test.dart` и `miniapps_manifest_test.dart`.
 
-Не подключено к интерфейсу: экрана импорта/выдачи кода `nexus-partner:` в настройках пока нет (сервис `MiniAppPartnerVault.importCode` готов).
+Остаётся: создание конкретных RPC поставщика (например, каталог/расчёт/заказ) веб-ИИ по инструкции и UX-роли provider/client в манифесте.

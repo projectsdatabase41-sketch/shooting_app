@@ -14,6 +14,7 @@ import '../../widgets/service_icon_picker.dart';
 import 'mini_app_lifecycle.dart';
 import 'mini_app_library.dart';
 import 'mini_app_package.dart';
+import 'mini_app_partner_dialog.dart';
 import 'mini_app_preview_screen.dart';
 import 'mini_app_review_brief.dart';
 import 'mini_app_screen.dart';
@@ -807,6 +808,13 @@ class _MiniAppsCenterScreenState extends State<MiniAppsCenterScreen> {
               .titleMedium
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
+        actions: [
+          IconButton(
+            tooltip: tr('Партнёрские подключения'),
+            onPressed: () => showPartnerConnectionsDialog(context, widget.db),
+            icon: const Icon(Icons.handshake_outlined),
+          ),
+        ],
       ),
       body: AppBackdrop(
         kind: 'settings',
