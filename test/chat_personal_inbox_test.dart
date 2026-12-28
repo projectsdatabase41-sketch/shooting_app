@@ -87,6 +87,25 @@ class _FakeChat extends ChatAuthService {
 }
 
 void main() {
+  test('inbox payload keeps plain text and round-trips reply metadata', () {
+    expect(ChatInboxPayload.encode(const ChatInboxPayload(text: 'enc:v1:abc')),
+        'enc:v1:abc');
+    final plain = ChatInboxPayload.decode('enc:v1:abc');
+    expect(plain.text, 'enc:v1:abc');
+    expect(plain.hasReply, isFalse);
+
+    final encoded = ChatInboxPayload.encode(const ChatInboxPayload(
+      text: 'enc:v1:secret',
+      replyToClientMessageId: 'client-7',
+      replyToPreview: 'цитата',
+    ));
+    final decoded = ChatInboxPayload.decode(encoded);
+    expect(decoded.text, 'enc:v1:secret');
+    expect(decoded.replyToClientMessageId, 'client-7');
+    expect(decoded.replyToPreview, 'цитата');
+    expect(ChatInboxPayload.decode('{not json').text, '{not json');
+  });
+
   test('issues a personal grant and publishes the link to the shared broker',
       () async {
     final personal = _FakePersonal();

@@ -527,8 +527,13 @@ class ChatSyncService {
       }
     }
     if (link == null) return false;
-    final body = wire ?? message.text ?? '';
-    if (body.isEmpty) return false;
+    final text = wire ?? message.text ?? '';
+    if (text.isEmpty) return false;
+    final body = ChatInboxPayload.encode(ChatInboxPayload(
+      text: text,
+      replyToClientMessageId: message.replyToClientMessageId,
+      replyToPreview: message.replyToPreview,
+    ));
     await inbox.sendMessage(
       link: link,
       clientMessageId: message.clientMessageId,
@@ -613,8 +618,7 @@ class ChatSyncService {
     // deliver the (encrypted, when available) text straight to their personal
     // database.  Groups, attachments, replies, calls and edit signals still
     // use the shared transport for now.
-    if (message.type == ChatMessageType.text &&
-        message.replyToClientMessageId == null) {
+    if (message.type == ChatMessageType.text) {
       if (await _trySendPersonalInbox(message, wire)) {
         repo.updateStatus(message.id, ChatMessageStatus.sent);
         return;
@@ -956,14 +960,18 @@ class ChatSyncService {
             addedAt: DateTime.now(),
           ));
         }
+        final incomingPayload =
+            ChatInboxPayload.decode('${row['ciphertext'] ?? ''}');
         repo.addMessage(ChatMessage(
           id: _uuid.v4(),
           clientMessageId: clientId,
           contactId: senderId,
           direction: ChatMessageDirection.incoming,
-          text: await _e2eePlain(senderId, '${row['ciphertext'] ?? ''}'),
+          text: await _e2eePlain(senderId, incomingPayload.text),
           status: ChatMessageStatus.delivered,
           type: ChatMessageType.text,
+          replyToClientMessageId: incomingPayload.replyToClientMessageId,
+          replyToPreview: incomingPayload.replyToPreview,
           createdAt:
               DateTime.tryParse('${row['created_at']}') ?? DateTime.now(),
         ));

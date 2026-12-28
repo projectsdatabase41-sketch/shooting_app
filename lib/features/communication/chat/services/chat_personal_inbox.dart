@@ -34,6 +34,58 @@ class ChatInboxLink {
       );
 }
 
+/// Payload carried inside `chat_inbox_messages.ciphertext`.
+///
+/// A plain text/`enc:v1:` string stays as-is for compatibility.  Replies are
+/// encoded as a small JSON envelope whose `text` is still encrypted (or plain
+/// for legacy chats without E2EE keys); the envelope itself is never displayed
+/// and its fields are validated as data before use.
+class ChatInboxPayload {
+  final String text;
+  final String? replyToClientMessageId;
+  final String? replyToPreview;
+
+  const ChatInboxPayload({
+    required this.text,
+    this.replyToClientMessageId,
+    this.replyToPreview,
+  });
+
+  bool get hasReply => (replyToClientMessageId ?? '').isNotEmpty;
+
+  static String encode(ChatInboxPayload p) {
+    if (!p.hasReply) return p.text;
+    return jsonEncode({
+      'v': 1,
+      'text': p.text,
+      'reply_to_client_message_id': p.replyToClientMessageId,
+      if ((p.replyToPreview ?? '').isNotEmpty)
+        'reply_to_preview': p.replyToPreview,
+    });
+  }
+
+  static ChatInboxPayload decode(String raw) {
+    final s = raw.trim();
+    if (!s.startsWith('{')) return ChatInboxPayload(text: raw);
+    try {
+      final j = jsonDecode(s);
+      if (j is Map && j['v'] == 1 && j['text'] is String) {
+        final id = '${j['reply_to_client_message_id'] ?? ''}'.trim();
+        return ChatInboxPayload(
+          text: j['text'] as String,
+          replyToClientMessageId: id.isEmpty ? null : id,
+          replyToPreview: j['reply_to_preview'] is String
+              ? j['reply_to_preview'] as String
+              : null,
+        );
+      }
+    } catch (_) {
+      // Not an envelope: show it as ordinary ciphertext/text.
+    }
+    return ChatInboxPayload(text: raw);
+  }
+}
+
 /// Personal-database messenger inbox.
 ///
 /// The owner's personal DB holds `chat_inbox_grants` (sha256 of tokens) and
