@@ -488,6 +488,51 @@ class ChatSyncService {
     }
   }
 
+  /// E2EE: ключ чата для шифрования вложения. null — если ключей всех
+  /// участников ещё нет или что-то пошло не так (вложение уйдёт открытым,
+  /// как текст в `_e2eeWire`).
+  Future<Uint8List?> _e2eeKeyFor(String contactId) async {
+    try {
+      final e2ee = ChatE2ee(auth.db);
+      await e2ee.publishKey(auth);
+      final contact = repo.contactById(contactId);
+      final ids = <String>{auth.userId, contactId};
+      if (contact != null && contact.isGroup) {
+        for (final m in contact.members) {
+          ids.add(m.id);
+        }
+      }
+      final list = ids.toList();
+      if (!await e2ee.haveKeysForAll(auth, list)) return null;
+      var key = await e2ee.chatKeyFor(auth, contactId);
+      if (key == null) {
+        await e2ee.ensureChatKey(auth, contactId, list);
+        key = await e2ee.chatKeyFor(auth, contactId);
+      }
+      return key;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// E2EE: расшифровка скачанных байтов вложения. Если байты — не
+  /// `enc:v1:`-блоб (открытое/старое вложение) или расшифровка не удалась —
+  /// возвращаются как есть.
+  Future<Uint8List?> _e2eeBytes(String contactId, Uint8List? bytes) async {
+    if (bytes == null || bytes.isEmpty) return bytes;
+    try {
+      final s = utf8.decode(bytes, allowMalformed: true);
+      if (!s.startsWith('enc:v1:')) return bytes;
+      final key = await ChatE2ee(auth.db).chatKeyFor(auth, contactId);
+      if (key == null) return bytes;
+      final plain = await ChatE2ee.decryptText(key, s);
+      if (plain == null) return bytes;
+      return Uint8List.fromList(base64Decode(plain));
+    } catch (_) {
+      return bytes;
+    }
+  }
+
   Future<void> _retryOnce(ChatMessage message) async {
     // Большое вложение (Google Drive) — путь на диске есть, а обычных
     // байт для Storage нет: своя ветка, см. `_retryLargeAttachment`.
@@ -502,7 +547,11 @@ class ChatSyncService {
     final e2eeOn = wire != message.text;
     if (!e2eeOn && l != null && l.contactId == message.contactId && await l.trySend(message, wireText: wire)) return;
     // Вложение: сначала напрямую (P2P); не вышло — дальше обычная отправка через базу.
-    if (l != null &&
+    // При E2EE (есть ключ чата) P2P-путь не используем — он шлёт байты открытыми.
+    final e2eeAttachments = _attachmentTypes.contains(message.type) &&
+        await _e2eeKeyFor(message.contactId) != null;
+    if (!e2eeAttachments &&
+        l != null &&
         l.contactId == message.contactId &&
         _attachmentTypes.contains(message.type) &&
         await l.sendAttachmentDirect(message)) {
@@ -533,7 +582,15 @@ class ChatSyncService {
         if (b64 == null) throw Exception(tr('Файл повреждён'));
         attachmentPath =
             '${auth.userId}/${message.clientMessageId}/${ChatMediaUtils.safePathSegment(message.attachmentName ?? 'file')}';
-        final bytes = base64Decode(b64);
+        var bytes = base64Decode(b64);
+        // E2EE: шифруем байты вложения; локальная копия
+        // message.attachmentBase64 остаётся открытой.
+        // — локальная копия message.attachmentBase64 остаётся открытой.
+        final aKey = await _e2eeKeyFor(message.contactId);
+        if (aKey != null) {
+          bytes = Uint8List.fromList(
+              utf8.encode(await ChatE2ee.encryptText(aKey, b64)));
+        }
         try {
           final request = http.StreamedRequest('POST', Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$attachmentPath'))
             ..headers.addAll({
@@ -891,7 +948,8 @@ class ChatSyncService {
               existing.attachmentBase64 == null &&
               existing.attachmentLocalPath == null;
           if (pending) {
-            final bytes = await _downloadAttachment(path, token, client);
+            final bytes = await _e2eeBytes(
+                threadId, await _downloadAttachment(path, token, client));
             final expected = (row['attachment_size'] as num?)?.toInt();
             if (bytes != null &&
                 (expected == null || expected <= 0 || bytes.length == expected)) {
@@ -915,7 +973,8 @@ class ChatSyncService {
         String? attachmentBase64;
         String? blockedNote;
         if (type != ChatMessageType.text && path != null) {
-          final bytes = await _downloadAttachment(path, token, client);
+          final bytes = await _e2eeBytes(
+              threadId, await _downloadAttachment(path, token, client));
           // Файл пришёл не целиком (оборвалась загрузка отправителя или
           // скачивание) — не принимаем «пустое» вложение.
           final expected = (row['attachment_size'] as num?)?.toInt();
@@ -1062,7 +1121,7 @@ class ChatSyncService {
     }
   }
 
-  Future<List<int>?> _downloadAttachment(String path, String token, http.Client client) async {
+  Future<Uint8List?> _downloadAttachment(String path, String token, http.Client client) async {
     try {
       final res = await client.get(
         Uri.parse('${ChatSettings.url}/storage/v1/object/chat-media/$path'),
