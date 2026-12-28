@@ -795,6 +795,7 @@ class ChatSyncService {
     try {
       var driveFileId = message.driveFileId;
       if (driveFileId == null) {
+        final aKey = await _e2eeKeyFor(message.contactId);
         final lp = message.attachmentLocalPath!;
         if (lp.startsWith('mem:')) {
           final b = _largeBytes[message.id];
@@ -803,18 +804,39 @@ class ChatSyncService {
             throw Exception(
                 tr('Файл больше не в памяти — выберите его заново'));
           }
-          driveFileId = await drive.uploadBytes(
-            bytes: b,
-            fileName: message.attachmentName ?? 'file',
-            mime: message.attachmentMime ?? 'application/octet-stream',
-          );
+          if (aKey != null) {
+            final enc = Uint8List.fromList(
+                utf8.encode(await ChatE2ee.encryptText(aKey, base64Encode(b))));
+            driveFileId = await drive.uploadBytes(
+              bytes: enc,
+              fileName: message.attachmentName ?? 'file',
+              mime: 'text/plain',
+            );
+          } else {
+            driveFileId = await drive.uploadBytes(
+              bytes: b,
+              fileName: message.attachmentName ?? 'file',
+              mime: message.attachmentMime ?? 'application/octet-stream',
+            );
+          }
           _largeBytes.remove(message.id);
         } else {
-          driveFileId = await drive.upload(
-            filePath: lp,
-            fileName: message.attachmentName ?? 'file',
-            mime: message.attachmentMime ?? 'application/octet-stream',
-          );
+          if (aKey != null) {
+            final rb = await File(lp).readAsBytes();
+            final enc = Uint8List.fromList(
+                utf8.encode(await ChatE2ee.encryptText(aKey, base64Encode(rb))));
+            driveFileId = await drive.uploadBytes(
+              bytes: enc,
+              fileName: message.attachmentName ?? 'file',
+              mime: 'text/plain',
+            );
+          } else {
+            driveFileId = await drive.upload(
+              filePath: lp,
+              fileName: message.attachmentName ?? 'file',
+              mime: message.attachmentMime ?? 'application/octet-stream',
+            );
+          }
         }
         repo.updateDriveFileId(message.id, driveFileId);
       }
@@ -876,6 +898,12 @@ class ChatSyncService {
     if (fileId == null) throw Exception(tr('Нечего скачивать'));
     await drive.download(
         fileId: fileId, destPath: destPath, onProgress: onProgress);
+    // E2EE: если файл зашифрован (enc:v1:), расшифровываем и перезаписываем.
+    final downloaded = await File(destPath).readAsBytes();
+    final plain = await _e2eeBytes(message.contactId, downloaded);
+    if (plain != downloaded) {
+      await File(destPath).writeAsBytes(plain!);
+    }
     final verdict =
         await AttachmentGuard.checkFile(destPath, message.attachmentName);
     if (!verdict.ok) {
@@ -895,7 +923,8 @@ class ChatSyncService {
   Future<Uint8List> downloadLargeBytes(ChatMessage message) async {
     final fileId = message.driveFileId;
     if (fileId == null) throw Exception(tr('Нечего скачивать'));
-    final bytes = await drive.downloadBytes(fileId: fileId);
+    final raw = await drive.downloadBytes(fileId: fileId);
+    final bytes = (await _e2eeBytes(message.contactId, raw)) ?? raw;
     final verdict =
         AttachmentGuard.check(bytes, message.attachmentName ?? 'file');
     if (!verdict.ok)
