@@ -271,13 +271,39 @@ class ChatE2ee {
         throw StateError('chat_e2ee_keys ${res.statusCode}: ${res.body}');
       }
       final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+      // Эпоха: новый ключ чата не конфликтует со старыми обёртками
+      // (PK включает epoch) — max(epoch)+1 по этому чату.
+      var nextEpoch = 0;
+      try {
+        final eRes = await client
+            .get(
+              Uri.parse('${auth.url}/rest/v1/chat_e2ee_members').replace(
+                queryParameters: {
+                  'select': 'epoch',
+                  'chat_id': 'eq.$chatId',
+                  'order': 'epoch.desc',
+                  'limit': '1',
+                },
+              ),
+              headers: _headers(auth, token),
+            )
+            .timeout(const Duration(seconds: 20));
+        if (eRes.statusCode < 400) {
+          final list = jsonDecode(utf8.decode(eRes.bodyBytes)) as List;
+          if (list.isNotEmpty) {
+            final e = (list.first as Map)['epoch'];
+            if (e is num) nextEpoch = e.toInt() + 1;
+          }
+        }
+      } catch (_) {}
+
       final entries = <Map<String, dynamic>>[
         for (final row in rows) ...[
           {
             'chat_id': chatId,
             'user_id': row['user_id'],
             'device_id': row['device_id'],
-            'epoch': 0,
+            'epoch': nextEpoch,
             'wrapped_key': await wrapKey(
                 chatKey, base64Decode(row['public_key'] as String)),
           }
