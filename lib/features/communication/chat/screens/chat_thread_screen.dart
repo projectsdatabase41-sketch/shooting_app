@@ -1767,10 +1767,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
 
   /// Прикрепить фото или файл — запись видео/голоса пока не встроена в
   /// интерфейс (см. комментарий у `ChatSyncService.sendAttachment`).
-  /// Открывает предпросмотр (`AttachmentComposeScreen`) для подписи,
-  /// вместо отправки сразу по выбору файла (решение пользователя).
-  /// Картинка сжимается перед отправкой (`ChatMediaUtils.compressImage`),
-  /// остальные файлы уходят как есть.
+  /// Фото открывает предпросмотр (`AttachmentComposeScreen`) для подписи
+  /// и редактирования (решение пользователя, отзыв 01.12). PDF и прочие
+  /// файлы после выбора сразу прикрепляются к сообщению — экран не
+  /// открывается (отзыв 36: «запрет на открытие» при выборе файла).
   Future<void> _attach() async {
     final picks = await ChatMediaUtils.pickAttachments(context);
     if (!mounted || picks.isEmpty) return;
@@ -1828,19 +1828,28 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     }
 
     final isImage = ChatMediaUtils.looksLikeImage(picked.name);
-    final result = await Navigator.of(context)
-        .push<AttachmentComposeResult>(MaterialPageRoute(
-      builder: (_) => AttachmentComposeScreen(
-          bytes: bytes, fileName: picked.name, isImage: isImage),
-    ));
-    if (result == null) return; // экран закрыли без отправки
-    final finalBytes =
-        result.bytes; // те же байты либо отредактированные в компоузере
+
+    // Не-картинка (PDF, архив и т.п.): никакого Navigator — файл просто
+    // прикрепляется к сообщению сразу после выбора (отзыв 36).
+    Uint8List finalBytes = bytes;
+    String? caption;
+    var hd = false;
+    if (isImage) {
+      final result = await Navigator.of(context)
+          .push<AttachmentComposeResult>(MaterialPageRoute(
+        builder: (_) => AttachmentComposeScreen(
+            bytes: bytes, fileName: picked.name, isImage: true),
+      ));
+      if (result == null) return; // экран закрыли без отправки
+      finalBytes = result.bytes; // те же байты либо отредактированные в компоузере
+      caption = result.caption.isEmpty ? null : result.caption;
+      hd = result.hd;
+    }
 
     setState(() => _sending = true);
     try {
       final compressed = isImage
-          ? ChatMediaUtils.compressImage(finalBytes, hd: result.hd)
+          ? ChatMediaUtils.compressImage(finalBytes, hd: hd)
           : null;
       await widget.sync.sendAttachment(
         contactId: _contact.id,
@@ -1854,7 +1863,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                 : ChatMediaUtils.mimeFor(picked.name))
             : 'application/octet-stream',
         type: isImage ? ChatMessageType.image : ChatMessageType.file,
-        caption: result.caption.isEmpty ? null : result.caption,
+        caption: caption,
         downloadAllowed:
             widget.prefs.downloadAllowedFor(isPersonal: !_contact.isGroup),
       );

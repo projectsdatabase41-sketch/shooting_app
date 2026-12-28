@@ -546,26 +546,47 @@ class _AiChatBodyState extends State<_AiChatBody> {
     // нельзя было пролистать дальше по рабочему столу — палец уходил в
     // переключение вкладок. А сами графики и так рисуются прямо в
     // сообщениях, так что вторая страница только дублировала их.
-    final body = Column(
-      children: [
-        Expanded(
-          child: widget.embedded
-              ? _buildChat(vm)
-              : Stack(
-                  children: [
-                    Positioned.fill(child: _buildChat(vm)),
-                    Positioned.fill(
-                      child: EdgeShade(
-                          top: MediaQuery.paddingOf(context).top +
-                              GlassHeader.height +
-                              16),
-                    ),
-                  ],
-                ),
-        ),
-        _buildInput(vm),
-      ],
-    );
+    // Отзыв 36: пустой чат — без списка «Можно попросить»; приветствие и
+    // поле ввода по центру экрана (иллюзия слегка заполненного экрана).
+    final body = vm.messages.isEmpty
+        ? Center(
+            child: SingleChildScrollView(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    tr('Ассистент на связи — задайте вопрос ниже'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildInput(vm),
+                ],
+              ),
+            ),
+          )
+        : Column(
+            children: [
+              Expanded(
+                child: widget.embedded
+                    ? _buildChat(vm)
+                    : Stack(
+                        children: [
+                          Positioned.fill(child: _buildChat(vm)),
+                          Positioned.fill(
+                            child: EdgeShade(
+                                top: MediaQuery.paddingOf(context).top +
+                                    GlassHeader.height +
+                                    16),
+                          ),
+                        ],
+                      ),
+              ),
+              _buildInput(vm),
+            ],
+          );
 
     if (widget.embedded) return body;
 
