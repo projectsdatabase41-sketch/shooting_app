@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as crypto;
 
+import 'mini_app_manifest.dart';
+
 /// Права мини-приложения из ячейки `permissions` (jsonb) строки `miniapps`.
 ///
 /// * `tables` — таблицы/VIEW, которые можно читать через `Nexus.select`;
@@ -112,6 +114,7 @@ class MiniAppPackage {
   final String id;
   final String title;
   final String icon;
+  final String description;
 
   /// Версия, указанная автором строки (для человека; изменение кода
   /// определяется по [codeHash]).
@@ -123,6 +126,10 @@ class MiniAppPackage {
   /// md5 от [code] — то же, что генерируемая колонка `code_hash` в Postgres.
   final String codeHash;
   final MiniAppPermissions permissions;
+
+  /// Structured contract of a data-owning miniapp.  Empty for legacy
+  /// one-cell apps (they only use `data` and existing permitted tables).
+  final MiniAppManifest manifest;
 
   /// Собственные данные мини-приложения (jsonb-ячейка `data`).
   final Map<String, dynamic> data;
@@ -142,6 +149,8 @@ class MiniAppPackage {
     required this.code,
     required this.codeHash,
     required this.permissions,
+    this.description = '',
+    this.manifest = MiniAppManifest.empty,
     required this.data,
     required this.rev,
     required this.updatedAt,
@@ -175,10 +184,12 @@ class MiniAppPackage {
       id: '${j['id'] ?? ''}',
       title: title.isEmpty ? 'Мини-приложение' : title,
       icon: '${j['icon'] ?? ''}',
+      description: '${j['description'] ?? ''}'.trim(),
       version: intOf(j['version']),
       code: code,
       codeHash: code.isEmpty ? '' : hashOf(code),
       permissions: MiniAppPermissions.fromJson(j['permissions']),
+      manifest: MiniAppManifest.fromJson(j['manifest']),
       data: data,
       rev: intOf(j['rev']),
       updatedAt: '${j['updated_at'] ?? ''}',
@@ -195,10 +206,12 @@ class MiniAppPackage {
         id: id,
         title: title,
         icon: icon,
+        description: description,
         version: version,
         code: code,
         codeHash: codeHash,
         permissions: permissions,
+        manifest: manifest,
         data: data ?? this.data,
         rev: rev ?? this.rev,
         updatedAt: updatedAt,

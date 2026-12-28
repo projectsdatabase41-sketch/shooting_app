@@ -20,6 +20,15 @@ create table if not exists public.miniapps (
 );
 
 alter table public.miniapps enable row level security;
+
+-- Miniapp manifest (2026-12-28): optional structured contract for apps that
+-- own namespaced ma_* tables and are published/installed through the trust
+-- layer.  Existing rows stay valid with an empty object.  The installer/author
+-- AI fills owned_tables, owned_functions and data_disclosure; the APK reads
+-- them, but never creates or drops tables itself.
+alter table public.miniapps add column if not exists description text not null default '';
+alter table public.miniapps add column if not exists manifest jsonb not null default '{}'::jsonb;
+
 drop policy if exists "miniapps_owner" on public.miniapps;
 create policy "miniapps_owner" on public.miniapps
   for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());

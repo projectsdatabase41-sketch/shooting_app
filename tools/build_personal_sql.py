@@ -44,6 +44,7 @@ PARTS = [
     ('10 task drafts: free-form task ideas for the AI to assemble + table_docs for tasks', 'sql/task-drafts.sql'),
     ('11 miniapps: HTML mini-apps stored in Supabase (code + JSON data in one row)', 'sql/miniapps.sql'),
     ('12 home pc: pair the phone with the Nexus PC app, chats and task history', 'sql/home-pc.sql'),
+    ('13 miniapp lifecycle: install registry + queue for physical cleanup', 'sql/miniapp-lifecycle.sql'),
 ]
 
 # Russian literals in code -> English; each must occur exactly once in puls_install.sql.
@@ -79,6 +80,7 @@ TABLES = [
     'shot_note_templates',
     'task_drafts',
     'miniapps',
+    'miniapp_installations', 'miniapp_cleanup_queue',
     'pc_hosts', 'pc_chats', 'pc_messages',
 ]
 FUNCTIONS = [
@@ -89,6 +91,7 @@ FUNCTIONS = [
     'shot_note_templates_touch',
     'task_drafts_touch',
     'miniapps_touch',
+    'miniapp_installations_touch', 'miniapp_request_delete', 'miniapp_cleanup_done',
     'pc_messages_touch', 'pc_token_hash', 'pc_create_host', 'pc_claim_host', 'pc_poll', 'pc_reply',
 ]
 

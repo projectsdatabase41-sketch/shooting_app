@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../services/supabase_auth_service.dart';
+import 'mini_app_lifecycle.dart';
 import 'mini_app_package.dart';
 
 /// Результат `Nexus.saveState`: либо сохранили (в базу или пока только
@@ -72,8 +73,7 @@ class MiniAppsCloud {
   Future<List<MiniAppSummary>> fetchCatalog() async {
     _tableMissing = false;
     try {
-      final res = await auth.rest(
-          'GET',
+      final res = await auth.rest('GET',
           'miniapps?select=id,title,icon,version,code_hash,permissions,updated_at&order=updated_at.desc');
       return [
         for (final r in (res as List? ?? const []))
@@ -90,8 +90,8 @@ class MiniAppsCloud {
 
   /// Полная строка мини-приложения (с кодом) — по нажатию «Загрузить/Обновить».
   Future<MiniAppPackage> fetchPackage(String id) async {
-    final res = await auth.rest(
-        'GET', 'miniapps?id=eq.${_id(id)}&select=*&limit=1');
+    final res =
+        await auth.rest('GET', 'miniapps?id=eq.${_id(id)}&select=*&limit=1');
     final rows = (res as List? ?? const []);
     if (rows.isEmpty) throw Exception('Строка мини-приложения не найдена');
     final row = Map<String, dynamic>.from(rows.first as Map);
@@ -114,8 +114,170 @@ class MiniAppsCloud {
       prefer: 'return=representation',
     );
     if (res is! List || res.isEmpty) {
-      throw Exception('Строка мини-приложения не найдена или нет прав на удаление');
+      throw Exception(
+          'Строка мини-приложения не найдена или нет прав на удаление');
     }
+  }
+
+  /// Register the manifest of an installed data-owning miniapp in the
+  /// personal database (`miniapp_installations`).  Legacy apps without a
+  /// manifest are not registered.  The registration is what later tells the
+  /// cleanup executor exactly which ma_* objects belong to the app.
+  Future<void> registerInstallation(MiniAppPackage pkg) async {
+    if (pkg.manifest.isEmpty) return;
+    final body = {
+      ...MiniAppInstallation(
+        id: '',
+        appId: pkg.id,
+        title: pkg.title,
+        role: pkg.manifest.role,
+        manifest: pkg.manifest,
+        codeHash: pkg.codeHash,
+        permissions: pkg.permissions,
+        status: 'installed',
+        providerAppId: pkg.manifest.providerAppId,
+        updatedAt: '',
+      ).toRow(),
+      'owner_id': auth.userId,
+    };
+    await auth.rest(
+      'POST',
+      'miniapp_installations?on_conflict=owner_id,app_id',
+      body: body,
+      prefer: 'resolution=merge-duplicates,return=representation',
+    );
+  }
+
+  Future<MiniAppInstallation?> fetchInstallation(String appId) async {
+    final res = await auth.rest(
+      'GET',
+      'miniapp_installations?app_id=eq.${Uri.encodeQueryComponent(appId)}&select=*&limit=1',
+    );
+    if (res is! List || res.isEmpty) return null;
+    return MiniAppInstallation.fromRow(
+        Map<String, dynamic>.from(res.first as Map));
+  }
+
+  Future<List<MiniAppInstallation>> fetchInstallations() async {
+    final res = await auth.rest(
+      'GET',
+      'miniapp_installations?select=*&order=updated_at.desc',
+    );
+    return [
+      for (final r in (res as List? ?? const []))
+        if (r is Map) MiniAppInstallation.fromRow(Map<String, dynamic>.from(r)),
+    ];
+  }
+
+  /// Ask the server to mark the installation as deleting and enqueue the
+  /// manifest-owned ma_* tables/functions for the owner's web AI.  Returns the
+  /// cleanup queue id or null when the RPC is not available (old DB).
+  Future<String?> requestCleanup(String appId) async {
+    final res = await auth.rest(
+      'POST',
+      'rpc/miniapp_request_delete',
+      body: {'p_app_id': appId},
+    );
+    if (res is String && res.trim().isNotEmpty) return res.trim();
+    return null;
+  }
+
+  Future<List<MiniAppCleanupRequest>> fetchCleanupQueue(
+      {String? status}) async {
+    final filter =
+        status == null ? '' : '&status=eq.${Uri.encodeQueryComponent(status)}';
+    final res = await auth.rest(
+      'GET',
+      'miniapp_cleanup_queue?select=*$filter&order=requested_at.desc',
+    );
+    return [
+      for (final r in (res as List? ?? const []))
+        if (r is Map)
+          MiniAppCleanupRequest.fromRow(Map<String, dynamic>.from(r)),
+    ];
+  }
+
+  Future<void> markCleanupDone(String queueId, {String? error}) async {
+    await auth.rest(
+      'POST',
+      'rpc/miniapp_cleanup_done',
+      body: {'p_id': queueId, 'p_error': error},
+    );
+  }
+
+  /// Export the miniapp's own JSON state and every table listed in its
+  /// manifest as one JSON map.  Export is an owner-session read, so RLS
+  /// applies.  A missing/unreadable owned table aborts the export instead of
+  /// producing a silently incomplete archive.
+  Future<Map<String, dynamic>> exportAppData(MiniAppPackage pkg) async {
+    final tables = <String, dynamic>{};
+    for (final table in pkg.manifest.ownedTables) {
+      tables[table] = await auth.rest(
+        'GET',
+        '$table?select=*',
+      );
+    }
+    return {
+      'format': 'nexus-miniapp-export/1',
+      'exported_at': DateTime.now().toUtc().toIso8601String(),
+      'app': {
+        'id': pkg.id,
+        'title': pkg.title,
+        'version': pkg.version,
+        'code_hash': pkg.codeHash,
+        'manifest': pkg.manifest.toJson(),
+        'permissions': pkg.permissions.toJson(),
+      },
+      'data': pkg.data,
+      'tables': tables,
+    };
+  }
+
+  /// Store/refresh the personal `miniapps` row for an app installed from the
+  /// public library.  The row is needed so `Nexus.loadState/saveState` and
+  /// `pullState` have a personal data cell; existing data/rev are never
+  /// overwritten by a library update.
+  Future<void> saveLibraryPackage(MiniAppPackage pkg) async {
+    final id = _id(pkg.id);
+    final existing = await auth.rest(
+      'GET',
+      'miniapps?id=eq.$id&select=id&limit=1',
+    );
+    if (existing is List && existing.isNotEmpty) {
+      await auth.rest(
+        'PATCH',
+        'miniapps?id=eq.$id',
+        body: {
+          'title': pkg.title,
+          'icon': pkg.icon,
+          'description': pkg.description,
+          'version': pkg.version,
+          'code': pkg.code,
+          'permissions': pkg.permissions.toJson(),
+          'manifest': pkg.manifest.toJson(),
+        },
+        prefer: 'return=representation',
+      );
+      return;
+    }
+    await auth.rest(
+      'POST',
+      'miniapps',
+      body: {
+        'id': pkg.id,
+        'owner_id': auth.userId,
+        'title': pkg.title,
+        'icon': pkg.icon,
+        'description': pkg.description,
+        'version': pkg.version,
+        'code': pkg.code,
+        'permissions': pkg.permissions.toJson(),
+        'manifest': pkg.manifest.toJson(),
+        'data': const <String, dynamic>{},
+        'rev': 1,
+      },
+      prefer: 'return=representation',
+    );
   }
 
   /// Свежая ячейка `data` + `rev` строки (null — нет входа/строки).
@@ -166,7 +328,8 @@ class MiniAppsCloud {
         prefer: 'return=representation',
       );
 
-  Future<dynamic> update(String table, Map<String, dynamic> patch, String query) async {
+  Future<dynamic> update(
+      String table, Map<String, dynamic> patch, String query) async {
     final q = query.trim().replaceFirst(RegExp(r'^\?'), '');
     if (q.isEmpty) throw Exception('update: не задан фильтр (query)');
     return auth.rest(
@@ -194,8 +357,7 @@ class MiniAppsCloud {
     final file =
         '${DateTime.now().millisecondsSinceEpoch}_${safe.isEmpty ? 'file' : safe}';
     final path = '$user/$app/${Uri.encodeComponent(file)}';
-    final uri = Uri.parse(
-        '${auth.url}/storage/v1/object/$tempBucket/$path');
+    final uri = Uri.parse('${auth.url}/storage/v1/object/$tempBucket/$path');
     final client = clientFactory();
     try {
       final req = http.Request('POST', uri)
@@ -236,7 +398,8 @@ class MiniAppsCloud {
               'apikey': auth.anonKey,
               'Authorization': 'Bearer $token',
             });
-          final res = await client.send(req).timeout(const Duration(seconds: 15));
+          final res =
+              await client.send(req).timeout(const Duration(seconds: 15));
           await res.stream.drain<void>();
         } catch (_) {}
       }
@@ -258,7 +421,8 @@ class MiniAppsCloud {
       }
     }
     return <String, dynamic>{
-      if (j is Map) for (final e in j.entries) '${e.key}': e.value
+      if (j is Map)
+        for (final e in j.entries) '${e.key}': e.value
     };
   }
 }

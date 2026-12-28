@@ -1,10 +1,9 @@
 # Сборка Android APK и публикация его в GitHub Releases.
 #
-# Тот же принцип, что у веб-сборки (deploy-web.yml) — ключи OpenRouter
-# приходят из секретов репозитория при сборке, не хранятся в исходниках.
-# Собранный APK всё равно содержит ключи открытым текстом (клиентское
-# приложение секретов не хранит), но их не нужно пересылать вручную
-# при каждой сборке — GitHub подставляет их сам.
+# Принцип тот же, что у веб-сборки: ключи ИИ не хранятся в исходниках и
+# не передаются в клиентскую сборку. Подпись APK приходит из секретов
+# репозитория на шаге сборки. Сборка и публикация релиза разделены, чтобы
+# у обычной сборки не было права писать в репозиторий.
 name: Android APK
 
 on:
@@ -18,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -26,18 +25,18 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[no-apk]') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # На раннере по умолчанию теперь Java 25, а Gradle/AGP этого проекта
       # её не понимают: сборка падала с «What went wrong: 25.0.5» за 20 секунд.
       # Фиксируем Java 21 (Temurin) — её ждёт AGP 8/9, и локально сборка идёт
       # именно на ней.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: '3.41.9'
           channel: stable
@@ -47,7 +46,7 @@ jobs:
       # Maven Central, а тот периодически отвечает 429 Too Many Requests
       # (сборка падала именно на этом, код при чём не был). С кэшем скачивания
       # почти нулевые, и 429 больше не валит сборку.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.gradle/caches
@@ -101,45 +100,21 @@ jobs:
             --dart-define=BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             2>&1 | tee "$RUNNER_TEMP/apk-build.log"
 
-      # Если сборка упала — кладём хвост лога в отдельную ветку ci-apk-log,
-      # чтобы причину можно было прочитать без доступа к логам Actions.
-      - name: Лог падения в ветку ci-apk-log
+      # Лог падения остаётся артефактом этого запуска (7 дней), а не
+      # публикуется в ветку репозитория. Так лог не переживёт запуск и
+      # не попадёт в публичную историю.
+      - name: Лог падения (артефакт)
         if: steps.apk.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          {
-            echo "sha: $GITHUB_SHA"
-            echo "run: $GITHUB_RUN_ID"
-            echo "date: $(date -u)"
-            echo
-            echo "--- java ---"
-            java -version 2>&1 || true
-            echo
-            echo "--- gradle.properties ---"
-            cat android/gradle.properties || true
-            echo
-            echo "--- хвост лога сборки ---"
-            tail -n 400 "$RUNNER_TEMP/apk-build.log" || true
-          } > ci-apk-log.txt
-          git config user.name "ci-log"
-          git config user.email "ci-log@local"
-          git checkout -B ci-apk-log
-          git add -f ci-apk-log.txt
-          git commit -m "ci: лог падения сборки APK ($GITHUB_RUN_ID)" || true
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-apk-log || true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk-build-log
+          path: ${{ runner.temp }}/apk-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Провал сборки
         if: steps.apk.outcome == 'failure'
         run: exit 1
-
-      # Артефакт сборки — доступен на вкладке Actions у этого запуска,
-      # хранится 90 дней. Удобно сразу после пуша, без похода в Releases.
-      - uses: actions/upload-artifact@v4
-        if: steps.apk.outcome == 'success'
-        with:
-          name: app-release
-          path: build/app/outputs/flutter-apk/app-release.apk
 
       # Стабильная ссылка "последний АПК" — перезаписывает один и тот
       # же релиз-тег при каждой сборке, а не плодит новый релиз на
@@ -154,12 +129,35 @@ jobs:
         run: |
           printf '{"sha":"%s","built":"%s","version":"%s"}' "${{ github.sha }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "0.${{ github.run_number }}" > build/app/outputs/flutter-apk/version.json
 
-      - uses: softprops/action-gh-release@v2
+      # Артефакт сборки — доступен на вкладке Actions у этого запуска,
+      # хранится 90 дней и передаётся в отдельный release-job.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.apk.outcome == 'success'
+        with:
+          name: app-release
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/version.json
+
+  # Публикация — единственное место с contents: write.  Защитите environment
+  # release в настройках репозитория (required reviewers), чтобы релиз нельзя
+  # было выкатить без подтверждения.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: app-release
+          path: dist-apk
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: latest-apk
           name: Последняя сборка
           body: Автособрано из ${{ github.sha }}
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/version.json
+            dist-apk/app-release.apk
+            dist-apk/version.json

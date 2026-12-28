@@ -34,11 +34,13 @@ class MiniAppsInstalledStore extends ChangeNotifier {
         'id': r['id'],
         'title': r['title'],
         'icon': r['icon'],
+        'description': r['description'],
         'version': r['version'],
         'updated_at': r['updated_at'],
         'code_hash': r['code_hash'],
         'code': r['code'],
         'permissions': r['permissions'],
+        'manifest': r['manifest'],
         'data': r['data'],
         'rev': r['rev'],
         'pending': r['pending'],
@@ -48,22 +50,25 @@ class MiniAppsInstalledStore extends ChangeNotifier {
   /// остаются локальными: `ON CONFLICT` их не трогает.
   void install(MiniAppPackage pkg) {
     db.db.execute(
-      'INSERT INTO $_t (id, title, icon, version, updated_at, code_hash, code, '
-      'permissions, data, rev, pending, installed_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime(\'now\')) '
+      'INSERT INTO $_t (id, title, icon, description, version, updated_at, code_hash, code, '
+      'permissions, manifest, data, rev, pending, installed_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime(\'now\')) '
       'ON CONFLICT(id) DO UPDATE SET '
-      'title = excluded.title, icon = excluded.icon, version = excluded.version, '
+      'title = excluded.title, icon = excluded.icon, description = excluded.description, '
+      'version = excluded.version, '
       'updated_at = excluded.updated_at, code_hash = excluded.code_hash, '
-      'code = excluded.code, permissions = excluded.permissions',
+      'code = excluded.code, permissions = excluded.permissions, manifest = excluded.manifest',
       [
         pkg.id,
         pkg.title,
         pkg.icon,
+        pkg.description,
         pkg.version,
         pkg.updatedAt,
         pkg.codeHash,
         pkg.code,
         pkg.permissions.encode(),
+        jsonEncode(pkg.manifest.toJson()),
         jsonEncode(pkg.data),
         pkg.rev,
       ],

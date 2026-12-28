@@ -68,7 +68,10 @@ class LocalDbService {
   /// Всё, что было изначально, приезжает обычным CREATE TABLE.
   void _addMissingColumns() {
     const additions = <String, Map<String, String>>{
-      'share_grants': {'policy': "TEXT NOT NULL DEFAULT 'basic'", 'shared_tables': "TEXT NOT NULL DEFAULT ''"},
+      'share_grants': {
+        'policy': "TEXT NOT NULL DEFAULT 'basic'",
+        'shared_tables': "TEXT NOT NULL DEFAULT ''"
+      },
       'exercises': {
         'deleted_at': 'TEXT',
         'series': 'TEXT',
@@ -104,6 +107,10 @@ class LocalDbService {
       'task_drafts': {
         'drive_file_id': "TEXT NOT NULL DEFAULT ''",
         'drive_url': "TEXT NOT NULL DEFAULT ''",
+      },
+      'miniapps_installed': {
+        'description': "TEXT NOT NULL DEFAULT ''",
+        'manifest': "TEXT NOT NULL DEFAULT '{}'",
       },
       'health_inbox': {
         'file_path': "TEXT NOT NULL DEFAULT ''",
@@ -226,7 +233,12 @@ class LocalDbService {
         'peer_read': 'INTEGER NOT NULL DEFAULT 0',
         'read_reported': 'INTEGER NOT NULL DEFAULT 0',
       },
-      'chat_contacts': {'alias': "TEXT NOT NULL DEFAULT ''", 'about': "TEXT NOT NULL DEFAULT ''", 'kind': "TEXT NOT NULL DEFAULT 'person'", 'group_json': 'TEXT'},
+      'chat_contacts': {
+        'alias': "TEXT NOT NULL DEFAULT ''",
+        'about': "TEXT NOT NULL DEFAULT ''",
+        'kind': "TEXT NOT NULL DEFAULT 'person'",
+        'group_json': 'TEXT'
+      },
       'chat_global_cache': {
         'download_allowed': 'INTEGER NOT NULL DEFAULT 1',
         'chart_json': 'TEXT',
@@ -243,7 +255,8 @@ class LocalDbService {
 
     for (final table in additions.keys) {
       final existing = <String>{
-        for (final row in db.select('PRAGMA table_info($table)')) '${row['name']}',
+        for (final row in db.select('PRAGMA table_info($table)'))
+          '${row['name']}',
       };
       // Таблицы нет вовсе (её создаст схема) — PRAGMA вернёт пусто.
       if (existing.isEmpty) continue;
@@ -267,7 +280,8 @@ class LocalDbService {
     final rows = db.select(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'comments'",
     );
-    if (rows.isEmpty) return; // таблицы ещё нет — её создал CREATE TABLE выше, уже с новым CHECK
+    if (rows.isEmpty)
+      return; // таблицы ещё нет — её создал CREATE TABLE выше, уже с новым CHECK
     final ddl = rows.first['sql'] as String? ?? '';
     if (ddl.contains("'coach'")) return; // уже обновлена
 
@@ -285,8 +299,10 @@ CREATE TABLE comments (
 )''');
     db.execute('INSERT INTO comments SELECT * FROM comments_pre_coach_level');
     db.execute('DROP TABLE comments_pre_coach_level');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_comments_session ON comments(session_id)');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_comments_shot ON comments(shot_id)');
+    db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_comments_session ON comments(session_id)');
+    db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_comments_shot ON comments(shot_id)');
   }
 
   /// Тот же приём, что `_upgradeCommentsLevelCheck` — пересоздаёт
@@ -297,11 +313,13 @@ CREATE TABLE comments (
     final rows = db.select(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'chat_local_messages'",
     );
-    if (rows.isEmpty) return; // таблицы ещё нет — её создал CREATE TABLE выше, уже с новым CHECK
+    if (rows.isEmpty)
+      return; // таблицы ещё нет — её создал CREATE TABLE выше, уже с новым CHECK
     final ddl = rows.first['sql'] as String? ?? '';
     if (ddl.contains("'call'")) return; // уже обновлена
 
-    db.execute('ALTER TABLE chat_local_messages RENAME TO chat_local_messages_pre_call_type');
+    db.execute(
+        'ALTER TABLE chat_local_messages RENAME TO chat_local_messages_pre_call_type');
     db.execute('''
 CREATE TABLE chat_local_messages (
   id                  TEXT PRIMARY KEY,
@@ -346,7 +364,8 @@ SELECT id, client_message_id, contact_id, direction, text, status, seen, msg_typ
    drive_file_id, attachment_local_path, download_allowed, call_status, sender_id, peer_read, read_reported, created_at
 FROM chat_local_messages_pre_call_type''');
     db.execute('DROP TABLE chat_local_messages_pre_call_type');
-    db.execute('CREATE INDEX IF NOT EXISTS idx_chat_local_messages_contact ON chat_local_messages(contact_id)');
+    db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_chat_local_messages_contact ON chat_local_messages(contact_id)');
   }
 
   Future<String> _loadSchemaSql() async {
@@ -364,7 +383,11 @@ FROM chat_local_messages_pre_call_type''');
   List<String> _splitStatements(String sql) {
     // Простой сплиттер по ';' в конце строки — схема не использует
     // сложные хранимые процедуры/триггеры с внутренними ';'.
-    return sql.split(';\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    return sql
+        .split(';\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
   }
 
   void close() {
@@ -760,15 +783,43 @@ CREATE TABLE IF NOT EXISTS miniapps_installed (
   id           TEXT PRIMARY KEY,
   title        TEXT NOT NULL DEFAULT '',
   icon         TEXT NOT NULL DEFAULT '',
+  description  TEXT NOT NULL DEFAULT '',
   version      INTEGER NOT NULL DEFAULT 1,
   updated_at   TEXT NOT NULL DEFAULT '',
   code_hash    TEXT NOT NULL DEFAULT '',
   code         TEXT NOT NULL DEFAULT '',
   permissions  TEXT NOT NULL DEFAULT '{}',
+  manifest     TEXT NOT NULL DEFAULT '{}',
   data         TEXT NOT NULL DEFAULT '{}',
   rev          INTEGER NOT NULL DEFAULT 1,
   pending      INTEGER NOT NULL DEFAULT 0,
   installed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Trust layer: installed miniapp manifest registry and the local view of
+-- physical cleanup requests.  The cloud queue is authoritative; the local
+-- copy lets Settings show "waiting for physical deletion" without a network
+-- round-trip and survives offline.
+CREATE TABLE IF NOT EXISTS miniapp_installations (
+  app_id          TEXT PRIMARY KEY,
+  title           TEXT NOT NULL DEFAULT '',
+  role            TEXT NOT NULL DEFAULT 'owner',
+  manifest        TEXT NOT NULL DEFAULT '{}',
+  code_hash       TEXT NOT NULL DEFAULT '',
+  permissions     TEXT NOT NULL DEFAULT '{}',
+  status          TEXT NOT NULL DEFAULT 'installed',
+  provider_app_id TEXT NOT NULL DEFAULT '',
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS miniapp_cleanup_local (
+  id           TEXT PRIMARY KEY,
+  app_id       TEXT NOT NULL,
+  title        TEXT NOT NULL DEFAULT '',
+  tables       TEXT NOT NULL DEFAULT '[]',
+  functions    TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL DEFAULT 'pending',
+  requested_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- Отзыв 21: шаблоны отзывов к выстрелам (то же, что в local_schema.sql).
