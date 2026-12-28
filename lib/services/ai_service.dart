@@ -138,8 +138,11 @@ class AiService {
         final prompt = double.tryParse('${pricing['prompt']}') ?? 1;
         final completion = double.tryParse('${pricing['completion']}') ?? 1;
         // Только текстовые чат-модели: музыкальные (lyria), модерация (safety) и прочие с нетекстовым выходом ассистенту не годятся.
-        final out = (m['architecture'] is Map) ? (m['architecture'] as Map)['output_modalities'] : null;
-        final textOnly = out is! List || (out.contains('text') && out.every((e) => e == 'text'));
+        final out = (m['architecture'] is Map)
+            ? (m['architecture'] as Map)['output_modalities']
+            : null;
+        final textOnly = out is! List ||
+            (out.contains('text') && out.every((e) => e == 'text'));
         final isFree = prompt == 0 && completion == 0;
         if ((!freeOnly || isFree) && textOnly && !id.contains('safety')) {
           free.add(id);
@@ -253,7 +256,9 @@ class AiService {
     // Голосовой помощник — отдельная модель (настраивается в «Голосовом управлении»), только выбор действия.
     if (task == 'voice') {
       final vm = VoiceSettings.model(settings.db);
-      if (vm != 'auto') return _askCloud(system.toString(), history, onlyModel: vm, rotateKeys: rotateKeys);
+      if (vm != 'auto')
+        return _askCloud(system.toString(), history,
+            onlyModel: vm, rotateKeys: rotateKeys);
     }
     // Ручной выбор модели в чате (AiSettings.chatModelChoice) — только для
     // task == 'chat'; конкретный id — конкретная облачная модель без перебора.
@@ -285,7 +290,8 @@ class AiService {
   /// работает только догадка по названию.
   Future<Set<String>> _reasoningModels() async {
     final cached = _reasoningIds;
-    if (cached != null && DateTime.now().difference(_reasoningAt) < const Duration(hours: 6)) {
+    if (cached != null &&
+        DateTime.now().difference(_reasoningAt) < const Duration(hours: 6)) {
       return cached;
     }
     final found = <String>{};
@@ -294,11 +300,13 @@ class AiService {
           .get(Uri.parse('$_base/models'), headers: _headers())
           .timeout(const Duration(seconds: 12));
       if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
         for (final m in (data['data'] as List?) ?? const []) {
           if (m is! Map || m['id'] is! String) continue;
           final params = m['supported_parameters'];
-          if (params is List && params.contains('reasoning')) found.add(m['id'] as String);
+          if (params is List && params.contains('reasoning'))
+            found.add(m['id'] as String);
         }
       }
     } catch (_) {}
@@ -324,6 +332,7 @@ class AiService {
       _coolUntil[key] = DateTime.now().add(const Duration(seconds: 60));
 
   static final Map<String, DateTime> _modelCoolUntil = {};
+
   /// Модели, получившие лимит через прокси: раньше прокси-путь не знал
   /// об «остывании» и каждый вопрос начинал с той же залипшей модели.
   static final Map<String, DateTime> _proxyCoolUntil = {};
@@ -393,7 +402,9 @@ class AiService {
     final keys = orderKeys(
         settings.hasOwnKey ? [settings.apiKey] : AiSettings.testApiKeys,
         rotate: rotateKeys);
-    final proxy = await proxyProvider?.call();
+    // Режим «ПК» всегда идёт напрямую на личный шлюз: встроенный прокси
+    // ключей OpenRouter тут не нужен и не должен перехватывать запрос.
+    final proxy = settings.usePcMode ? null : await proxyProvider?.call();
     if (keys.isEmpty && proxy == null) {
       throw const AiException(
           'Не задан API Key — укажите его в настройках ассистента');
@@ -450,9 +461,7 @@ class AiService {
       // Есть запасной прямой ключ — продолжаем ниже.
     }
     for (final key in keys) {
-      final models = onlyModel != null
-          ? [onlyModel]
-          : orderModels(key, chain);
+      final models = onlyModel != null ? [onlyModel] : orderModels(key, chain);
       var limitedHere = 0;
       for (final model in models) {
         try {
@@ -697,7 +706,8 @@ class AiService {
   static (String, Map<String, dynamic>?) splitChart(String raw) {
     // Блок ```chart — как просили в промпте; а ```json, внутри которого настоящая спецификация
     // графика (модель часто так и отвечает), тоже превращается в график, а не остаётся сырым кодом.
-    final all = RegExp(r'```(chart|json)\s*([\s\S]*?)```').allMatches(raw).toList();
+    final all =
+        RegExp(r'```(chart|json)\s*([\s\S]*?)```').allMatches(raw).toList();
     if (all.isEmpty) return (raw, null);
 
     Map<String, dynamic>? parse(String body) {
@@ -719,7 +729,8 @@ class AiService {
       final spec = parse(m.group(2)!);
       if (m.group(1) == 'chart') {
         remove.add(m);
-        if (spec != null) last = spec; // последний годный блок — итог, ранние — черновики
+        if (spec != null)
+          last = spec; // последний годный блок — итог, ранние — черновики
       } else if (spec != null) {
         remove.add(m);
         last = spec;
@@ -776,8 +787,7 @@ class AiService {
 
   /// Отделяет блок ```3d {"id":"...","name":"..."} и проверяет id.
   static (String, Map<String, dynamic>?) _splitModel3d(String raw) {
-    final matches =
-        RegExp(r'```3d\s*([\s\S]*?)```').allMatches(raw).toList();
+    final matches = RegExp(r'```3d\s*([\s\S]*?)```').allMatches(raw).toList();
     if (matches.isEmpty) return (raw, null);
     var text = raw;
     Map<String, dynamic>? last;
@@ -797,8 +807,7 @@ class AiService {
   /// Отделяет блок ```pdf {"action":"merge|split|convert|info","files":[...]}.
   /// Операция только предлагается: выполняет её экран PDF-инструментов.
   static (String, Map<String, dynamic>?) _splitPdf(String raw) {
-    final matches =
-        RegExp(r'```pdf\s*([\s\S]*?)```').allMatches(raw).toList();
+    final matches = RegExp(r'```pdf\s*([\s\S]*?)```').allMatches(raw).toList();
     if (matches.isEmpty) return (raw, null);
     const allowed = {'merge', 'split', 'convert', 'info'};
     var text = raw;
@@ -811,7 +820,8 @@ class AiService {
           for (final f in (d['files'] as List? ?? const []))
             if (f is String && f.trim().isNotEmpty) f.trim()
         ].take(10).toList();
-        if (allowed.contains(action) && (files.isNotEmpty || action == 'info')) {
+        if (allowed.contains(action) &&
+            (files.isNotEmpty || action == 'info')) {
           last = {
             'action': action,
             'files': files,
@@ -905,7 +915,8 @@ class AiService {
   /// Отделяет блок ```appearance (настройки оформления) - тот же принцип, что у `_splitExercise`;
   /// ключи и диапазоны проверяет `BackdropTint.validAppearance`.
   static (String, Map<String, dynamic>?) splitAppearance(String raw) {
-    final matches = RegExp(r'```appearance\s*([\s\S]*?)```').allMatches(raw).toList();
+    final matches =
+        RegExp(r'```appearance\s*([\s\S]*?)```').allMatches(raw).toList();
     if (matches.isEmpty) return (raw, null);
     var text = raw;
     for (final m in matches.reversed) {
@@ -914,7 +925,8 @@ class AiService {
     text = text.trim();
     try {
       final decoded = jsonDecode(matches.last.group(1)!.trim());
-      if (decoded is Map<String, dynamic> && BackdropTint.validAppearance(decoded)) return (text, decoded);
+      if (decoded is Map<String, dynamic> &&
+          BackdropTint.validAppearance(decoded)) return (text, decoded);
     } catch (_) {}
     return (text, null);
   }

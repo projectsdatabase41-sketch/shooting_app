@@ -78,6 +78,13 @@ class AiSettings {
   /// Цепочка моделей бесплатного доступа (её сохраняет «Подобрать модели»).
   static const String keyBuiltinModels = 'ai_builtin_models';
 
+  // Личный ИИ на домашнем ПК (режим A): шлюз модели на ПК.  Отдельные
+  // ключи, чтобы переключение на ПК/обратно не стирало собственный ключ
+  // и не подмешивало его адрес/модели.
+  static const String keyPcBaseUrl = 'ai_pc_base_url';
+  static const String keyPcToken = 'ai_pc_token';
+  static const String keyPcModel = 'ai_pc_model';
+
   /// Все ключи ИИ — чтобы «сбросить все цвета» их не снесло.
   static const List<String> allKeys = [
     keyApiKey,
@@ -87,17 +94,21 @@ class AiSettings {
     keyApiBaseUrl,
     keyAccessMode,
     keyBuiltinModels,
+    keyPcBaseUrl,
+    keyPcToken,
+    keyPcModel,
   ];
 
   /// Режим доступа. У старых установок, где режима ещё нет: есть свой ключ —
   /// значит он и использовался, иначе бесплатный.
   String get accessMode {
     final v = _read(keyAccessMode);
-    if (v == 'ownKey' || v == 'builtin') return v;
+    if (v == 'ownKey' || v == 'builtin' || v == 'pc') return v;
     return _read(keyApiKey).isNotEmpty ? 'ownKey' : 'builtin';
   }
 
-  set accessMode(String v) => _write(keyAccessMode, v == 'ownKey' ? 'ownKey' : 'builtin');
+  set accessMode(String v) =>
+      _write(keyAccessMode, v == 'ownKey' || v == 'pc' ? v : 'builtin');
 
   /// Сейчас реально используется свой ключ: режим ownKey И ключ сохранён.
   ///
@@ -106,13 +117,35 @@ class AiSettings {
   /// оставшийся адрес DeepSeek — это давало «deepseek-flash: 401 User not
   /// found». Без своего ключа работаем как бесплатный доступ: OpenRouter,
   /// встроенный ключ, бесплатная цепочка моделей.
-  bool get useOwnKeyMode => accessMode == 'ownKey' && _read(keyApiKey).isNotEmpty;
+  bool get useOwnKeyMode =>
+      accessMode == 'ownKey' && _read(keyApiKey).isNotEmpty;
+
+  String get pcBaseUrl =>
+      _read(keyPcBaseUrl).trim().replaceAll(RegExp(r'/+$'), '');
+  set pcBaseUrl(String v) =>
+      _write(keyPcBaseUrl, v.trim().replaceAll(RegExp(r'/+$'), ''));
+
+  String get pcToken => _read(keyPcToken).trim();
+  set pcToken(String v) => _write(keyPcToken, v.trim());
+
+  String get pcModel => _read(keyPcModel).trim();
+  set pcModel(String v) => _write(keyPcModel, v.trim());
+
+  /// Режим «Личный ИИ на ПК» активен только когда заданы адрес шлюза, токен
+  /// и имя модели.  Иначе работаем как бесплатный доступ: нельзя отправлять
+  /// встроенные ключи OpenRouter на произвольный URL ПК.
+  bool get usePcMode =>
+      accessMode == 'pc' &&
+      pcBaseUrl.isNotEmpty &&
+      pcToken.isNotEmpty &&
+      pcModel.isNotEmpty;
 
   /// Свой ключ сохранён в настройках (даже если сейчас выбран бесплатный
   /// доступ) — для экрана настроек и поля ввода.
   bool get hasSavedOwnKey => _read(keyApiKey).isNotEmpty;
   String get savedOwnKey => _read(keyApiKey);
-  String get savedOwnBaseUrl => _read(keyApiBaseUrl, fallback: defaultApiBaseUrl);
+  String get savedOwnBaseUrl =>
+      _read(keyApiBaseUrl, fallback: defaultApiBaseUrl);
 
   /// Сохранённая цепочка моделей своего ключа (для поля на экране настроек).
   String get rawOwnModels => _read(keyModels);
@@ -196,9 +229,11 @@ class AiSettings {
   /// адрес от старого переключения не должен ломать бесплатные модели:
   /// «deepseek-flash: 401 User not found», отзыв 27). У своего ключа —
   /// сохранённый адрес.
-  String get apiBaseUrl => useOwnKeyMode
-      ? _read(keyApiBaseUrl, fallback: defaultApiBaseUrl)
-      : defaultApiBaseUrl;
+  String get apiBaseUrl => usePcMode
+      ? pcBaseUrl
+      : useOwnKeyMode
+          ? _read(keyApiBaseUrl, fallback: defaultApiBaseUrl)
+          : defaultApiBaseUrl;
 
   /// Сеттер всегда пишет адрес СВОЕГО ключа — он сохраняется и при
   /// переключении на бесплатный доступ.
@@ -315,8 +350,11 @@ class AiSettings {
 
   /// Действующий ключ: в режиме своего ключа — сохранённый свой (если он не
   /// введён — тестовый), в бесплатном доступе — всегда ключ из сборки.
-  String get apiKey =>
-      useOwnKeyMode ? _read(keyApiKey, fallback: testApiKey) : testApiKey;
+  String get apiKey => usePcMode
+      ? pcToken
+      : useOwnKeyMode
+          ? _read(keyApiKey, fallback: testApiKey)
+          : testApiKey;
 
   /// Сеттер всегда пишет СВОЙ ключ: переключение на бесплатный доступ его
   /// не стирает (отзыв 27).
@@ -324,7 +362,8 @@ class AiSettings {
 
   /// Используется ли сейчас собственный ключ (а не встроенный бесплатный).
   /// От этого зависит, какими ключами перебирать модели в AiService.
-  bool get hasOwnKey => useOwnKeyMode && _read(keyApiKey).isNotEmpty;
+  bool get hasOwnKey =>
+      (useOwnKeyMode && _read(keyApiKey).isNotEmpty) || usePcMode;
 
   /// Модели, которые уже мертвы у провайдера (404/400): не предлагаем их
   /// даже из старой сохранённой цепочки.
@@ -336,6 +375,7 @@ class AiSettings {
   };
 
   List<String> get models {
+    if (usePcMode) return [pcModel];
     final fallback = modelPriority == 'speed'
         ? defaultModels.reversed.toList()
         : defaultModels;
