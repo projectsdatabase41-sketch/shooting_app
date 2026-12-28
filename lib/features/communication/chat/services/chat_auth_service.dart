@@ -11,7 +11,8 @@ import '../../../../models/chat_contact.dart';
 import 'chat_settings.dart';
 import '../../../../services/local_db_service.dart';
 import '../../../../i18n/i18n.dart';
-import '../../../../services/supabase_auth_service.dart' show AuthException, AuthNetworkException;
+import '../../../../services/supabase_auth_service.dart'
+    show AuthException, AuthNetworkException;
 
 /// Учётная запись в ОБЩЕМ чате — отдельная от `SupabaseAuthService`
 /// (та ведёт личную базу тренировок пользователя, эта — общий проект
@@ -63,10 +64,12 @@ class ChatAuthService {
 
   /// Метка этой установки (создаётся один раз).
   String get deviceId {
-    final rows = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', ['chat_device_id']);
+    final rows = db.db.select(
+        'SELECT hex FROM color_prefs WHERE key = ?', ['chat_device_id']);
     if (rows.isNotEmpty) return '${rows.first['hex']}';
     final id = const Uuid().v4();
-    db.db.execute('INSERT INTO color_prefs (key, hex) VALUES (?, ?)', ['chat_device_id', id]);
+    db.db.execute('INSERT INTO color_prefs (key, hex) VALUES (?, ?)',
+        ['chat_device_id', id]);
     return id;
   }
 
@@ -82,7 +85,11 @@ class ChatAuthService {
     try {
       final res = await client
           .post(Uri.parse('$url/rest/v1/rpc/$fn'),
-              headers: {'apikey': anonKey, 'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+              headers: {
+                'apikey': anonKey,
+                'Authorization': 'Bearer $token',
+                'Content-Type': 'application/json'
+              },
               body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
       if (res.statusCode >= 400) throw AuthException('rpc ${res.statusCode}');
@@ -108,7 +115,9 @@ class ChatAuthService {
   /// нет метки у аккаунта — занимаем сами; сбой или нет SQL — разрешаем.
   Future<bool> isActiveDevice() async {
     final at = _activeCheckedAt;
-    if (at != null && DateTime.now().difference(at) < const Duration(seconds: 45)) return _activeCache;
+    if (at != null &&
+        DateTime.now().difference(at) < const Duration(seconds: 45))
+      return _activeCache;
     try {
       final r = await _deviceRpc('chat_active_device', {});
       if (r == null || '$r'.isEmpty) {
@@ -162,7 +171,8 @@ class ChatAuthService {
     // «Load failed» на вебе) — иначе секундный провал сети обнулял сессию.
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        await _token(grant: 'refresh_token', body: {'refresh_token': refreshToken});
+        await _token(
+            grant: 'refresh_token', body: {'refresh_token': refreshToken});
         return accessToken;
       } on AuthNetworkException {
         if (attempt == 0) {
@@ -177,7 +187,6 @@ class ChatAuthService {
     }
     return null;
   }
-
 
   /// Регистрация: аккаунт в GoTrue общего проекта + строка профиля
   /// (никнейм, случайный код контакта, аватар) в `chat_profiles`.
@@ -211,7 +220,8 @@ class ChatAuthService {
     String? avatarBase64,
   }) async {
     _requireConfigured();
-    final res = await _post('/auth/v1/verify', {'type': 'signup', 'email': email.trim(), 'token': code.trim()});
+    final res = await _post('/auth/v1/verify',
+        {'type': 'signup', 'email': email.trim(), 'token': code.trim()});
     if (res['access_token'] == null) throw AuthException(tr('Неверный код'));
     _setManualSignout(false);
     _saveSession(res);
@@ -736,6 +746,12 @@ class ChatAuthService {
     }
   }
 
+  /// Public RPC bridge for chat-feature services that live outside this class
+  /// (for example personal-inbox links).  Uses the same fresh-token/error path
+  /// as friend requests.
+  Future<dynamic> callRpc(String name, Map<String, dynamic> body) =>
+      _rpc(name, body);
+
   /// Отметиться «в сети» и получить время появления друзей; null — сбой сети.
   Future<Map<String, DateTime>?> presence() async {
     try {
@@ -765,7 +781,8 @@ class ChatAuthService {
   static Set<String> outgoingIds = {};
 
   Future<String> requestFriend(String userId) async {
-    final r = '${await _rpc('request_friend', {'p_user': userId})}'.replaceAll('"', '');
+    final r = '${await _rpc('request_friend', {'p_user': userId})}'
+        .replaceAll('"', '');
     if (r == 'pending') {
       outgoingIds.add(userId);
     } else if (r == 'accepted') {
@@ -953,7 +970,8 @@ class ChatAuthService {
   /// сам не войдёт. (Вынужденный выход при отказе сервера — `signOutLocally`, там
   /// тихий вход по-прежнему нужен.)
   bool get manuallySignedOut {
-    final r = db.db.select('SELECT hex FROM color_prefs WHERE key = ?', ['chat_manual_signout']);
+    final r = db.db.select(
+        'SELECT hex FROM color_prefs WHERE key = ?', ['chat_manual_signout']);
     return r.isNotEmpty && '${r.first['hex']}' == '1';
   }
 
@@ -1161,7 +1179,8 @@ class ChatAuthService {
           )
           .timeout(const Duration(seconds: 60));
       final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
-      if (res.statusCode == 429 || res.statusCode >= 500) throw AuthNetworkException(_message(res.body));
+      if (res.statusCode == 429 || res.statusCode >= 500)
+        throw AuthNetworkException(_message(res.body));
       if (res.statusCode >= 400) throw AuthException(_message(res.body));
       if (decoded is! Map) return <String, dynamic>{};
       return decoded.map((k, v) => MapEntry('$k', v));
@@ -1220,7 +1239,11 @@ class ChatAuthService {
     db.db.execute(
       'INSERT INTO project_settings (id, $column) VALUES (1, ?) '
       'ON CONFLICT(id) DO UPDATE SET $column = excluded.$column',
-      [SecretBox.settingsColumns.contains(column) ? SecretBox.seal(value) : value],
+      [
+        SecretBox.settingsColumns.contains(column)
+            ? SecretBox.seal(value)
+            : value
+      ],
     );
   }
 }

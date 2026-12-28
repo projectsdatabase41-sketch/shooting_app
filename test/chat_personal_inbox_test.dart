@@ -1,0 +1,161 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shooting_app/features/communication/chat/services/chat_auth_service.dart';
+import 'package:shooting_app/features/communication/chat/services/chat_personal_inbox.dart';
+import 'package:shooting_app/services/local_db_service.dart';
+import 'package:shooting_app/services/supabase_auth_service.dart';
+
+class _FakePersonal extends SupabaseAuthService {
+  _FakePersonal() : super(LocalDbService());
+  final restCalls = <Map<String, dynamic>>[];
+  dynamic grantResult = 'token-0123456789abcdef0123456789abcdef';
+
+  @override
+  String get url => 'https://alice-personal.supabase.co';
+  @override
+  String get anonKey => 'anon-key-aaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  @override
+  bool get hasBase => true;
+  @override
+  bool get isSignedIn => true;
+
+  @override
+  Future<dynamic> rest(String method, String path,
+      {Object? body, String? prefer}) async {
+    restCalls.add({
+      'method': method,
+      'path': path,
+      'body': body,
+      'prefer': prefer,
+    });
+    if (path == 'rpc/chat_inbox_issue_grant') return grantResult;
+    if (path.startsWith('chat_inbox_messages?select=')) {
+      return [
+        {'id': 'm1', 'sender_name': 'Bob', 'ciphertext': 'enc:v1:opaque'}
+      ];
+    }
+    return const [];
+  }
+}
+
+class _FakeChat extends ChatAuthService {
+  _FakeChat() : super(LocalDbService());
+  final rpcCalls = <Map<String, dynamic>>[];
+
+  @override
+  bool get isSignedIn => true;
+
+  @override
+  Future<dynamic> callRpc(String name, Map<String, dynamic> body) async {
+    rpcCalls.add({'name': name, 'body': body});
+    if (name == 'chat_inbox_for_me') {
+      return [
+        {
+          'recipient_id': 'bob',
+          'nickname': 'Bob',
+          'inbox_url': 'https://bob-personal.supabase.co/',
+          'inbox_anon_key': 'bob-anon-key-12345678901234567890',
+          'inbox_token': 'bob-token-0123456789abcdef0123456789',
+          'updated_at': '2026-12-28T10:00:00Z',
+        }
+      ];
+    }
+    return null;
+  }
+}
+
+void main() {
+  test('issues a personal grant and publishes the link to the shared broker',
+      () async {
+    final personal = _FakePersonal();
+    final chat = _FakeChat();
+    final inbox = ChatPersonalInbox(chat: chat, personal: personal);
+    final token = await inbox.issueAndPublishGrant(
+        peerChatUserId: 'bob-chat-id', peerNickname: 'Bob');
+    expect(token, personal.grantResult);
+    expect(personal.restCalls.single['path'], 'rpc/chat_inbox_issue_grant');
+    expect(personal.restCalls.single['body'], {
+      'p_sender_id': 'bob-chat-id',
+      'p_sender_name': 'Bob',
+    });
+    expect(chat.rpcCalls.single['name'], 'chat_inbox_publish');
+    final body = chat.rpcCalls.single['body'] as Map;
+    expect(body['p_sender'], 'bob-chat-id');
+    expect(body['p_url'], personal.url);
+    expect(body['p_anon'], personal.anonKey);
+    expect(body['p_token'], token);
+  });
+
+  test('maps links and reads personal inbox messages', () async {
+    final inbox =
+        ChatPersonalInbox(chat: _FakeChat(), personal: _FakePersonal());
+    final links = await inbox.myLinks();
+    expect(links.single.recipientId, 'bob');
+    expect(links.single.url, 'https://bob-personal.supabase.co');
+    final messages = await inbox.fetchMessages();
+    expect(messages.single['sender_name'], 'Bob');
+    expect(messages.single['ciphertext'], 'enc:v1:opaque');
+  });
+
+  test('sends opaque ciphertext to the recipient personal RPC', () async {
+    late http.Request seen;
+    final inbox = ChatPersonalInbox(
+      chat: _FakeChat(),
+      personal: _FakePersonal(),
+      clientFactory: () => MockClient((req) async {
+        seen = req;
+        return http.Response('"msg-id"', 200);
+      }),
+    );
+    await inbox.sendMessage(
+      link: const ChatInboxLink(
+        recipientId: 'bob',
+        url: 'https://bob-personal.supabase.co/',
+        anonKey: 'bob-anon-key-12345678901234567890',
+        token: 'bob-token-0123456789abcdef0123456789',
+      ),
+      clientMessageId: 'client-1',
+      ciphertext: 'enc:v1:secret',
+    );
+    expect(seen.url.toString(),
+        'https://bob-personal.supabase.co/rest/v1/rpc/chat_inbox_send');
+    expect(seen.headers['apikey'], 'bob-anon-key-12345678901234567890');
+    expect(jsonDecode(seen.body), {
+      'p_token': 'bob-token-0123456789abcdef0123456789',
+      'p_client_message_id': 'client-1',
+      'p_ciphertext': 'enc:v1:secret',
+    });
+  });
+
+  test('refuses a non-https inbox URL before sending', () async {
+    final inbox = ChatPersonalInbox(
+        chat: _FakeChat(),
+        personal: _FakePersonal(),
+        clientFactory: () => throw StateError('must not send'));
+    expect(
+      () => inbox.sendMessage(
+        link: const ChatInboxLink(
+          recipientId: 'bob',
+          url: 'http://bob-personal.supabase.co',
+          anonKey: 'k',
+          token: 't',
+        ),
+        clientMessageId: 'c',
+        ciphertext: 'x',
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
+
+  test('revoke touches both personal grant and shared link', () async {
+    final personal = _FakePersonal();
+    final chat = _FakeChat();
+    final inbox = ChatPersonalInbox(chat: chat, personal: personal);
+    await inbox.revokeGrant('bob-chat-id');
+    expect(personal.restCalls.single['path'], 'rpc/chat_inbox_revoke_grant');
+    expect(chat.rpcCalls.single['name'], 'chat_inbox_revoke_link');
+  });
+}
