@@ -1284,6 +1284,7 @@ const measureState = {
   dots: null,
   ring: null,
   circle: null,
+  surface: null, // Отзыв 36: результат «радиус по грани» одним тапом
   label: null,
 };
 
@@ -1306,7 +1307,13 @@ function measureSizeText() {
 function measureHint() {
   const m = measureState.mode;
   if (m === 'angle') dom.measureInfo.textContent = t('Кликните по модели три точки — угол при средней точке');
-  else if (m === 'radius') dom.measureInfo.textContent = t('Кликните по модели три точки на окружности');
+  else if (m === 'radius') {
+    // Отзыв 36: по умолчанию — один тап по поверхности с дугой;
+    // если радиус по грани не определён, идёт запасной режим трёх точек.
+    dom.measureInfo.textContent = measureState.points.length
+      ? t('Кликните три точки на окружности')
+      : t('Нажмите на поверхность с дугой — радиус определится сам');
+  }
   else if (m === 'size') {
     // Отзыв 36: у «Размера» теперь и две точки — тогда размер считается по осям.
     dom.measureInfo.textContent = measureState.points.length === 1
@@ -1357,6 +1364,10 @@ function measureResultText() {
     const v2 = pts[2].clone().sub(pts[1]);
     const ang = THREE.MathUtils.radToDeg(v1.angleTo(v2));
     return `${t('Угол')}: ${ang.toFixed(1)}°`;
+  }
+  if (m === 'radius' && measureState.surface) {
+    // Отзыв 36: радиус определён по самой грани под одним тапом.
+    return `${t('Радиус')}: R = ${formatNumber(measureState.surface.radius)} ${t('мм')}`;
   }
   if (m === 'radius' && pts.length === 3) {
     const circle = circumcircle(pts[0], pts[1], pts[2]);
@@ -1413,6 +1424,7 @@ function disposeMeasureLabel() {
 function clearMeasure() {
   measureState.points = [];
   measureState.circle = null;
+  measureState.surface = null;
   for (const obj of [measureState.line, measureState.dots, measureState.ring]) {
     if (!obj) continue;
     measureGroup.remove(obj);
@@ -1526,9 +1538,123 @@ function finishRadiusMeasure() {
   dom.measureInfo.textContent = txt;
 }
 
+/**
+ * Отзыв 36: «Радиус» одним тапом — анализ самой грани под курсором.
+ * hit — результат raycast (нужны face/faceIndex). Возвращает
+ * { center, radius, normal, point } в world-координатах (мм) или null,
+ * если по одной грани радиус не определить — тогда запасной режим 3 точек.
+ */
+function surfaceRadiusFromHit(hit) {
+  const geo = hit.object.geometry;
+  const pos = geo && geo.attributes.position;
+  if (!pos || !hit.face) return null;
+  const mw = hit.object.matrixWorld;
+  const vp = (i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mw);
+  const p0 = vp(hit.face.a);
+  const p1 = vp(hit.face.b);
+  const p2 = vp(hit.face.c);
+  const nor = geo.attributes.normal;
+  const faceNormal = hit.face.normal.clone().transformDirection(mw).normalize();
+  const vn = (i) => (nor
+    ? new THREE.Vector3().fromBufferAttribute(nor, i).transformDirection(mw).normalize()
+    : faceNormal.clone());
+  const n0 = vn(hit.face.a);
+  const n1 = vn(hit.face.b);
+  const n2 = vn(hit.face.c);
+
+  // 1) Боковая поверхность цилиндра/дуги: нормали радиальны, значит
+  // перпендикулярны оси; ось — общее направление векторных произведений нормалей.
+  const crosses = [
+    new THREE.Vector3().crossVectors(n0, n1),
+    new THREE.Vector3().crossVectors(n1, n2),
+    new THREE.Vector3().crossVectors(n2, n0),
+  ].filter((v) => v.lengthSq() > 1e-12);
+  if (crosses.length === 3) {
+    const axis = crosses[0].clone().normalize();
+    const consistent = crosses.every((v) => Math.abs(v.normalize().dot(axis)) > 0.98);
+    const radial = [n0, n1, n2].every((n) => Math.abs(n.dot(axis)) < 0.2);
+    if (consistent && radial) {
+      // В плоскости ⊥ оси вершины лежат на окружности радиуса R — описанная
+      // окружность проекций даёт точно её (вершины-то на цилиндре).
+      const proj = (p) => p.clone().addScaledVector(axis, -p.dot(axis));
+      const circle = circumcircle(proj(p0), proj(p1), proj(p2));
+      if (circle && circle.radius > 1e-6) {
+        // Центр оси на уровне тапа — туда ставим маркер, кольцо и подпись.
+        const center = circle.center.clone()
+          .addScaledVector(axis, hit.point.clone().sub(circle.center).dot(axis));
+        return { center, radius: circle.radius, normal: axis, point: hit.point.clone() };
+      }
+    }
+  }
+
+  // 2) Плоская грань-треугольник: центр = среднее вершин, радиус = среднее
+  // расстояние; берём только если грань плоская и вершины равноудалены
+  // от центра (допуск 5%).
+  const flat = [n0, n1, n2].every((n) => n.dot(faceNormal) > 0.98);
+  const c = p0.clone().add(p1).add(p2).multiplyScalar(1 / 3);
+  const ds = [p0.distanceTo(c), p1.distanceTo(c), p2.distanceTo(c)];
+  const mean = (ds[0] + ds[1] + ds[2]) / 3;
+  const spread = mean > 1e-9 ? (Math.max(...ds) - Math.min(...ds)) / mean : 1;
+  if (flat && mean > 1e-6 && spread <= 0.05) {
+    return { center: c, radius: mean, normal: faceNormal, point: hit.point.clone() };
+  }
+  return null;
+}
+
+/** Отзыв 36: показ результата «радиус по грани»: маркеры в центре и в точке
+ * тапа, кольцо радиуса R в плоскости ⊥ оси и подпись с результатом. */
+function applySurfaceRadius(result) {
+  clearMeasure();
+  measureState.surface = result;
+  measureState.dots = new THREE.Points(
+    new THREE.BufferGeometry().setFromPoints([result.center, result.point]),
+    new THREE.PointsMaterial({ color: MEASURE_COLOR, size: 12, sizeAttenuation: false, depthTest: false })
+  );
+  measureState.dots.renderOrder = 999;
+  measureGroup.add(measureState.dots);
+
+  const n = result.normal.clone().normalize();
+  const seed = Math.abs(n.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const e1 = seed.addScaledVector(n, -seed.dot(n)).normalize();
+  const e2 = new THREE.Vector3().crossVectors(n, e1).normalize();
+  const ringPoints = [];
+  for (let i = 0; i < 64; i += 1) {
+    const ang = (i / 64) * Math.PI * 2;
+    ringPoints.push(result.center.clone()
+      .addScaledVector(e1, Math.cos(ang) * result.radius)
+      .addScaledVector(e2, Math.sin(ang) * result.radius));
+  }
+  measureState.ring = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(ringPoints),
+    new THREE.LineBasicMaterial({ color: MEASURE_COLOR, depthTest: false, transparent: true })
+  );
+  measureState.ring.renderOrder = 999;
+  measureGroup.add(measureState.ring);
+
+  const txt = measureResultText();
+  measureState.label = makeMeasureLabel(txt);
+  measureState.label.position.copy(result.center);
+  measureGroup.add(measureState.label);
+  dom.measureInfo.textContent = txt;
+  renderer.render(scene, camera);
+}
+
 /** Перерисовать подсказку/подпись после смены языка (setTranslations). */
 function measureRefresh() {
   if (!measureState.on) return;
+  if (measureState.surface) {
+    // Отзыв 36: результат «радиус по грани» — просто перерисовываем подпись.
+    const txt = measureResultText();
+    dom.measureInfo.textContent = txt;
+    if (measureState.label) {
+      const position = measureState.label.position.clone();
+      disposeMeasureLabel();
+      measureState.label = makeMeasureLabel(txt);
+      measureState.label.position.copy(position);
+      measureGroup.add(measureState.label);
+    }
+    return;
+  }
   if (measureState.points.length === measureLimit()) {
     const txt = measureResultText();
     dom.measureInfo.textContent = txt;
@@ -1594,7 +1720,16 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   measureRaycaster.setFromCamera(ndc, camera);
   const hit = measureRaycaster.intersectObject(state.modelGroup, true)
     .find((h) => h.object.isMesh); // рёбра и точки измерителя не участвуют
-  if (hit) addMeasurePoint(hit.point);
+  if (hit) {
+    // Отзыв 36: «Радиус» — сначала пробуем определить радиус по самой грани
+    // под одним тапом; не вышло — запасной режим трёх точек (addMeasurePoint).
+    if (measureState.mode === 'radius' && measureState.points.length === 0) {
+      const result = surfaceRadiusFromHit(hit);
+      if (result) { applySurfaceRadius(result); return; }
+      if (measureState.surface) clearMeasure(); // прошлый результат — начинаем заново
+    }
+    addMeasurePoint(hit.point);
+  }
 });
 renderer.domElement.addEventListener('pointercancel', () => { measureDown = null; });
 
