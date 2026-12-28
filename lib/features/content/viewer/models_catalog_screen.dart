@@ -1,29 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../i18n/i18n.dart';
-import '../../../state/personalization_view_model.dart';
 import '../../../services/drive_models_catalog.dart';
-import '../../../services/model_name_overrides.dart';
+import '../../../services/model_favorites.dart';
 import '../../../widgets/app_backdrop.dart';
 import '../../../widgets/app_loader.dart';
-import '../../../widgets/glass_route.dart';
 
 import '../../../widgets/glass_pill.dart';
 import 'step_viewer_common.dart' show catalogErrorView;
 import 'step_viewer_screen.dart';
 import 'viewer_share_send.dart';
-
-/// Пароль на переименование 3D-моделей (отзыв 36): доступно только в
-/// режиме разработчика (devMode) и после ввода пароля, заданного при
-/// сборке через `--dart-define=MODELS_RENAME_PASSWORD=...`. Пустая
-/// строка — переименование недоступно.
-const String _modelsRenamePassword = String.fromEnvironment(
-  'MODELS_RENAME_PASSWORD',
-  defaultValue: '',
-);
 
 /// Каталог 3D-моделей с Google Drive.
 ///
@@ -142,6 +130,9 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
   /// Выбранная категория: null — «Все».
   String? _category;
 
+  /// Фильтр «Избранные»: показывать только отмеченные звёздочкой.
+  bool _favoritesOnly = false;
+
   late final TextEditingController _search = TextEditingController();
 
   /// Поиск с задержкой: раньше каждая буква перестраивала сетку из 329
@@ -171,8 +162,8 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
       _loading = true;
       _loadFailed = false;
     });
-    // Переименования читаем один раз — дальше они в памяти сервиса.
-    await ModelNameOverrides.load();
+    // Избранные читаем один раз — дальше они в памяти сервиса.
+    await ModelFavorites.load();
     final ok = await DriveModelsCatalog.load();
     if (!mounted) return;
     setState(() {
@@ -191,20 +182,25 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
-  /// Поиск и фильтр категории — по списку из ассета, без сетевых
-  /// запросов (как фильтр новостей: отзыв владельца 23.11, п.1).
+  /// Поиск, фильтр категории и фильтр «Избранные» — по списку из ассета,
+  /// без сетевых запросов. Избранные всегда идут первыми.
   List<DriveCatalogModel> get _filtered {
     final all = DriveModelsCatalog.items;
     final q = _query.trim().toLowerCase();
-    return [
-      for (final m in all)
-        if ((_category == null || m.category == _category) &&
-            (q.isEmpty ||
-                m.displayName.toLowerCase().contains(q) ||
-                m.fileName.toLowerCase().contains(q) ||
-                m.category.toLowerCase().contains(q)))
-          m,
-    ];
+    final favoritesFirst = <DriveCatalogModel>[];
+    final rest = <DriveCatalogModel>[];
+    for (final m in all) {
+      if (_category != null && m.category != _category) continue;
+      if (_favoritesOnly && !ModelFavorites.get(m.id)) continue;
+      if (q.isNotEmpty &&
+          !m.displayName.toLowerCase().contains(q) &&
+          !m.fileName.toLowerCase().contains(q) &&
+          !m.category.toLowerCase().contains(q)) {
+        continue;
+      }
+      (ModelFavorites.get(m.id) ? favoritesFirst : rest).add(m);
+    }
+    return [...favoritesFirst, ...rest];
   }
 
   @override
@@ -281,35 +277,51 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
             ),
           ),
         ),
-        // Категории: «Все» + подпапки из Drive-дерева. Горизонтальная
-        // лента, чтобы не съедать высоту сетки.
-        if (categories.isNotEmpty)
-          SizedBox(
-            height: 34,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
+        // Категории: «Все», фильтр «Избранные» (со счётчиком) +
+        // подпапки из Drive-дерева. Горизонтальная лента, чтобы не
+        // съедать высоту сетки.
+        SizedBox(
+          height: 34,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(tr('Все')),
+                  selected: _category == null && !_favoritesOnly,
+                  onSelected: (_) => setState(() {
+                    _category = null;
+                    _favoritesOnly = false;
+                  }),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  avatar: const Icon(Icons.star, size: 18),
+                  label: Text(
+                      '${tr('Избранные')} (${ModelFavorites.count})'),
+                  selected: _favoritesOnly,
+                  onSelected: (v) => setState(() => _favoritesOnly = v),
+                ),
+              ),
+              for (final c in categories)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(tr('Все')),
-                    selected: _category == null,
-                    onSelected: (_) => setState(() => _category = null),
+                    label: Text(c),
+                    selected: !_favoritesOnly && _category == c,
+                    onSelected: (_) => setState(() {
+                      _favoritesOnly = false;
+                      _category = c;
+                    }),
                   ),
                 ),
-                for (final c in categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(c),
-                      selected: _category == c,
-                      onSelected: (_) => setState(() => _category = c),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
+        ),
         Expanded(
           child: items.isEmpty
               ? Center(
@@ -373,10 +385,7 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
   Widget _card(DriveCatalogModel m, double tileW) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    // Отзыв 36: переименование — только в режиме разработчика.
-    final devMode =
-        Provider.of<PersonalizationViewModel?>(context, listen: true)?.devMode ??
-            false;
+    final favorite = ModelFavorites.get(m.id);
 
     return Material(
       color: cs.surfaceContainer,
@@ -415,10 +424,34 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                   )
                 else
                   _previewPlaceholder(cs),
-                // Меню карточки (отзыв 34): переименовать модель или
-                // отправить ссылку в мессенджер. Кнопка «⋮» в правом
-                // нижнем углу превью — не спорит с пометкой «общее
-                // превью» в правом верхнем углу.
+                // Звёздочка избранного (слева сверху превью): тап
+                // переключает отметку, карточка не открывается.
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Material(
+                    color: cs.surface.withValues(alpha: 0.85),
+                    shape: const CircleBorder(),
+                    child: Tooltip(
+                      message: tr('Избранное'),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _toggleFavorite(m),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            favorite ? Icons.star : Icons.star_border,
+                            size: 18,
+                            color: favorite ? cs.primary : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Меню карточки: отправить ссылку в мессенджер.
+                // Кнопка «⋮» в правом нижнем углу превью — не спорит с
+                // пометкой «общее превью» в правом верхнем углу.
                 Positioned(
                   right: 6,
                   bottom: 6,
@@ -431,8 +464,6 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                           size: 18, color: cs.onSurface),
                       onSelected: (v) {
                         switch (v) {
-                          case 'rename':
-                            _rename(m);
                           case 'share':
                             // Отправить модель в мессенджер ссылкой: файл не
                             // пересылаем, получатель откроет её в своём модуле
@@ -442,10 +473,6 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                         }
                       },
                       itemBuilder: (ctx) => [
-                        if (devMode)
-                          PopupMenuItem(
-                              value: 'rename',
-                              child: Text(tr('Переименовать'))),
                         PopupMenuItem(
                             value: 'share', child: Text(tr('Поделиться'))),
                       ],
@@ -520,89 +547,11 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
     );
   }
 
-  /// Переименование модели (отзыв 34, отзыв 36): диалог с полем,
-  /// предзаполненным текущим отображаемым именем. Пустое значение —
-  /// сброс к имени из каталога. Сохраняется в [ModelNameOverrides],
-  /// карточка перерисовывается.
-  ///
-  /// Отзыв 36: доступно только в режиме разработчика (devMode) и после
-  /// подтверждения паролем [_modelsRenamePassword]. Если пароль не
-  /// задан при сборке — переименование недоступно.
-  Future<void> _rename(DriveCatalogModel m) async {
-    final devMode =
-        Provider.of<PersonalizationViewModel?>(context, listen: false)?.devMode ??
-            false;
-    if (!devMode) return;
-    if (_modelsRenamePassword.isEmpty) {
-      _renameUnavailable(tr('Переименование доступно только разработчику'));
-      return;
-    }
-    final pwdCtrl = TextEditingController();
-    final password = await showGlassDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Режим разработчика')),
-        content: TextField(
-          controller: pwdCtrl,
-          autofocus: true,
-          obscureText: true,
-          decoration: InputDecoration(labelText: tr('Пароль')),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Отмена')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(pwdCtrl.text),
-            child: Text(tr('ОК')),
-          ),
-        ],
-      ),
-    );
-    pwdCtrl.dispose();
-    if (password == null || !mounted) return;
-    if (password != _modelsRenamePassword) {
-      _renameUnavailable(tr('Неверный пароль'));
-      return;
-    }
-    final ctrl = TextEditingController(text: m.displayName);
-    final value = await showGlassDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Переименовать модель')),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: tr('Название'),
-            hintText: tr('Пусто — вернуть исходное имя'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(tr('Отмена')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-            child: Text(tr('Сохранить')),
-          ),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (value == null || !mounted) return;
-    await ModelNameOverrides.set(m.id, value);
+  /// Переключение избранного модели: звёздочка на карточке, хранится в
+  /// [ModelFavorites] (SharedPreferences, ключ `model_favorite/<id>`).
+  Future<void> _toggleFavorite(DriveCatalogModel m) async {
+    await ModelFavorites.set(m.id, !ModelFavorites.get(m.id));
     if (mounted) setState(() {});
-  }
-
-  /// Сообщение о недоступности переименования (отзыв 36).
-  void _renameUnavailable(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Заглушка вместо превью: иконка 3D на фоне surfaceContainer (в

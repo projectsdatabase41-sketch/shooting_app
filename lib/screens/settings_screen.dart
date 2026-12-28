@@ -1104,6 +1104,10 @@ class _AccountSheetState extends State<_AccountSheet> {
   }
 }
 
+/// Пароль на включение режима разработчика: без него скрытый переключатель
+/// («Настройки» ×7) не включает dev-режим. Выключение паролем не защищено.
+const String _devModePassword = '961206';
+
 /// Заголовок "Настройки", который по 7 нажатиям открывает включение/
 /// выключение режима разработчика — намеренно не отдельный пункт меню,
 /// иначе сам факт его существования был бы на виду у всех (решение
@@ -1142,6 +1146,39 @@ class _HiddenDevModeToggleState extends State<_HiddenDevModeToggle> {
         ),
       );
       if (confirmed == true) personalization.disableDevMode();
+      return;
+    }
+
+    // Включение — только по паролю [_devModePassword]; пустой ввод
+    // и отмена ничего не делают.
+    final pwdCtrl = TextEditingController();
+    final password = await showGlassDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Режим разработчика')),
+        content: TextField(
+          controller: pwdCtrl,
+          autofocus: true,
+          obscureText: true,
+          decoration: InputDecoration(labelText: tr('Пароль')),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr('Отмена'))),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(pwdCtrl.text),
+              child: Text(tr('ОК'))),
+        ],
+      ),
+    );
+    pwdCtrl.dispose();
+    if (password == null || password.isEmpty || !mounted) return;
+    if (password != _devModePassword) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Неверный пароль'))),
+      );
       return;
     }
 
