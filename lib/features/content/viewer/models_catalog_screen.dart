@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../i18n/i18n.dart';
+import '../../../state/personalization_view_model.dart';
 import '../../../services/drive_models_catalog.dart';
 import '../../../services/model_name_overrides.dart';
 import '../../../widgets/app_backdrop.dart';
@@ -13,6 +15,15 @@ import '../../../widgets/glass_pill.dart';
 import 'step_viewer_common.dart' show catalogErrorView;
 import 'step_viewer_screen.dart';
 import 'viewer_share_send.dart';
+
+/// Пароль на переименование 3D-моделей (отзыв 36): доступно только в
+/// режиме разработчика (devMode) и после ввода пароля, заданного при
+/// сборке через `--dart-define=MODELS_RENAME_PASSWORD=...`. Пустая
+/// строка — переименование недоступно.
+const String _modelsRenamePassword = String.fromEnvironment(
+  'MODELS_RENAME_PASSWORD',
+  defaultValue: '',
+);
 
 /// Каталог 3D-моделей с Google Drive.
 ///
@@ -362,6 +373,10 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
   Widget _card(DriveCatalogModel m, double tileW) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    // Отзыв 36: переименование — только в режиме разработчика.
+    final devMode =
+        Provider.of<PersonalizationViewModel?>(context, listen: true)?.devMode ??
+            false;
 
     return Material(
       color: cs.surfaceContainer,
@@ -427,9 +442,10 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                         }
                       },
                       itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                            value: 'rename',
-                            child: Text(tr('Переименовать'))),
+                        if (devMode)
+                          PopupMenuItem(
+                              value: 'rename',
+                              child: Text(tr('Переименовать'))),
                         PopupMenuItem(
                             value: 'share', child: Text(tr('Поделиться'))),
                       ],
@@ -504,10 +520,53 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
     );
   }
 
-  /// Переименование модели (отзыв 34): диалог с полем, предзаполненным
-  /// текущим отображаемым именем. Пустое значение — сброс к имени из
-  /// каталога. Сохраняется в [ModelNameOverrides], карточка перерисовывается.
+  /// Переименование модели (отзыв 34, отзыв 36): диалог с полем,
+  /// предзаполненным текущим отображаемым именем. Пустое значение —
+  /// сброс к имени из каталога. Сохраняется в [ModelNameOverrides],
+  /// карточка перерисовывается.
+  ///
+  /// Отзыв 36: доступно только в режиме разработчика (devMode) и после
+  /// подтверждения паролем [_modelsRenamePassword]. Если пароль не
+  /// задан при сборке — переименование недоступно.
   Future<void> _rename(DriveCatalogModel m) async {
+    final devMode =
+        Provider.of<PersonalizationViewModel?>(context, listen: false)?.devMode ??
+            false;
+    if (!devMode) return;
+    if (_modelsRenamePassword.isEmpty) {
+      _renameUnavailable(tr('Переименование доступно только разработчику'));
+      return;
+    }
+    final pwdCtrl = TextEditingController();
+    final password = await showGlassDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Режим разработчика')),
+        content: TextField(
+          controller: pwdCtrl,
+          autofocus: true,
+          obscureText: true,
+          decoration: InputDecoration(labelText: tr('Пароль')),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr('Отмена')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(pwdCtrl.text),
+            child: Text(tr('ОК')),
+          ),
+        ],
+      ),
+    );
+    pwdCtrl.dispose();
+    if (password == null || !mounted) return;
+    if (password != _modelsRenamePassword) {
+      _renameUnavailable(tr('Неверный пароль'));
+      return;
+    }
     final ctrl = TextEditingController(text: m.displayName);
     final value = await showGlassDialog<String>(
       context: context,
@@ -537,6 +596,13 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
     if (value == null || !mounted) return;
     await ModelNameOverrides.set(m.id, value);
     if (mounted) setState(() {});
+  }
+
+  /// Сообщение о недоступности переименования (отзыв 36).
+  void _renameUnavailable(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Заглушка вместо превью: иконка 3D на фоне surfaceContainer (в
