@@ -283,14 +283,14 @@ class LiveChatSession {
   /// Пробует доставить сообщение напрямую. `true` — собеседник подтвердил;
   /// иначе вызывающий код обязан отправить через базу. Только обычный
   /// текст: вложения, правки и «позвать» идут как раньше.
-  Future<bool> trySend(ChatMessage m) async {
+  Future<bool> trySend(ChatMessage m, {String? wireText}) async {
     if (m.type != ChatMessageType.text || m.text == null || m.text!.length > _maxText) return false;
     if (!peerOnline) return false;
     final ack = Completer<bool>();
     _acks[m.clientMessageId] = ack;
     final sent = _emit('msg', {
       'client_message_id': m.clientMessageId,
-      'text': m.text,
+      'text': wireText ?? m.text,
       if (m.replyToClientMessageId != null) 'reply_to_client_message_id': m.replyToClientMessageId,
       if (m.replyToPreview != null) 'reply_to_preview': m.replyToPreview,
       'created_at': m.createdAt.toUtc().toIso8601String(),

@@ -94,11 +94,11 @@ class GroupLiveSession {
   /// Рассылает текст присутствующим сейчас участникам — лучшая попытка,
   /// не гарантия доставки (для этого есть обычная отправка через базу,
   /// которую вызывающий код всё равно делает). Ничего не блокирует.
-  void broadcastText(ChatMessage m) {
+  void broadcastText(ChatMessage m, {String? wireText}) {
     _client?.sendBroadcast('msg', {
       'client_message_id': m.clientMessageId,
       'sender_id': auth.userId,
-      'text': m.text,
+      'text': wireText ?? m.text,
       if (m.replyToClientMessageId != null) 'reply_to_client_message_id': m.replyToClientMessageId,
       if (m.replyToPreview != null) 'reply_to_preview': m.replyToPreview,
       'created_at': m.createdAt.toUtc().toIso8601String(),
