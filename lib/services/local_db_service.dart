@@ -834,6 +834,20 @@ CREATE TABLE IF NOT EXISTS chat_inbox_links (
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Scoped provider capabilities imported from a nexus-partner: link code.
+-- The buyer's mini-apps use them through MiniAppPartnerClient; they are not
+-- database credentials and cannot read provider tables directly.
+CREATE TABLE IF NOT EXISTS miniapp_partner_links (
+  provider_app_id TEXT PRIMARY KEY,
+  title           TEXT NOT NULL DEFAULT '',
+  url             TEXT NOT NULL,
+  anon_key        TEXT NOT NULL,
+  token           TEXT NOT NULL,
+  scopes          TEXT NOT NULL DEFAULT '[]',
+  label           TEXT NOT NULL DEFAULT '',
+  added_at        TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Отзыв 21: шаблоны отзывов к выстрелам (то же, что в local_schema.sql).
 CREATE TABLE IF NOT EXISTS shot_note_templates (
   id          TEXT PRIMARY KEY,

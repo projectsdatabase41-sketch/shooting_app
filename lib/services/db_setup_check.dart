@@ -55,6 +55,7 @@ class DbSetupCheck {
     'miniapps',
     'miniapp_installations', 'miniapp_cleanup_queue',
     'chat_inbox_grants', 'chat_inbox_messages',
+    'miniapp_partner_grants',
     'pc_hosts', 'pc_chats', 'pc_messages',
   ];
 

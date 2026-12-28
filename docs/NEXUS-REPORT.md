@@ -117,3 +117,13 @@
 - `AiService` (`lib/services/ai_service.dart`): в режиме ПК прокси встроенных ключей не используется, запрос идёт напрямую на `http://<пк>:11435/v1` с токеном шлюза и выбранной моделью.
 - Экран настроек ИИ APK: третий сегмент «ПК», поля URL/токен/модель и пояснение, что это режим A (без инструментов/памяти ПК; для инструментов — «Домашний ПК»).
 - Тесты: `test/ai_pc_mode_test.dart` — 2 теста (собственные адрес/токен/модель и возврат к своему ключу; неполный режим ПК не шлёт встроенные ключи на URL ПК), проходят. `flutter analyze` по изменённым файлам — только info.
+
+## Этап 7 — связка «поставщик — клиент» (SQL + сервис, 28.12.2026)
+
+- `sql/miniapp-partner.sql` (личная база поставщика; включён в общий установщик, часть 15): `miniapp_partner_grants` (SHA-256, scopes, active/revoked, last_used), RPC `miniapp_partner_issue_grant`, `miniapp_partner_revoke`, `miniapp_partner_check` (anon/authenticated, проверяет scope, возвращает owner_id/partner_app_id/scopes). RLS: владелец видит свои строки; anon таблицу не читает.
+- Инструкция для веб-ИИ поставщика: RPC должен быть `security definer`, сначала вызывать `miniapp_partner_check(p_token, 'scope')`, не строить динамический SQL и не отдавать оригинальные модели/креды принтера.
+- `lib/features/miniapps/mini_app_partner.dart`: `MiniAppPartnerLink` (код `nexus-partner:<base64url>` с проверкой https/scopes/токена), `MiniAppPartnerVault` (SQLite `miniapp_partner_links`), `MiniAppPartnerClient.call` (POST на RPC поставщика с `p_token`), `MiniAppPartnerAdmin` (issue/revoke/linkFor).
+- Документация: `docs/miniapps-partner.md`.
+- Проверки: SQL на временном PostgreSQL 16 (выдача/хеш, scope, неверный токен, RLS, отзыв); `test/mini_app_partner_test.dart` — 5 тестов, проходят.
+
+Не подключено к интерфейсу/мосту: `Nexus.partner` в JS-мосте и право `partners` в permissions, экран импорта/выдачи кода. Сейчас это фундамент для следующего шага.

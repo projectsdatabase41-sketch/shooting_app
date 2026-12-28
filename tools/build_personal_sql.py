@@ -46,6 +46,7 @@ PARTS = [
     ('12 home pc: pair the phone with the Nexus PC app, chats and task history', 'sql/home-pc.sql'),
     ('13 miniapp lifecycle: install registry + queue for physical cleanup', 'sql/miniapp-lifecycle.sql'),
     ('14 messenger personal inbox: write-only friend tokens + incoming messages', 'sql/chat-personal-inbox.sql'),
+    ('15 miniapp partner grants: scoped capability tokens for provider RPCs', 'sql/miniapp-partner.sql'),
 ]
 
 # Russian literals in code -> English; each must occur exactly once in puls_install.sql.
@@ -83,6 +84,7 @@ TABLES = [
     'miniapps',
     'miniapp_installations', 'miniapp_cleanup_queue',
     'chat_inbox_grants', 'chat_inbox_messages',
+    'miniapp_partner_grants',
     'pc_hosts', 'pc_chats', 'pc_messages',
 ]
 FUNCTIONS = [
@@ -95,6 +97,7 @@ FUNCTIONS = [
     'miniapps_touch',
     'miniapp_installations_touch', 'miniapp_request_delete', 'miniapp_cleanup_done',
     'chat_inbox_issue_grant', 'chat_inbox_revoke_grant', 'chat_inbox_send',
+    'miniapp_partner_issue_grant', 'miniapp_partner_revoke', 'miniapp_partner_check',
     'pc_messages_touch', 'pc_token_hash', 'pc_create_host', 'pc_claim_host', 'pc_poll', 'pc_reply',
 ]
 
