@@ -252,7 +252,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     GestureDetector(
                       onTap: () => setState(() => _graphMode = (_graphMode + 1) % 3),
                       child: SizedBox(
-                        height: 180,
+                        height: 220,
                         child: CustomPaint(
                           painter: _MultiModeChartPainter(
                             mode: _graphMode,
@@ -327,13 +327,17 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          // «Звезда» — радар из 6 лучей (отзыв: сводный профиль тренировки).
-          Text(tr('Звезда'), 
+          // Отзыв 36 (B, п.6): блок переименован («Профиль стрелка»), радар
+          // крупнее, подписи лучей — снаружи по кругу, значения — списком
+          // под радаром, текст внутри звезды не рисуется.
+          Text(tr('Профиль стрелка'),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           _buildStarCard(theme, cs, counting, widget.face),
-          if (notes.isNotEmpty) ...[
+          // Отзыв 36 (A, п.7): в подробном режиме блок «Отметки к выстрелам»
+          // не показываем — отметки уже в колонке «Отметка» таблиц серий.
+          if (notes.isNotEmpty && !_detailed) ...[
             Text(tr('Отметки к выстрелам'),
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700)),
@@ -781,7 +785,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       ),
       child: Column(children: [
         SizedBox(
-          height: 200,
+          height: 280,
           child: CustomPaint(
             painter: _StarRadarPainter(
               values: values.map((e) => e.value).toList(),
@@ -1183,86 +1187,109 @@ class _MultiModeChartPainter extends CustomPainter {
     }
   }
 
-  // ---- Режим 0: стабильность (как _SeriesStabilityPainter) ----
+  // ---- Режим 0: стабильность (очки выстрелов + СТП серий) ----
+  // Отзыв 36 (C, п.10): график перерисован — аккуратные оси с «круглыми»
+  // делениями (очки слева, мм справа, номер выстрела снизу), горизонтальная
+  // сетка, маркеры-точки, пунктир СТП серий ромбами, легенда сверху.
   void _paintStability(Canvas canvas, Size size) {
     final scores = [for (final s in counting) s.score as double];
-    final pr = size.width - _right;
-    final pb = size.height - _bottom;
-    final pw = (pr - _left).clamp(1.0, double.infinity);
-    final ph = (pb - _top).clamp(1.0, double.infinity);
-    final grid = Paint()
-      ..color = axisColor.withValues(alpha: 0.25)
-      ..strokeWidth = 1;
-    final axis = Paint()..color = axisColor..strokeWidth = 1.2;
+    const left = 42.0;
+    final right = size.width - 46;
+    const top = 34.0;
+    final bottom = size.height - 36;
+    final pw = (right - left).clamp(1.0, double.infinity);
+    final ph = (bottom - top).clamp(1.0, double.infinity);
 
-    var lo = 0.0, hi = 10.9;
+    final gridPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.7)
+      ..strokeWidth = 1.2;
+
+    // Шкала очков (слева): «круглые» деления с запасом по краям.
+    var lo = 0.0;
+    var hi = 10.9;
     if (scores.isNotEmpty) {
-      lo = 10.9;
-      hi = 0.0;
-      for (final v in scores) {
-        lo = math.min(lo, v);
-        hi = math.max(hi, v);
+      lo = scores.reduce(math.min);
+      hi = scores.reduce(math.max);
+      final pad = math.max(0.3, (hi - lo) * 0.2);
+      lo = math.max(0.0, lo - pad);
+      hi = math.min(10.9, hi + pad);
+      if (hi - lo < 1e-9) {
+        lo = math.max(0.0, lo - 0.5);
+        hi += 0.5;
       }
-      final pad = math.max(0.15, (hi - lo) * 0.15);
-      lo -= pad;
-      hi = math.min(hi, 10.9);
-      if (hi - lo < 1e-9) hi = lo + 1;
     }
+    final step = _niceStep((hi - lo) / 4);
+    lo = (lo / step).floor() * step;
+    hi = (hi / step).ceil() * step;
+    if (hi - lo < 1e-9) hi = lo + step;
+
+    // Шкала мм (справа): 0 внизу, максимум СТП серий наверху.
     var mMax = 0.1;
     for (final v in seriesMm) {
       mMax = math.max(mMax, v);
     }
-    mMax *= 1.15;
+    mMax *= 1.2;
 
     String f1(double v) => v.toStringAsFixed(1);
 
-    for (final t in [0.0, 0.5, 1.0]) {
-      final y = pb - ph * t;
-      canvas.drawLine(Offset(_left, y), Offset(pr, y), grid);
-      _text(canvas, f1(lo + (hi - lo) * t), Offset(_left - 6, y),
-          alignRight: true);
-      _text(canvas, t == 0 ? '0.0' : f1(mMax * t), Offset(pr + 6, y));
+    // Горизонтальная сетка + подписи делений: очки слева, мм справа.
+    final ticks = ((hi - lo) / step).round();
+    for (var i = 0; i <= ticks; i++) {
+      final v = lo + i * step;
+      final t = (v - lo) / (hi - lo);
+      final y = bottom - ph * t;
+      canvas.drawLine(Offset(left, y), Offset(right, y), gridPaint);
+      _text(canvas, f1(v), Offset(left - 6, y), alignRight: true);
+      _text(canvas, f1(mMax * t), Offset(right + 6, y));
     }
-    canvas.drawLine(Offset(_left, pb), Offset(pr, pb), axis);
-    canvas.drawLine(Offset(_left, _top), Offset(_left, pb), axis);
-    _text(canvas, tr('очки'), Offset(_left - 6, _top - 12), alignRight: true);
-    _text(canvas, tr('мм'), Offset(pr + 6, _top - 12));
+    // Оси.
+    canvas.drawLine(Offset(left, top), Offset(left, bottom), axisPaint);
+    canvas.drawLine(Offset(left, bottom), Offset(right, bottom), axisPaint);
+    _text(canvas, tr('очки'), Offset(left - 6, top - 14), alignRight: true);
+    _text(canvas, tr('мм'), Offset(right + 6, top - 14));
 
     if (scores.isEmpty) {
       _text(canvas, tr('Нет выстрелов'),
-          Offset((_left + pr) / 2, (_top + pb) / 2), centered: true);
+          Offset((left + right) / 2, (top + bottom) / 2), centered: true);
       return;
     }
 
     final n = scores.length;
-    final stepX = n <= 1 ? 0.0 : pw / (n - 1);
     double xOf(double ord) =>
-        n <= 1 ? _left + pw / 2 : _left + (ord - 1) * stepX;
-    double yOf(double v) => pb - ph * (v - lo) / (hi - lo);
-    double yMm(double v) => pb - ph * (v / mMax);
+        n <= 1 ? left + pw / 2 : left + (ord - 1) * pw / (n - 1);
+    double yOf(double v) => bottom - ph * (v - lo) / (hi - lo);
+    double yMm(double v) => bottom - ph * (v / mMax);
 
-    // СТП серий (правая ось).
-    final stpPath = Path();
-    for (var i = 0; i < seriesMm.length; i++) {
-      final x = xOf(seriesCenter[i]);
-      final y = yMm(seriesMm[i]);
-      if (i == 0) {
-        stpPath.moveTo(x, y);
-      } else {
-        stpPath.lineTo(x, y);
-      }
+    // СТП серий (правая ось, мм): пунктирная линия + ромбы-маркеры.
+    final stpLine = Paint()
+      ..color = stpColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    for (var i = 0; i + 1 < seriesMm.length; i++) {
+      _dashedLine(
+        canvas,
+        Offset(xOf(seriesCenter[i]), yMm(seriesMm[i])),
+        Offset(xOf(seriesCenter[i + 1]), yMm(seriesMm[i + 1])),
+        stpLine,
+      );
     }
-    canvas.drawPath(stpPath,
-        Paint()
-          ..color = stpColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5);
     for (var i = 0; i < seriesMm.length; i++) {
-      canvas.drawCircle(Offset(xOf(seriesCenter[i]), yMm(seriesMm[i])), 3,
-          Paint()..color = stpColor);
+      final p = Offset(xOf(seriesCenter[i]), yMm(seriesMm[i]));
+      canvas.drawPath(
+        Path()
+          ..moveTo(p.dx, p.dy - 4.5)
+          ..lineTo(p.dx + 4.5, p.dy)
+          ..lineTo(p.dx, p.dy + 4.5)
+          ..lineTo(p.dx - 4.5, p.dy)
+          ..close(),
+        Paint()..color = stpColor,
+      );
     }
 
-    // Очки выстрелов (левая ось).
+    // Очки выстрелов (левая ось): сплошная линия + точки-маркеры.
     final scorePath = Path();
     for (var i = 0; i < n; i++) {
       final x = xOf(i + 1);
@@ -1279,14 +1306,84 @@ class _MultiModeChartPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2);
     for (var i = 0; i < n; i++) {
-      canvas.drawCircle(Offset(xOf(i + 1), yOf(scores[i])), 2.5,
-          Paint()..color = scoreColor);
+      final p = Offset(xOf(i + 1), yOf(scores[i]));
+      canvas.drawCircle(p, 4.5, Paint()..color = scoreColor.withValues(alpha: 0.25));
+      canvas.drawCircle(p, 2.5, Paint()..color = scoreColor);
     }
 
-    _text(canvas, '1', Offset(_left, pb + 4));
-    _text(canvas, '$n', Offset(pr, pb + 4), alignRight: true);
+    // Номера выстрелов по оси X через «круглый» шаг, чтобы не слипались.
+    final xStep = math.max(1, (n / 8).ceil());
+    for (var i = 1; i <= n; i += xStep) {
+      _text(canvas, '$i', Offset(xOf(i.toDouble()), bottom + 6), centered: true);
+    }
+    if (n % xStep != 0) {
+      _text(canvas, '$n', Offset(xOf(n.toDouble()), bottom + 6), centered: true);
+    }
     _text(canvas, tr('номер выстрела'),
-        Offset((_left + pr) / 2, pb + 16), centered: true);
+        Offset((left + right) / 2, size.height - 8), centered: true);
+
+    // Легенда сверху: сплошная линия с точкой — очки, пунктир с ромбом — СТП.
+    final lx = _legendItem(canvas, left, 12, scoreColor, tr('Очки выстрела'),
+        circle: true);
+    _legendItem(canvas, lx + 18, 12, stpColor, tr('СТП серии, мм'), circle: false);
+  }
+
+  /// «Круглый» шаг шкалы: 1, 2, 5 × 10^k.
+  static double _niceStep(double raw) {
+    if (raw <= 0) return 1;
+    final pow = math.pow(10, (math.log(raw) / math.ln10).floor());
+    final m = raw / pow;
+    final nice = m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10;
+    return (nice * pow).toDouble();
+  }
+
+  /// Пунктирная линия между двумя точками.
+  void _dashedLine(Canvas canvas, Offset a, Offset b, Paint paint,
+      {double dash = 5, double gap = 4}) {
+    final len = (b - a).distance;
+    if (len < 1e-9) return;
+    final dir = (b - a) / len;
+    var t = 0.0;
+    while (t < len) {
+      final e = math.min(t + dash, len);
+      canvas.drawLine(a + dir * t, a + dir * e, paint);
+      t = e + gap;
+    }
+  }
+
+  /// Элемент легенды: образец линии с маркером + текст; возвращает x конца.
+  double _legendItem(Canvas canvas, double x, double y, Color color,
+      String text,
+      {required bool circle}) {
+    canvas.drawLine(
+      Offset(x, y),
+      Offset(x + 18, y),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    final p = Offset(x + 9, y);
+    if (circle) {
+      canvas.drawCircle(p, 3, Paint()..color = color);
+    } else {
+      canvas.drawPath(
+        Path()
+          ..moveTo(p.dx, p.dy - 4)
+          ..lineTo(p.dx + 4, p.dy)
+          ..lineTo(p.dx, p.dy + 4)
+          ..lineTo(p.dx - 4, p.dy)
+          ..close(),
+        Paint()..color = color,
+      );
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+          text: text, style: TextStyle(color: axisColor, fontSize: 10)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(x + 24, y - tp.height / 2));
+    return x + 24 + tp.width;
   }
 
   // ---- Режим 1: отклонения выстрелов ----
@@ -1507,8 +1604,13 @@ class _StarRadarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length != 6) return;
-    final c = Offset(size.width / 2, size.height / 2 - 10);
-    final radius = math.min(size.width, size.height) / 2 - 40;
+    final c = Offset(size.width / 2, size.height / 2);
+    // Отзыв 36 (B, п.6): радар крупнее; запас по ширине — под подписи лучей
+    // снаружи (боковые лучи уходят под углом ±30°, подписи — за вершиной).
+    final radius = math.min(
+      (size.width / 2 - 70) / 0.87,
+      size.height / 2 - 26,
+    );
     final gridPaint = Paint()
       ..color = axisColor.withValues(alpha: 0.2)
       ..style = PaintingStyle.stroke
@@ -1584,20 +1686,22 @@ class _StarRadarPainter extends CustomPainter {
       );
     }
 
-    // Подписи лучей (короткие).
+    // Подписи лучей — НАРУЖИ по кругу, у вершины каждого луча (отзыв 36,
+    // п.6): внутри звезды текст не рисуется. Выравнивание — по направлению
+    // луча: боковые подписи прижаты к вершине снаружи, верхняя — над ней,
+    // нижняя — под ней. Полные названия и значения — списком под радаром.
     final shortLabels = [
       tr('Средний'),
       tr('Стаб. рез.'),
       tr('Стаб. выстр.'),
-      tr('Лучш/худш'),
-      tr('СТП от centra'),
-      tr('Стаб. време'),
+      tr('Лучш./худш.'),
+      tr('Сдвиг СТП'),
+      tr('Стаб. времени'),
     ];
     for (var i = 0; i < 6; i++) {
       final angle = -math.pi / 2 + i * math.pi / 3;
-      final r = radius + 18;
-      final p = Offset(c.dx + r * math.cos(angle),
-          c.dy + r * math.sin(angle));
+      final dir = Offset(math.cos(angle), math.sin(angle));
+      final tip = c + dir * (radius + 8);
       final tp = TextPainter(
         text: TextSpan(
           text: shortLabels[i],
@@ -1605,7 +1709,17 @@ class _StarRadarPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(p.dx - tp.width / 2, p.dy - tp.height / 2));
+      final dx = dir.dx > 0.7
+          ? tip.dx
+          : dir.dx < -0.7
+              ? tip.dx - tp.width
+              : tip.dx - tp.width / 2;
+      final dy = dir.dy > 0.7
+          ? tip.dy
+          : dir.dy < -0.7
+              ? tip.dy - tp.height
+              : tip.dy - tp.height / 2;
+      tp.paint(canvas, Offset(dx, dy));
     }
   }
 
