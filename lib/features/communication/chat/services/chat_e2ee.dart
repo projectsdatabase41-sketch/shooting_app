@@ -300,6 +300,38 @@ class ChatE2ee {
     }
   }
 
+  /// Есть ли опубликованные ключи у ВСЕХ участников чата. Если кого-то нет —
+  /// шифровать нельзя: получатель не сможет расшифровать сообщение.
+  Future<bool> haveKeysForAll(ChatAuthService auth, List<String> memberUserIds) async {
+    try {
+      final token = await auth.ensureFreshToken();
+      if (token == null) return false;
+      final client = auth.clientFactory();
+      try {
+        final res = await client
+            .get(
+              Uri.parse('${auth.url}/rest/v1/chat_e2ee_keys').replace(
+                queryParameters: {
+                  'select': 'user_id',
+                  'user_id':
+                      'in.(${memberUserIds.map((u) => '"$u"').join(',')})',
+                },
+              ),
+              headers: _headers(auth, token),
+            )
+            .timeout(const Duration(seconds: 20));
+        if (res.statusCode >= 400) return false;
+        final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+        final have = <String>{for (final r in rows) '${(r as Map)['user_id']}'};
+        return memberUserIds.every(have.contains);
+      } finally {
+        client.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Ключ чата этого устройства: читает свой wrapped_key (самый свежий
   /// epoch) и разворачивает локальным приватным ключом. null — ключа для
   /// этого чата нет или он не читается.

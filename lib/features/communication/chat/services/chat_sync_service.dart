@@ -16,6 +16,7 @@ import 'chat_auth_service.dart';
 import '../../../../services/coach_link.dart';
 import 'chat_drive_service.dart';
 import 'chat_messages_repository.dart';
+import 'chat_e2ee.dart';
 import 'chat_settings.dart';
 import '../../../../services/group_live_session.dart';
 import '../../../../services/live_chat_session.dart';
@@ -443,14 +444,46 @@ class ChatSyncService {
     throw failure;
   }
 
+  /// E2EE: шифрует текст сообщения для отправки. Возвращает исходный текст,
+  /// если ключей всех участников ещё нет или что-то пошло не так — отправка
+  /// не должна ломаться.
+  Future<String?> _e2eeWire(ChatMessage message) async {
+    final text = message.text;
+    if (message.type != ChatMessageType.text || text == null || text.isEmpty) return text;
+    try {
+      final e2ee = ChatE2ee(auth.db);
+      await e2ee.publishKey(auth);
+      final c = repo.contactById(message.contactId);
+      final ids = <String>{auth.userId, message.contactId};
+      if (c != null && c.isGroup) {
+        for (final m in c.members) {
+          ids.add(m.id);
+        }
+      }
+      final list = ids.toList();
+      if (!await e2ee.haveKeysForAll(auth, list)) return text;
+      var key = await e2ee.chatKeyFor(auth, message.contactId);
+      if (key == null) {
+        await e2ee.ensureChatKey(auth, message.contactId, list);
+        key = await e2ee.chatKeyFor(auth, message.contactId);
+      }
+      if (key == null) return text;
+      return await ChatE2ee.encryptText(key, text);
+    } catch (_) {
+      return text;
+    }
+  }
+
   Future<void> _retryOnce(ChatMessage message) async {
     // Большое вложение (Google Drive) — путь на диске есть, а обычных
     // байт для Storage нет: своя ветка, см. `_retryLargeAttachment`.
     if (message.attachmentLocalPath != null && _attachmentTypes.contains(message.type)) {
       return _retryLargeAttachment(message);
     }
+    // E2EE: шифруем текст перед отправкой (если у всех участников есть ключи).
+    final wire = await _e2eeWire(message);
     final l = live;
-    if (l != null && l.contactId == message.contactId && await l.trySend(message)) return;
+    if (l != null && l.contactId == message.contactId && await l.trySend(message, wireText: wire)) return;
     // Вложение: сначала напрямую (P2P); не вышло — дальше обычная отправка через базу.
     if (l != null &&
         l.contactId == message.contactId &&
@@ -464,7 +497,7 @@ class ChatSyncService {
     // фото/файл так не передать).
     final gl = groupLive;
     if (gl != null && gl.groupId == message.contactId && message.type == ChatMessageType.text) {
-      gl.broadcastText(message);
+      gl.broadcastText(message, wireText: wire);
     }
     if (!ChatSettings.isConfigured) {
       repo.updateStatus(message.id, ChatMessageStatus.error);
@@ -544,7 +577,7 @@ class ChatSyncService {
             body: jsonEncode(_fanOut(message.contactId, {
               'client_message_id': message.clientMessageId,
               'sender_id': auth.userId,
-              'text': message.text,
+              'text': wire ?? message.text,
               'msg_type': message.type.name,
               if (attachmentPath != null) 'attachment_path': attachmentPath,
               if (message.attachmentName != null) 'attachment_name': message.attachmentName,
