@@ -278,7 +278,7 @@ class _StepViewerScreenState extends State<StepViewerScreen> {
     final content = Padding(
       padding: canPop
           ? EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + GlassHeader.height)
+              top: MediaQuery.paddingOf(context).top + GlassHeader.totalHeight)
           : EdgeInsets.zero,
       child: kIsWeb ? viewer : Offstage(offstage: _catalogOpen, child: viewer),
     );
@@ -302,7 +302,7 @@ class _StepViewerScreenState extends State<StepViewerScreen> {
       // вьюер со своей шапкой занимает весь экран целиком.
       appBar: canPop
           ? PreferredSize(
-              preferredSize: const Size.fromHeight(GlassHeader.height),
+              preferredSize: const Size.fromHeight(GlassHeader.totalHeight),
               child: GlassHeader(
                 title: Text(tr('3D-модель')),
                 actions: [if (kIsWeb)
