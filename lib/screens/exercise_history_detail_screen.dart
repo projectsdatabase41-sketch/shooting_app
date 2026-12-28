@@ -609,26 +609,17 @@ class _SingleShotScreen extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 16),
         children: [
           SingleShotInfo(shot: shot, face: face, colors: colors),
-          const SizedBox(height: 12),
-          Text(tr('Заметки'), style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 6),
-          if (notes.isEmpty)
-            Text(tr('Заметок к этому выстрелу нет'))
-          else
-            for (final n in notes)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('dd.MM HH:mm').format(n.createdAt.toLocal()),
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    Text(n.text),
-                  ],
+          const SizedBox(height: 16),
+          ShotNotesCard(
+            emptyText: tr('Заметок к этому выстрелу нет'),
+            notes: [
+              for (final n in notes)
+                (
+                  caption: DateFormat('dd.MM HH:mm').format(n.createdAt.toLocal()),
+                  text: n.text,
                 ),
-              ),
+            ],
+          ),
         ],
       ),
     );

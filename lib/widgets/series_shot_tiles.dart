@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../i18n/i18n.dart';
 import '../logic/scoring.dart';
@@ -98,7 +99,10 @@ class SeriesNotesBadge extends StatelessWidget {
   return (deg.round() % 360, arrows[((deg + 22.5) ~/ 45) % 8]);
 }
 
-/// Мишень выстрела, приближенная к месту попадания, и данные выстрела — как при стрельбе в тренировке.
+/// Мишень выстрела, приближенная к месту попадания, и данные выстрела —
+/// карточками (отзыв 36: «текст скучный, сделать расстановку»): очки крупно,
+/// пары «подпись — значение», единые отступы 16 и скругление 16, фон
+/// surfaceContainer как в других экранах. Логика и данные не менялись.
 class SingleShotInfo extends StatelessWidget {
   final Shot shot;
   final TargetFace face;
@@ -108,102 +112,227 @@ class SingleShotInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final dist = math.sqrt(shot.xMm * shot.xMm + shot.yMm * shot.yMm);
     // Отзыв 28 №7: направление — как в строке серии (повёрнутая стрелка
     // Icons.north) и по часам («N ч»), без emoji-стрелки и градусов.
     final hour = clockDirection(shot);
-    final cs = theme.colorScheme;
     final arrowAngle = math.atan2(shot.xMm, -shot.yMm);
     // Чем ближе выстрел к центру, тем сильнее приближение: мишень в окошке не остаётся мелкой.
     final visible = math.max(dist * 1.8, face.faceRadiusMm * 0.15);
     final zoom = (face.faceRadiusMm / visible).clamp(1.0, 8.0).toDouble();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      AspectRatio(
-        aspectRatio: 1,
-        child: Stack(children: [
-          Positioned.fill(
-            child: LayoutBuilder(builder: (context, c) {
-          // Отзыв 28.11: мишень центрируем, а не пробоину — зум подобран
-          // так, чтобы пробоина оставалась в кадре даже при отрыве.
-          const pan = Offset.zero;
-          return ClipRect(
-            child: CustomPaint(
-              painter: TargetPainter(
-                face: face,
-                colors: colors,
-                visibleShots: [shot],
-                selectedShot: shot,
-                currentSeriesNo: shot.seriesNo,
-                zoom: zoom,
-                pan: pan,
-              ),
+
+    Widget big(String value, {Color? color}) => Text(
+          value,
+          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: color),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _card(context,
+        clip: true,
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(children: [
+            Positioned.fill(
+              child: LayoutBuilder(builder: (context, c) {
+                // Отзыв 28.11: мишень центрируем, а не пробоину — зум подобран
+                // так, чтобы пробоина оставалась в кадре даже при отрыве.
+                const pan = Offset.zero;
+                return ClipRect(
+                  child: CustomPaint(
+                    painter: TargetPainter(
+                      face: face,
+                      colors: colors,
+                      visibleShots: [shot],
+                      selectedShot: shot,
+                      currentSeriesNo: shot.seriesNo,
+                      zoom: zoom,
+                      pan: pan,
+                    ),
+                  ),
+                );
+              }),
             ),
-          );
-        }),
-          ),
-          // Значение, координаты и направление — прямо на мишени (отзыв 30.11),
-          // чтобы не искать их в тексте под ней.
-          Positioned(
-            left: 8,
-            top: 8,
-            right: 8,
-            child: Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  shot.score.toStringAsFixed(1),
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Transform.rotate(
-                    angle: arrowAngle,
-                    child: Icon(Icons.north, size: 16, color: cs.primary),
+            // Значение, координаты и направление — прямо на мишени (отзыв 30.11),
+            // чтобы не искать их в тексте под ней.
+            Positioned(
+              left: 8,
+              top: 8,
+              right: 8,
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    tr('x {x} · y {y} · {h} ч', {
-                      'x': shot.xMm.toStringAsFixed(1),
-                      'y': shot.yMm.toStringAsFixed(1),
-                      'h': '$hour',
-                    }),
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  child: Text(
+                    shot.score.toStringAsFixed(1),
+                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
                   ),
-                ]),
-              ),
-            ]),
-          ),
-        ]),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Transform.rotate(
+                      angle: arrowAngle,
+                      child: Icon(Icons.north, size: 16, color: cs.primary),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tr('x {x} · y {y} · {h} ч', {
+                        'x': shot.xMm.toStringAsFixed(1),
+                        'y': shot.yMm.toStringAsFixed(1),
+                        'h': '$hour',
+                      }),
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ]),
+        ),
       ),
       const SizedBox(height: 16),
-      Text(tr('Результат: {p}', {'p': shot.score.toStringAsFixed(1)}), style: theme.textTheme.titleMedium),
-      const SizedBox(height: 4),
-      Text('x-y  ${shot.xMm.toStringAsFixed(2)} - ${shot.yMm.toStringAsFixed(2)} ${tr('мм')}', style: theme.textTheme.bodyMedium),
-      Text(tr('Отклонение от центра: {d} мм', {'d': dist.toStringAsFixed(2)}), style: theme.textTheme.bodyMedium),
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Transform.rotate(
-          angle: arrowAngle,
-          child: Icon(Icons.north, size: 16, color: cs.primary),
+      // Карточка «Результат»: очки крупно, ниже пары «подпись — значение».
+      _card(context,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _cardTitle(context, Icons.track_changes_rounded, tr('Результат')),
+            const SizedBox(height: 8),
+            big(shot.score.toStringAsFixed(1), color: cs.primary),
+            _pair(context, tr('Выстрел'), Text('№ ${shot.shotNumber}',
+                style: const TextStyle(fontWeight: FontWeight.w600))),
+            _pair(context, tr('Серия'), Text('${shot.seriesNo}',
+                style: const TextStyle(fontWeight: FontWeight.w600))),
+            _pair(
+              context,
+              tr('Время'),
+              Text(DateFormat('HH:mm').format(shot.time.toLocal()),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            _pair(
+              context,
+              tr('X / Y'),
+              Text(
+                tr('x {x} · y {y} мм', {
+                  'x': shot.xMm.toStringAsFixed(1),
+                  'y': shot.yMm.toStringAsFixed(1),
+                }),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ]),
         ),
-        const SizedBox(width: 6),
-        Text(tr('Направление: {h} ч', {'h': hour}),
-            style: theme.textTheme.bodyMedium),
-      ]),
+      ),
+      const SizedBox(height: 12),
+      // Карточка «Отклонение»: расстояние от центра крупно, направление стрелкой.
+      _card(context,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _cardTitle(context, Icons.radar_rounded, tr('Отклонение')),
+            const SizedBox(height: 8),
+            big(tr('{d} мм', {'d': dist.toStringAsFixed(1)})),
+            _pair(
+              context,
+              tr('Направление'),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Transform.rotate(
+                  angle: arrowAngle,
+                  child: Icon(Icons.north, size: 18, color: cs.primary),
+                ),
+                const SizedBox(width: 6),
+                Text(tr('{h} ч', {'h': '$hour'}),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
     ]);
+  }
+
+  /// Карточка экрана выстрела: surfaceContainer, скругление 16 (отзыв 36).
+  Widget _card(BuildContext context, {required Widget child, bool clip = false}) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainer,
+      clipBehavior: clip ? Clip.antiAlias : Clip.none,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: child,
+    );
+  }
+
+  /// Заголовок карточки: иконка + titleMedium bold (отзыв 36).
+  Widget _cardTitle(BuildContext context, IconData icon, String title) {
+    final theme = Theme.of(context);
+    return Row(children: [
+      Icon(icon, size: 20, color: theme.colorScheme.primary),
+      const SizedBox(width: 8),
+      Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+    ]);
+  }
+
+  /// Пара «подпись — значение» вместо сплошного абзаца (отзыв 36).
+  Widget _pair(BuildContext context, String label, Widget value) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        const SizedBox(width: 12),
+        Expanded(child: Align(alignment: Alignment.centerRight, child: value)),
+      ]),
+    );
+  }
+}
+
+/// Карточка заметок к одному выстрелу (отзыв 36): фон surfaceContainer,
+/// скругление 16, заголовок titleMedium bold с иконкой; каждая запись —
+/// подпись (дата/автор) над текстом, без сплошного абзаца.
+class ShotNotesCard extends StatelessWidget {
+  /// Пары «подпись — текст»: подпись — дата и/или автор, текст — содержание.
+  final List<({String caption, String text})> notes;
+  final String emptyText;
+
+  const ShotNotesCard({super.key, required this.notes, required this.emptyText});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Material(
+      color: cs.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.sticky_note_2_outlined, size: 20, color: cs.primary),
+            const SizedBox(width: 8),
+            Text(tr('Заметки'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 12),
+          if (notes.isEmpty)
+            Text(emptyText, style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant))
+          else
+            for (var i = 0; i < notes.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Text(notes[i].caption, style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 2),
+              Text(notes[i].text, style: theme.textTheme.bodyMedium),
+            ],
+        ]),
+      ),
+    );
   }
 }
 

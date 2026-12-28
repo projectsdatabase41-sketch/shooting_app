@@ -450,27 +450,19 @@ class _SingleShotScreen extends StatelessWidget {
             MediaQuery.paddingOf(context).top + GlassHeader.height + 8, 16, 16),
         children: [
           SingleShotInfo(shot: shot, face: face, colors: colors),
-          const SizedBox(height: 12),
-          Text(tr('Заметки'), style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 6),
-          if (notes.isEmpty)
-            Text(tr('Заметок к этому выстрелу нет'))
-          else
-            for (final n in notes)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+          const SizedBox(height: 16),
+          ShotNotesCard(
+            emptyText: tr('Заметок к этому выстрелу нет'),
+            notes: [
+              for (final n in notes)
+                (
+                  caption:
                       '${n['author_role'] == 'coach' ? 'Тренер' : 'Спортсмен'}: '
                       '${DateFormat('dd.MM HH:mm').format(DateTime.tryParse('${n['created_at']}')?.toLocal() ?? DateTime.now())}',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    Text('${n['text']}'),
-                  ],
+                  text: '${n['text']}',
                 ),
-              ),
+            ],
+          ),
         ],
       ),
     );
