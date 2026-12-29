@@ -55,6 +55,12 @@ class _HealthOverviewScreenState extends State<HealthOverviewScreen> {
     // Отзыв 34: бейдж непрочитанных напоминалок на плитке ниже.
     ReminderUnread.refreshAll(db, _reminders.list());
     _reload();
+    // Без этого обзор показывал только локальный кэш: записи, добавленные
+    // через ИИ/другое устройство в Supabase, оставались невидимыми до
+    // ручной синхронизации на отдельных экранах.
+    unawaited(PersonalHealthSync(db).pull().then((_) {
+      if (mounted) _reload();
+    }));
   }
 
   void _reload() {

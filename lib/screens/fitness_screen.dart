@@ -35,6 +35,11 @@ class _FitnessScreenState extends State<FitnessScreen> {
     super.initState();
     _repo = FitnessRepository(context.read<AppDataStore>().db);
     _reload();
+    // Изменения из личной базы (другое устройство, ИИ через Supabase)
+    // подтягиваются при открытии, а не только по ручному свайпу/меню.
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db).pull().then((_) {
+      if (mounted) _reload();
+    }));
   }
 
   /// Отзыв 21: ручная правка тренировки сразу уходит в личную базу (только
@@ -2291,4 +2296,3 @@ class _SparkPainter extends CustomPainter {
       oldDelegate.minV != minV ||
       oldDelegate.range != range;
 }
-

@@ -36,6 +36,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
     super.initState();
     _service = NutritionService(context.read<AppDataStore>().db);
     _reload();
+    // Открывая дневник, подтягиваем изменения из личной базы: записи,
+    // добавленные с другого устройства или ИИ через Supabase, не появятся,
+    // пока не сделать ручной pull. Ошибки сети не мешают локальному списку.
+    unawaited(PersonalHealthSync(context.read<AppDataStore>().db).pull().then((_) {
+      if (mounted) _reload();
+    }));
   }
 
   /// Отзыв 21: ручная правка питания сразу уходит в личную базу (своя
