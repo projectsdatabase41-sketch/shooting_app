@@ -3530,7 +3530,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                   mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _Bubble(
+                SelectionArea(
+                  child: _Bubble(
                   message: m,
                   prefs: widget.prefs,
                   senderName: _contact.isGroup &&
@@ -3553,6 +3554,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                   saved: _saved.contains(m.clientMessageId),
                   downloading: _downloading.contains(m.id),
                   highlight: _searchQuery,
+                  ),
                 ),
                 _reactionChips(m),
                 // Выбрано одно сообщение — панель реакций прямо под ним.
