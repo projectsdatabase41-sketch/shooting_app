@@ -1,4 +1,7 @@
 import 'dart:convert';
+import '../features/communication/chat/services/chat_e2ee.dart';
+import '../features/communication/chat/services/chat_auth_service.dart';
+import 'local_db_service.dart';
 import 'dart:typed_data';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -682,8 +685,22 @@ Future<void> showCallNotification(Map<String, dynamic> data) async {
 /// send-chat-push), чтобы вместо значка приложения показать фото
 /// отправителя с маленьким значком приложения в углу. Фото берём из
 /// локальных контактов — в push оно не влезает (лимит 4 КБ).
-Future<void> showMessageNotification(Map<String, dynamic> data) async {
+Future<void> showMessageNotification(Map<String, dynamic> data, {ChatAuthService? auth}) async {
   final contactId = '${data['contact_id'] ?? ''}';
+    // E2EE (отзыв 29.12): пуш может прийти с шифртекстом enc:v1: — расшифровываем
+    // на устройстве ключом чата (chat_key под каноническим chat_id лички).
+    var pushBody = '${data['body'] ?? ''}';
+    if (auth != null && pushBody.startsWith('enc:v1:') && contactId.isNotEmpty) {
+      try {
+        final ids = [auth.userId, contactId]..sort();
+        final chatId = 'd:${ids[0]}:${ids[1]}';
+        final key = await ChatE2ee(auth.db).chatKeyFor(auth, chatId);
+        if (key != null) {
+          final plain = await ChatE2ee.decryptText(key, pushBody);
+          if (plain != null) pushBody = plain;
+        }
+      } catch (_) {}
+    }
   if (await _isMuted(contactId)) return;
   Uint8List? icon;
   try {
@@ -695,7 +712,7 @@ Future<void> showMessageNotification(Map<String, dynamic> data) async {
     contactId.hashCode &
         0x3fffffff, // одно уведомление на собеседника, новые его обновляют
     '${data['title'] ?? 'Сообщение'}',
-    _friendlyPushBody('${data['body'] ?? ''}'),
+    _friendlyPushBody(pushBody),
     NotificationDetails(
       android: AndroidNotificationDetails(
         PushService.messageChannelId,
@@ -814,7 +831,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     await showCallNotification(message.data);
   } else if (type == 'msg') {
     await _initLocalNotifications();
-    await showMessageNotification(message.data);
+    ChatAuthService? chatAuth;
+    try {
+      final db = LocalDbService();
+      await db.open();
+      chatAuth = ChatAuthService(db);
+    } catch (_) {}
+    await showMessageNotification(message.data, auth: chatAuth);
   } else if (type == 'msg_delete') {
     // Сообщение удалили — убрать уведомление с его текстом.
     await _initLocalNotifications();
