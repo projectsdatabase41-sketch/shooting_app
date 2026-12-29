@@ -61,11 +61,41 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       body: Padding(
         padding: EdgeInsets.only(
             top: MediaQuery.paddingOf(context).top + GlassHeader.height),
-        child: PdfViewer.data(
-          widget.bytes,
-          sourceName: widget.fileName,
-          controller: _controller,
-          params: PdfViewerParams(onPageChanged: (page) => setState(() => _page = page)),
+        child: Stack(
+          children: [
+            PdfViewer.data(
+              widget.bytes,
+              sourceName: widget.fileName,
+              controller: _controller,
+              params: PdfViewerParams(
+                onPageChanged: (page) => setState(() => _page = page),
+                // Отзыв 29.12: колесо мыши листало слишком медленно
+                // (по умолчанию 0.2) — ускоряем в 10 раз.
+                scrollByMouseWheel: 2.0,
+              ),
+            ),
+            // Боковой слайдер для быстрого перехода по страницам.
+            if (_controller.isReady && _controller.pageCount > 1)
+              Positioned(
+                right: 0,
+                top: 70,
+                bottom: 70,
+                child: RotatedBox(
+                  quarterTurns: 3,
+                  child: SizedBox(
+                    width: 150,
+                    child: Slider(
+                      value: (_page ?? 1).clamp(1, _controller.pageCount).toDouble(),
+                      min: 1,
+                      max: _controller.pageCount.toDouble(),
+                      divisions: _controller.pageCount - 1,
+                      onChanged: (v) =>
+                          _controller.goToPage(pageNumber: v.round()),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
