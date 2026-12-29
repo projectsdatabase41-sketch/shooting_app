@@ -1254,17 +1254,62 @@ class _SeriesShotsPainter extends CustomPainter {
     for (final s in shots) {
       far = math.max(far, math.max(s.xMm.abs(), s.yMm.abs()));
     }
-    final scale = (size.shortestSide / 2 - 8) / far;
-    for (var i = 0; i < shots.length; i++) {
-      final s = shots[i];
-      final off = c + Offset(s.xMm * scale, -s.yMm * scale);
-      final last = i == shots.length - 1;
-      canvas.drawCircle(off, 4.5, Paint()..color = const Color(0xFF120D18));
-      canvas.drawCircle(off, 3.2, Paint()..color = last ? color : color.withValues(alpha: 0.75));
+    final scale = (size.shortestSide / 2 - 16) / far;
+    final offs = [
+      for (final s in shots) c + Offset(s.xMm * scale, -s.yMm * scale)
+    ];
+    // Линия последовательности выстрелов (откуда → куда идёт следующий).
+    final path = Path()..moveTo(offs.first.dx, offs.first.dy);
+    for (var i = 1; i < offs.length; i++) {
+      path.lineTo(offs[i].dx, offs[i].dy);
     }
-    final cross = Paint()..color = axis..strokeWidth = 1;
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1);
+    for (var i = 0; i < offs.length; i++) {
+      final off = offs[i];
+      final last = i == offs.length - 1;
+      canvas.drawCircle(off, 5.5, Paint()..color = const Color(0xFF120D18));
+      canvas.drawCircle(off, 4.0, Paint()..color = last ? color : color.withValues(alpha: 0.8));
+      // Номер выстрела в серии.
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1}',
+            style: TextStyle(
+                color: last ? Colors.white : color,
+                fontSize: 8,
+                fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, off + Offset(5, -12));
+    }
+    final cross = Paint()
+      ..color = axis
+      ..strokeWidth = 1;
     canvas.drawLine(c - const Offset(4, 0), c + const Offset(4, 0), cross);
     canvas.drawLine(c - const Offset(0, 4), c + const Offset(0, 4), cross);
+    // Линейка масштаба: 0.1 мм (если вышло совсем мелко — 0.5 мм).
+    var rulerMm = 0.1;
+    if (rulerMm * scale < 6) rulerMm = 0.5;
+    final len = rulerMm * scale;
+    final y = size.height - 6;
+    final x0 = 6.0;
+    final rp = Paint()
+      ..color = axis
+      ..strokeWidth = 1.2;
+    canvas.drawLine(Offset(x0, y), Offset(x0 + len, y), rp);
+    canvas.drawLine(Offset(x0, y - 3), Offset(x0, y + 3), rp);
+    canvas.drawLine(Offset(x0 + len, y - 3), Offset(x0 + len, y + 3), rp);
+    final sp = TextPainter(
+      text: TextSpan(
+          text: rulerMm == 0.1 ? '0.1 мм' : '0.5 мм',
+          style: TextStyle(color: axis, fontSize: 7)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    sp.paint(canvas, Offset(x0, y - 10));
   }
 
   @override
