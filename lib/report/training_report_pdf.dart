@@ -231,13 +231,13 @@ Future<Uint8List> buildTrainingReportPdf({
       viewY = (minY + maxY) / 2;
       final span = math.max(maxX - minX, maxY - minY);
       halfView = seriesZoom
-          ? math.max(span * 1.5, 12)
-          : math.max(span * 1.2, 15);
+          ? math.max(span * 0.9, 6)
+          : math.max(span * 0.8, 5);
     }
 
     const paper = PdfColor.fromInt(0xFFB0BEC5);
     const bullseye = PdfColor.fromInt(0xFF1A1A1A);
-    const ringLine = PdfColor.fromInt(0xFF37474F);
+    const ringLine = PdfColor.fromInt(0xFFEDEDED); // белые габариты — контраст на тёмном фоне
     const ipscLine = PdfColor.fromInt(0xFF6B4F35);
     const ipscOuter = PdfColor.fromInt(0xFFB98F5E);
     const ipscD = PdfColor.fromInt(0xFFB98F5E);
