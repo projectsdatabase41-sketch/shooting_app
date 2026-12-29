@@ -4,6 +4,7 @@ import '../widgets/app_backdrop.dart';
 import '../logic/friendly_error.dart';
 import 'db_check_screen.dart';
 import 'db_export_screen.dart';
+import 'local_base_help_screen.dart';
 import '../services/chat_auth_service.dart';
 import '../services/chat_messages_repository.dart';
 import '../services/chat_sync_service.dart';
@@ -13,7 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../logic/copy_text.dart';
 import '../services/supabase_auth_service.dart';
-import '../services/supabase_service.dart' show SupabaseSyncService, NotSignedInException;
+import '../services/supabase_service.dart'
+    show SupabaseSyncService, NotSignedInException;
 import '../state/app_data_store.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/section_header.dart';
@@ -48,149 +50,167 @@ class _SettingsDataScreenState extends State<SettingsDataScreen> {
                 .titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600)),
       ),
-      body: AppBackdrop(kind: 'settings', child: ListView(
-        padding: EdgeInsets.fromLTRB(0, topInset + GlassHeader.height, 0, 32),
-        children: [
-          ListTile(
-            leading: const Icon(Icons.fact_check_outlined),
-            title: Text(tr('Проверка базы')),
-            subtitle: Text(tr('Всё ли создано в вашей базе')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbCheckScreen())),
-          ),
-          ListTile(
-            leading: const Icon(Icons.backup_outlined),
-            title: Text(tr('Экспорт и удаление базы')),
-            subtitle: Text(tr('Скачать свою базу (.nexus.zip) или удалить пространства')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DbExportScreen())),
-          ),
-          const Divider(height: 24),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SectionHeader(title: tr('Хранение на устройстве')),
-          ),
-          ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: Text(tr('Хранить тренировок')),
-            subtitle: Text(tr(
-                'Старые синхронизированные тренировки сверх лимита удаляются с устройства. В облаке они остаются.')),
-            trailing: DropdownButton<int>(
-              value: store.storageKeepCount,
-              items: [
-                DropdownMenuItem(value: 50, child: Text('50')),
-                DropdownMenuItem(value: 100, child: Text('100')),
-                DropdownMenuItem(value: 200, child: Text('200')),
-                DropdownMenuItem(value: 500, child: Text('500')),
-                DropdownMenuItem(value: 1000000, child: Text(tr('все'))),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                store.setStorageKeepCount(v);
-                setState(() {});
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.cleaning_services_outlined),
-              label: Text(tr('Применить лимит сейчас')),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(tr('Удалить старые тренировки?')),
-                    content: Text(tr(
-                        'С устройства будут удалены синхронизированные тренировки старше лимита. Активные и ещё не отправленные в облако не трогаются. Сначала сделайте экспорт, если не уверены.')),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: Text(tr('Отмена'))),
-                      FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(tr('Удалить'))),
-                    ],
-                  ),
-                );
-                if (ok != true) return;
-                final removed = store.enforceStorageLimit();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(tr('Удалено тренировок: {n}', {'n': removed}))));
-                setState(() {});
-              },
-            ),
-          ),
-          const Divider(height: 24),
-          // Подключение своей базы Supabase — здесь же, где синхронизация.
-          const AccountTile(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SectionHeader(title: tr('Синхронизация')),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Разделено на "из" и "в" (решение пользователя): раньше
-                // одна кнопка делала оба разом, и новую тренировку на
-                // телефоне нельзя было ТОЛЬКО подтянуть с сервера, не
-                // отправив заодно локальные.
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+      body: AppBackdrop(
+          kind: 'settings',
+          child: ListView(
+            padding:
+                EdgeInsets.fromLTRB(0, topInset + GlassHeader.height, 0, 32),
+            children: [
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: Text(tr('Проверка базы')),
+                subtitle: Text(tr('Всё ли создано в вашей базе')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DbCheckScreen())),
+              ),
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: Text(tr('Экспорт и удаление базы')),
+                subtitle: Text(tr(
+                    'Скачать свою базу (.nexus.zip) или удалить пространства')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DbExportScreen())),
+              ),
+              ListTile(
+                leading: const Icon(Icons.computer_outlined),
+                title: Text(tr('Локальная база на ПК')),
+                subtitle: Text(tr(
+                    'Инструкция: как поднять базу в Docker и подключить телефон')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const LocalBaseHelpScreen())),
+              ),
+              const Divider(height: 24),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SectionHeader(title: tr('Хранение на устройстве')),
+              ),
+              ListTile(
+                leading: const Icon(Icons.storage_outlined),
+                title: Text(tr('Хранить тренировок')),
+                subtitle: Text(tr(
+                    'Старые синхронизированные тренировки сверх лимита удаляются с устройства. В облаке они остаются.')),
+                trailing: DropdownButton<int>(
+                  value: store.storageKeepCount,
+                  items: [
+                    DropdownMenuItem(value: 50, child: Text('50')),
+                    DropdownMenuItem(value: 100, child: Text('100')),
+                    DropdownMenuItem(value: 200, child: Text('200')),
+                    DropdownMenuItem(value: 500, child: Text('500')),
+                    DropdownMenuItem(value: 1000000, child: Text(tr('все'))),
+                  ],
+                  onChanged: (v) {
+                    if (v == null) return;
+                    store.setStorageKeepCount(v);
+                    setState(() {});
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                  label: Text(tr('Применить лимит сейчас')),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text(tr('Удалить старые тренировки?')),
+                        content: Text(tr(
+                            'С устройства будут удалены синхронизированные тренировки старше лимита. Активные и ещё не отправленные в облако не трогаются. Сначала сделайте экспорт, если не уверены.')),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: Text(tr('Отмена'))),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: Text(tr('Удалить'))),
+                        ],
+                      ),
+                    );
+                    if (ok != true) return;
+                    final removed = store.enforceStorageLimit();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(
+                            tr('Удалено тренировок: {n}', {'n': removed}))));
+                    setState(() {});
+                  },
+                ),
+              ),
+              const Divider(height: 24),
+              // Подключение своей базы Supabase — здесь же, где синхронизация.
+              const AccountTile(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SectionHeader(title: tr('Синхронизация')),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _syncing ? null : () => _pullNow(context),
-                      icon: _syncing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.cloud_download_outlined),
-                      label: Text(tr('Загрузить из облака')),
+                    // Разделено на "из" и "в" (решение пользователя): раньше
+                    // одна кнопка делала оба разом, и новую тренировку на
+                    // телефоне нельзя было ТОЛЬКО подтянуть с сервера, не
+                    // отправив заодно локальные.
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _syncing ? null : () => _pullNow(context),
+                          icon: _syncing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.cloud_download_outlined),
+                          label: Text(tr('Загрузить из облака')),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _syncing ? null : () => _pushNow(context),
+                          icon: _syncing
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.cloud_upload_outlined),
+                          label: Text(tr('Отправить в облако')),
+                        ),
+                      ],
                     ),
-                    FilledButton.icon(
-                      onPressed: _syncing ? null : () => _pushNow(context),
-                      icon: _syncing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.cloud_upload_outlined),
-                      label: Text(tr('Отправить в облако')),
+                    const SizedBox(height: 8),
+                    // На случай, когда "Загрузить из облака" пишет "ничего
+                    // нового", а списки на телефоне пустые — обычно значит,
+                    // что нужные записи локально помечены удалёнными/скрытыми
+                    // и из-за этого не считаются новыми при обычной сверке.
+                    // Снимает эти отметки и подтягивает всё, чего не хватает.
+                    TextButton.icon(
+                      onPressed: _syncing ? null : () => _forceRecover(context),
+                      icon: const Icon(Icons.restore_outlined),
+                      label: Text(tr('Восстановить всё из облака')),
                     ),
+                    if (_syncMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(_syncMessage!,
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 8),
-                // На случай, когда "Загрузить из облака" пишет "ничего
-                // нового", а списки на телефоне пустые — обычно значит,
-                // что нужные записи локально помечены удалёнными/скрытыми
-                // и из-за этого не считаются новыми при обычной сверке.
-                // Снимает эти отметки и подтягивает всё, чего не хватает.
-                TextButton.icon(
-                  onPressed: _syncing ? null : () => _forceRecover(context),
-                  icon: const Icon(Icons.restore_outlined),
-                  label: Text(tr('Восстановить всё из облака')),
-                ),
-                if (_syncMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_syncMessage!,
-                      style: Theme.of(context).textTheme.bodySmall),
-                ],
+              ),
+              // Тренер не ведёт свои тренировки и никому не передаёт свои
+              // данные — токен доступа тренерам нужен только спортсмену.
+              if (store.isAthlete) ...[
+                const Divider(height: 24),
+                const ShareTokensSection(),
               ],
-            ),
-          ),
-          // Тренер не ведёт свои тренировки и никому не передаёт свои
-          // данные — токен доступа тренерам нужен только спортсмену.
-          if (store.isAthlete) ...[
-            const Divider(height: 24),
-            const ShareTokensSection(),
-          ],
-        ],
-      )),
+            ],
+          )),
     );
   }
 
@@ -252,7 +272,11 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
   CoachLink _link(AppDataStore store) {
     final chatAuth = ChatAuthService(store.db);
     final repo = ChatMessagesRepository(store.db);
-    return CoachLink(db: store.db, auth: chatAuth, repo: repo, sync: ChatSyncService(chatAuth, repo));
+    return CoachLink(
+        db: store.db,
+        auth: chatAuth,
+        repo: repo,
+        sync: ChatSyncService(chatAuth, repo));
   }
 
   void _loadPending() {
@@ -274,7 +298,8 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
       await _refresh();
       if (!mounted) return;
       if (n == 0) {
-        setState(() => _error = tr('Доступ не выдан: войдите в свою базу (Настройки → Данные и синхронизация → Учётная запись) и повторите'));
+        setState(() => _error = tr(
+            'Доступ не выдан: войдите в свою базу (Настройки → Данные и синхронизация → Учётная запись) и повторите'));
       }
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -355,7 +380,8 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
       'task_series_notes',
     };
 
-    return showGlassDialog<({String label, String policy, List<String> tables})>(
+    return showGlassDialog<
+        ({String label, String policy, List<String> tables})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) {
@@ -467,7 +493,9 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
     if (!_auth.isSignedIn) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('Сначала войдите в базу Supabase — токен проверяется на сервере, без неё выдавать его некому.'))),
+        SnackBar(
+            content: Text(tr(
+                'Сначала войдите в базу Supabase — токен проверяется на сервере, без неё выдавать его некому.'))),
       );
       return;
     }
@@ -593,7 +621,8 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
                           ..showSnackBar(SnackBar(
                               content: Text(ok
                                   ? tr('Токен скопирован')
-                                  : tr('Не удалось скопировать — выделите текст вручную'))));
+                                  : tr(
+                                      'Не удалось скопировать — выделите текст вручную'))));
                       },
                       icon: const Icon(Icons.copy, size: 16),
                       label: Text(tr('Скопировать токен')),
@@ -604,13 +633,13 @@ class _ShareTokensSectionState extends State<ShareTokensSection> {
             ),
           ),
         if (ModulesSettings.isOn(store.db, AppModule.messenger))
-        ListTile(
-          leading: const Icon(Icons.how_to_reg_outlined),
-          title: Text(tr('Добавить тренера')),
-          subtitle: Text(tr('Подключение тренера через мессенджер')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => addCoachViaMessenger(context, store),
-        ),
+          ListTile(
+            leading: const Icon(Icons.how_to_reg_outlined),
+            title: Text(tr('Добавить тренера')),
+            subtitle: Text(tr('Подключение тренера через мессенджер')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => addCoachViaMessenger(context, store),
+          ),
         for (final p in _pending)
           ListTile(
             leading: const Icon(Icons.hourglass_top),
