@@ -106,7 +106,6 @@ Future<Uint8List> buildTrainingReportPdf({
 
   final counting = layout.countingShots.toList();
   final st = _stats(counting);
-  final maxTotal = counting.length * 10.9;
   final series = layout.series;
   final exName = exercise.shownName;
   final who = athlete.trim();
@@ -213,16 +212,13 @@ Future<Uint8List> buildTrainingReportPdf({
     final rings = face.ringRadiiMm;
     final stp = stpOf(list);
 
-    // Видимая область: bbox пробоин с полем 50% bbox с каждой стороны.
-    // Для квадратного холста берём больший из двух размеров, чтобы не
-    // искажать круги. Один выстрел показывает область ±2.5 мм.
+    // Видимая область: центр bbox пробоин, полукадр halfView мм.
+    // Отзыв 42: зум заметно слабее — поле шире, чтобы вокруг кучки была
+    // видна часть мишени, а пробоины не были огромными: для серии
+    // halfView = max(span*1.5, 12 мм), для главной — max(span*1.2, 15 мм).
     var viewX = 0.0, viewY = 0.0;
     var halfView = face.faceRadiusMm;
-    if (list.length == 1) {
-      viewX = list.single.xMm;
-      viewY = list.single.yMm;
-      halfView = seriesZoom ? 4 : 2.5;
-    } else if (list.length > 1) {
+    if (list.isNotEmpty) {
       var minX = list.first.xMm, maxX = minX;
       var minY = list.first.yMm, maxY = minY;
       for (final s in list.skip(1)) {
@@ -231,22 +227,12 @@ Future<Uint8List> buildTrainingReportPdf({
         minY = math.min(minY, s.yMm);
         maxY = math.max(maxY, s.yMm);
       }
-      // Отзыв 36: для мишени серии зум мягче — поле ~60% bbox с каждой
-      // стороны (итог ~2.2×span), минимум 4 мм, чтобы была видна часть
-      // мишени вокруг группы; для главной мишени — прежнее поле 50%.
-      final pad = seriesZoom ? 0.6 : 0.5;
-      final left = minX - (maxX - minX) * pad;
-      final right = maxX + (maxX - minX) * pad;
-      final bottom = minY - (maxY - minY) * pad;
-      final top = maxY + (maxY - minY) * pad;
-      viewX = (left + right) / 2;
-      viewY = (bottom + top) / 2;
-      halfView = math.max((right - left) / 2, (top - bottom) / 2);
-      if (seriesZoom) {
-        if (halfView < 4) halfView = 4;
-      } else if (halfView == 0) {
-        halfView = 2.5;
-      }
+      viewX = (minX + maxX) / 2;
+      viewY = (minY + maxY) / 2;
+      final span = math.max(maxX - minX, maxY - minY);
+      halfView = seriesZoom
+          ? math.max(span * 1.5, 12)
+          : math.max(span * 1.2, 15);
     }
 
     const paper = PdfColor.fromInt(0xFFB0BEC5);
@@ -377,8 +363,10 @@ Future<Uint8List> buildTrainingReportPdf({
         }
 
         // Реальный калибр мишени; для IPSC с caliberMm = 0 оставляем
-        // минимальный видимый кружок.
-        final holeRadius = math.max(1.2, face.caliberRadiusMm * sc);
+        // минимальный видимый кружок. Отзыв 42: калибр не раздувать —
+        // ограничить сверху, чтобы пробоины не были огромными.
+        final holeRadius =
+            math.min(math.max(1.2, face.caliberRadiusMm * sc), 4.5);
         for (final s in list) {
           canvas
             ..setFillColor(_gold)
@@ -756,18 +744,18 @@ Future<Uint8List> buildTrainingReportPdf({
 
   // ---------------- таблицы ----------------
   pw.Widget cell(String t,
-      {bool head = false, bool bold = false, PdfColor? color}) => pw.Padding(
+      {bool head = false, bool bold = false, PdfColor? color, double? fontSize}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
         child: pw.Text(t,
             style: pw.TextStyle(
-                fontSize: head ? 6.8 : 7.8,
+                fontSize: fontSize ?? (head ? 6.8 : 7.8),
                 fontWeight:
                     head || bold ? pw.FontWeight.bold : pw.FontWeight.normal,
                 color: color ?? (head ? _gold : _ink))),
       );
-  pw.TableRow row(List<String> cells, {bool head = false}) => pw.TableRow(
+  pw.TableRow row(List<String> cells, {bool head = false, double? fontSize}) => pw.TableRow(
         decoration: head ? const pw.BoxDecoration(color: _panel2) : null,
-        children: [for (final c in cells) cell(c, head: head)],
+        children: [for (final c in cells) cell(c, head: head, fontSize: fontSize)],
       );
   pw.TableRow rowW(List<pw.Widget> cells, {bool head = false}) => pw.TableRow(
         decoration: head ? const pw.BoxDecoration(color: _panel2) : null,
@@ -776,26 +764,36 @@ Future<Uint8List> buildTrainingReportPdf({
 
   /// Протокол выстрелов: № | очки со стрелкой направления | X / Y.
   /// Узкая таблица — справа остаётся место под текстовую отметку к выстрелу.
-  pw.Widget protocolTable(List<Shot> list, int ordStart) => pw.Table(
+  /// [fontSize] увеличен для полного протокола, [highlightScores] подсвечивает
+  /// значения очков золотым жирным (отзыв 42).
+  pw.Widget protocolTable(List<Shot> list, int ordStart,
+          {double fontSize = 7.8, bool highlightScores = false}) =>
+      pw.Table(
         columnWidths: const {
           0: pw.FixedColumnWidth(34),
           1: pw.FixedColumnWidth(78),
           2: pw.FixedColumnWidth(88),
         },
         children: [
-          row([tr('№'), tr('Очки'), 'X / Y, ${tr('мм')}'], head: true),
+          row([tr('№'), tr('Очки'), 'X / Y, ${tr('мм')}'], head: true,
+              fontSize: fontSize - 1),
           for (var k = 0; k < list.length; k++)
             rowW([
-              cell('${ordStart + k + 1}'),
+              cell('${ordStart + k + 1}', fontSize: fontSize),
               pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
-                cell(f1(list[k].score)),
+                cell(f1(list[k].score),
+                    fontSize: fontSize,
+                    bold: highlightScores,
+                    color: highlightScores ? _gold : null),
                 pw.SizedBox(width: 2),
                 pw.Padding(
                   padding: const pw.EdgeInsets.symmetric(vertical: 2.2),
-                  child: directionArrow(list[k].xMm, list[k].yMm, size: 10),
+                  child: directionArrow(list[k].xMm, list[k].yMm,
+                      size: fontSize + 2.2),
                 ),
               ]),
-              cell('${f1(list[k].xMm)} / ${f1(list[k].yMm)}'),
+              cell('${f1(list[k].xMm)} / ${f1(list[k].yMm)}',
+                  fontSize: fontSize),
             ]),
         ],
       );
@@ -806,7 +804,7 @@ Future<Uint8List> buildTrainingReportPdf({
   final totSum = st.sum;
   final totAvg = st.avg;
   final summaryTable = pw.Table(children: [
-    row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП')], head: true),
+    row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП'), tr('СТП, мм')], head: true),
     for (var i = 0; i < series.length; i++) ...[
       if (series[i].isNotEmpty)
         rowW([
@@ -820,6 +818,8 @@ Future<Uint8List> buildTrainingReportPdf({
             padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
             child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1]),
           ),
+          // Отзыв 42: координаты СТП числом, мм.
+          cell('${f1(stpOf(series[i])[0])} / ${f1(stpOf(series[i])[1])}'),
         ]),
     ],
     // «Итого» — только зачётные серии (строки пристрелки/лишних убраны из сводки).
@@ -828,6 +828,7 @@ Future<Uint8List> buildTrainingReportPdf({
       cell('${totShots.length}', bold: true),
       cell(f1(totAvg), bold: true),
       cell(f1(totSum), bold: true, color: _gold),
+      cell('—'),
       cell('—'),
     ]),
   ]);
@@ -880,7 +881,8 @@ Future<Uint8List> buildTrainingReportPdf({
           pw.SizedBox(width: 8),
           pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 4),
-            child: pw.Text('${tr('очков из')} ${f1(maxTotal)} ${tr('макс.')}',
+            // Отзыв 42: максимум не показывать — только «632.2 очков».
+            child: pw.Text(tr('очков'),
                 style: const pw.TextStyle(fontSize: 8, color: _muted)),
           ),
           pw.Spacer(),
@@ -955,7 +957,7 @@ Future<Uint8List> buildTrainingReportPdf({
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.SizedBox(
-          width: 260,
+          width: 300,
           child: panel(tr('Сводка по сериям'), summaryTable),
         ),
         pw.Spacer(),
@@ -973,7 +975,8 @@ Future<Uint8List> buildTrainingReportPdf({
     pw.Text('${tr('Полный протокол')} · ${counting.length} ${tr('выстрелов')}',
         style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
     pw.SizedBox(height: 4),
-    protocolTable(allShots, 0),
+    // Отзыв 42: больший шрифт и подсветка значений очков.
+    protocolTable(allShots, 0, fontSize: 10.5, highlightScores: true),
   ];
 
   final doc = pw.Document();
@@ -1061,8 +1064,10 @@ Future<Uint8List> buildTrainingReportPdf({
           pw.SizedBox(height: 8),
           panel(
             tr('Динамика серии'),
+            // Отзыв 42: график на всю ширину страницы (как шапка/футер):
+            // A4 595 − поля 44 − отступы панели 18 = 533.
             framedChart(
-              w: 500,
+              w: 533,
               h: 84,
               plot: dyn.chart,
               yTicks: dyn.yTicks,
