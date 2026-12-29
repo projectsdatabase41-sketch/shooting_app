@@ -224,7 +224,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     // кучи поверх пробоин, кольцо последнего выстрела.
                     showCenterCross: true,
                     showStpCross: true,
-                    highlightLastShot: true,
+                    highlightLastShot: false, // отзыв 29.12: кольцо вокруг последнего выстрела убрать
                     // Отзыв 29.12: сквозные номера зачётных выстрелов —
                     // последний выстрел подписан своим глобальным номером.
                     countingOrdinals: ord,
@@ -412,7 +412,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                           // Отзыв 29.12 п. 8, 11: как на общей мишени выше.
                           showCenterCross: true,
                           showStpCross: true,
-                          highlightLastShot: true,
+                          highlightLastShot: false, // отзыв 29.12: кольцо вокруг последнего выстрела убрать
                           // Отзыв 29.12: номера сквозные (серия 2 — 11…20),
                           // последний выстрел серии — не «10».
                           countingOrdinals: ord,

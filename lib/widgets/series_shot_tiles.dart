@@ -390,7 +390,7 @@ class SeriesTargetSummary extends StatelessWidget {
               // кольцо последнего выстрела.
               showCenterCross: true,
               showStpCross: true,
-              highlightLastShot: true,
+              highlightLastShot: false, // отзыв 29.12: кольцо вокруг последнего выстрела убрать
               countingOrdinals: countingOrdinals,
               zoom: zoom,
             ),
