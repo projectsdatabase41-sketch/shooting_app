@@ -159,6 +159,7 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
             ),
           ),
         )),
+      if (shots.length > 1) ('tempo', TempoBlock(shots: shots)),
       ('dist', _block(
         // У разбивки по десятым подписи нет намеренно: заголовок
         // «Распределение внутри десятки» и сами подписи 10.9…10.0
@@ -553,17 +554,10 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   }
 }
 
-/// График результатов по сериям + ряд кнопок-легенды.
+/// Столбчатый график результатов по сериям + ряд кнопок-легенды.
 ///
-/// Отзыв 30 №10: вместо списка кнопок «серия · сумма» нужен график,
-/// где видна прогрессия — каждая серия отдельной ломаной (X — номер
-/// выстрела внутри серии, Y — результат), старые тусклее, последняя
-/// ярче, плюс средняя линия цвета кнопок.
-///
-/// Отзыв 33: тап по кнопке зумит график под выбранную серию — показана
-/// ТОЛЬКО она, крупно (260 вместо 180) и в масштабе её значений;
-/// повторный тап возвращает все серии. На кнопках вместо суммы — КПД серии в %
-/// от лучшей (средний результат / максимальный средний × 100).
+/// На кнопках — КПД серии в % от лучшей (средний результат / максимальный
+/// средний × 100). Тап подсвечивает выбранный столбец.
 class _SeriesButtons extends StatelessWidget {
   final List<Shot> shots;
 
@@ -594,41 +588,23 @@ class _SeriesButtons extends StatelessWidget {
     final nos = bySeries.keys.toList()..sort();
     if (nos.isEmpty) return const SizedBox.shrink();
 
-    // Данные для графика: каждая серия — результаты выстрелов по порядку.
-    final seriesScores = [
-      for (final n in nos)
-        [
-          for (final s in (bySeries[n]!..sort((a, b) => a.shotNumber.compareTo(b.shotNumber))))
-            s.score,
-        ],
-    ];
-
-    // Выбранная серия может исчезнуть вместе со сменой среза — тогда
-    // показываем все серии, а не падаем на null.
-    final selected = openSeries != null && bySeries.containsKey(openSeries) ? openSeries! : null;
-
     // КПД серии (отзыв 33): средний результат серии в % от лучшей серии.
     final avgOf = <int, double>{
       for (final n in nos)
         n: bySeries[n]!.fold<double>(0, (acc, s) => acc + s.score) / bySeries[n]!.length,
     };
+    final stats = [
+      for (final n in nos)
+        SeriesStat(
+          seriesNo: n,
+          count: bySeries[n]!.length,
+          total: bySeries[n]!.fold<double>(0, (sum, s) => sum + s.score),
+        ),
+    ];
+    final minShot = shots.map((s) => s.score).reduce(math.min);
     final bestAvg = avgOf.values.fold<double>(0, (a, b) => math.max(a, b));
     int kpiOf(int n) => bestAvg <= 0 ? 0 : ((avgOf[n]! / bestAvg) * 100).round();
-
-    // Зум под выбранную серию (отзыв 33): только её ломаная, в масштабе
-    // её значений с запасом — не 0..10.9, иначе разница незаметна.
-    List<double>? zoomed;
-    double? zoomMinY;
-    double? zoomMaxY;
-    if (selected != null) {
-      zoomed = seriesScores[nos.indexOf(selected)];
-      final lo = zoomed.reduce((a, b) => math.min(a, b));
-      final hi = zoomed.reduce((a, b) => math.max(a, b));
-      final range = hi - lo;
-      final pad = range < 0.4 ? 0.4 : range * 0.15;
-      zoomMinY = lo - pad;
-      zoomMaxY = hi + pad;
-    }
+    final selected = openSeries != null && bySeries.containsKey(openSeries) ? openSeries! : null;
 
     return Card(
       child: Padding(
@@ -636,19 +612,17 @@ class _SeriesButtons extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // График: все серии — свои ломаные, старые тусклее, последняя
-            // ярче; сплошная средняя линия цвета кнопок. При выбранной
-            // серии — только она, крупно, с точками.
+            // Один столбец на серию; низ шкалы — чуть ниже худшего выстрела.
             SizedBox(
-              height: selected == null ? 180 : 260,
+              height: 180,
               child: CustomPaint(
-                painter: SeriesGraphPainter(
-                  series: zoomed == null ? seriesScores : [zoomed],
-                  lineColor: accent,
-                  meanColor: cs.primary,
+                painter: SeriesBarsPainter(
+                  series: stats,
+                  minShot: minShot,
+                  maxY: 10.9,
+                  barColor: accent,
                   axisColor: cs.onSurfaceVariant,
-                  minY: zoomMinY,
-                  maxY: zoomMaxY ?? 10.9,
+                  selectedSeries: selected,
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -671,8 +645,7 @@ class _SeriesButtons extends StatelessWidget {
   }
 
   /// Кнопка серии: номер и КПД в % от лучшей серии («1 · 92%»).
-  /// Нажатая подсвечивается акцентом темы — иначе непонятно, какая
-  /// серия сейчас зумирована на графике.
+  /// Нажатая подсвечивается акцентом темы и на столбчатом графике.
   Widget _seriesButton(BuildContext context, int seriesNo, int kpi) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -699,6 +672,78 @@ class _SeriesButtons extends StatelessWidget {
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
+    );
+  }
+}
+
+/// Отдельный график темпа: разница во времени между соседними выстрелами.
+/// Если все времена совпали (типично для импорта PDF), график не показываем.
+class TempoBlock extends StatelessWidget {
+  final List<Shot> shots;
+
+  const TempoBlock({super.key, required this.shots});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final accent = AppTheme.accentFor(cs);
+    final ordered = [...shots]..sort((a, b) => a.time.compareTo(b.time));
+    final deltas = [
+      for (var i = 1; i < ordered.length; i++)
+        ordered[i].time.difference(ordered[i - 1].time).inMilliseconds / 1000.0,
+    ];
+    final invalid = deltas.isEmpty ||
+        deltas.every((d) => d.abs() < 0.001) ||
+        deltas.any((d) => d < 0);
+    final points = [
+      for (var i = 0; i < deltas.length; i++)
+        ordered[i + 1].copyWith(id: 'tempo_${ordered[i + 1].id}', score: deltas[i]),
+    ];
+    final maxDelta = deltas.isEmpty ? 1.0 : deltas.reduce(math.max);
+    final maxY = niceMax(math.max(maxDelta, 1.0));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: tr('Темп выстрелов'),
+          subtitle: tr('Разница во времени между выстрелами, с'),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 14, 10),
+            child: SizedBox(
+              height: 180,
+              child: invalid
+                  ? Center(
+                      child: Text(
+                        tr('Время выстрелов ошибочное'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    )
+                  : CustomPaint(
+                      painter: ScoreGraphPainter(
+                        shots: points,
+                        lineColor: accent,
+                        axisColor: cs.onSurfaceVariant,
+                        maxY: maxY,
+                        minY: 0,
+                        yTickStep: maxY / 5,
+                        xLabels: [
+                          for (var i = 1; i < ordered.length; i++)
+                            '${ordered[i].shotNumber}',
+                        ],
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

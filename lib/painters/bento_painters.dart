@@ -426,7 +426,8 @@ class BentoRadarPainter extends CustomPainter {
 
     final side = math.min(size.width, size.height);
     final c = Offset(size.width / 2, size.height / 2);
-    final r = side / 2 - 22;
+    // Запас под внешние подписи: без него боковые подписи наезжают на контур.
+    final r = math.max(12.0, side / 2 - 38);
 
     final grid = Paint()
       ..color = gridColor
@@ -483,20 +484,29 @@ class BentoRadarPainter extends CustomPainter {
         ..strokeWidth = 1.8,
     );
 
-    // Подписи месяцев по кругу. Если места мало, подпись ставим ближе к
-    // центру: на карточке 280 px слова «январь» и «февраль» иначе
-    // перекрывают друг друга.
-    final compact = side < 300;
+    // Подписи месяцев строго снаружи лучей. Выравнивание по направлению
+    // луча не даёт тексту заходить обратно на многоугольник.
     for (var i = 0; i < n && i < labels.length; i++) {
       final a = -math.pi / 2 + i / n * 2 * math.pi;
-      final rr = r + (compact ? 10 : 14);
+      final dir = Offset(math.cos(a), math.sin(a));
+      final tip = c + dir * (r + 8);
       final tp = TextPainter(
         text: TextSpan(text: labels[i], style: labelStyle),
         textDirection: TextDirection.ltr,
       )..layout();
-      var p = c + Offset(math.cos(a), math.sin(a)) * rr;
-      p = Offset(p.dx - tp.width / 2, p.dy - tp.height / 2);
-      tp.paint(canvas, p);
+      final dx = dir.dx > 0.7
+          ? tip.dx
+          : dir.dx < -0.7
+              ? tip.dx - tp.width
+              : tip.dx - tp.width / 2;
+      final dy = dir.dy > 0.7
+          ? tip.dy
+          : dir.dy < -0.7
+              ? tip.dy - tp.height
+              : tip.dy - tp.height / 2;
+      final x = dx.clamp(2.0, math.max(2.0, size.width - tp.width - 2)).toDouble();
+      final y = dy.clamp(2.0, math.max(2.0, size.height - tp.height - 2)).toDouble();
+      tp.paint(canvas, Offset(x, y));
       tp.dispose();
     }
   }

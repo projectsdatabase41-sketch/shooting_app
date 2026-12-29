@@ -28,7 +28,7 @@ import '../state/exercise_detail_view_model.dart';
 import '../state/personalization_view_model.dart';
 import '../state/target_view_model.dart';
 import '../theme/app_theme.dart';
-import '../widgets/analytics_panel.dart' show AnalyticsDynamics;
+import '../widgets/analytics_panel.dart' show AnalyticsDynamics, TempoBlock;
 import '../widgets/empty_state.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sius_panel.dart';
@@ -882,6 +882,7 @@ class _HistoryAnalyticsPanelState extends State<_HistoryAnalyticsPanel> {
             ),
           ),
         )),
+      if (shots.length > 1) ('tempo', TempoBlock(shots: shots)),
       // Стабильность (отзыв 13): не оценка, а разлёт от локального СТП в
       // калибрах — 10.5 с разных сторон здесь сразу видно.
       if (_stabilityPoints(shots, face).length >= 3)
@@ -1208,6 +1209,16 @@ class _SeriesButtons extends StatelessWidget {
     final nos = bySeries.keys.toList()..sort();
     if (nos.isEmpty) return const SizedBox.shrink();
 
+    final stats = [
+      for (final n in nos)
+        SeriesStat(
+          seriesNo: n,
+          count: bySeries[n]!.length,
+          total: bySeries[n]!.fold<double>(0, (sum, s) => sum + s.score),
+        ),
+    ];
+    final maxTotal = stats.map((s) => s.total).reduce(math.max);
+
     // Открытая серия может исчезнуть вместе со сменой среза — тогда
     // показываем только кнопки, а не падаем на null.
     final openRow = openSeries == null ? null : bySeries[openSeries];
@@ -1220,6 +1231,21 @@ class _SeriesButtons extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            SizedBox(
+              height: 180,
+              child: CustomPaint(
+                painter: SeriesBarsPainter(
+                  series: stats,
+                  useTotal: true,
+                  maxY: niceMax(maxTotal),
+                  barColor: cs.primary,
+                  axisColor: cs.onSurfaceVariant,
+                  selectedSeries: openRow == null ? null : openSeries,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            const SizedBox(height: 12),
             // Кнопки идут друг за другом с переносом: серий бывает и шесть,
             // и десять, а `Row` на телефоне даёт переполнение.
             Wrap(

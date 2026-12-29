@@ -343,19 +343,25 @@ class GroupScatterPainter extends CustomPainter {
   }
 }
 
-/// Столбики "средний результат по сериям".
+/// Столбики результатов по сериям: сумма или средний выстрел.
 class SeriesBarsPainter extends CustomPainter {
   final List<SeriesStat> series;
   final double maxY;
   final Color barColor;
   final Color axisColor;
 
-  /// Низ шкалы. `null` — на балл ниже худшей серии, тем же правилом,
-  /// что и у линейных графиков (`AnalyticsDynamics.effectiveMinY`): у
-  /// мастера все серии лежат между 9 и 10.9, и шкала от нуля превращает
-  /// столбики в почти одинаковые палки — разницу, ради которой смотрят
-  /// на график, не видно (решение пользователя).
+  /// Явная нижняя граница шкалы.
   final double? minY;
+
+  /// Минимальный выстрел: для среднего результата ось начинается немного
+  /// ниже него, а не от нуля.
+  final double? minShot;
+
+  /// Сумма серии вместо среднего выстрела.
+  final bool useTotal;
+
+  /// Подсвеченная серия; остальные столбики слегка приглушаются.
+  final int? selectedSeries;
 
   SeriesBarsPainter({
     required this.series,
@@ -363,68 +369,106 @@ class SeriesBarsPainter extends CustomPainter {
     required this.axisColor,
     this.maxY = 10.9,
     this.minY,
+    this.minShot,
+    this.useTotal = false,
+    this.selectedSeries,
   });
 
-  static const double _leftMargin = 26;
-  static const double _bottomMargin = 18;
+  static const double _leftMargin = 30;
+  static const double _rightMargin = 8;
+  static const double _topMargin = 24;
+  static const double _bottomMargin = 20;
 
-  double get _effectiveMinY => minY ?? axisMin(series.map((s) => s.average), step: maxY > 30 ? 10 : 1);
+  double valueOf(SeriesStat s) => useTotal ? s.total : s.average;
+
+  double get _effectiveMinY {
+    final explicit = minY;
+    if (explicit != null) return explicit;
+    if (!useTotal && minShot != null) return math.max(0, minShot! - 0.5);
+    return axisMin(series.map(valueOf), step: maxY > 30 ? 10 : 1);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    const plotLeft = _leftMargin;
+    if (series.isEmpty) {
+      _drawText(canvas, tr('Нет серий'), Offset(size.width / 2, size.height / 2),
+          axisColor, 12, align: TextAlign.center, centerY: true);
+      return;
+    }
+    final plotLeft = _leftMargin;
+    final plotRight = size.width - _rightMargin;
+    final plotTop = _topMargin;
     final plotBottom = size.height - _bottomMargin;
-    final plotWidth = size.width - plotLeft;
-    final plotHeight = plotBottom;
-    final lo = series.isEmpty ? 0.0 : _effectiveMinY;
-    final span = maxY - lo;
+    final plotWidth = plotRight - plotLeft;
+    final plotHeight = plotBottom - plotTop;
+    final lo = _effectiveMinY;
+    final hi = math.max(maxY, lo + 0.1);
+    final span = hi - lo;
     if (plotWidth <= 0 || plotHeight <= 0 || span <= 0) return;
 
     final gridPaint = Paint()
       ..color = axisColor.withValues(alpha: 0.25)
       ..strokeWidth = 1;
-    for (var v = lo; v <= maxY + 1e-9; v += span / 4) {
-      final py = plotBottom - ((v - lo) / span) * plotHeight;
-      canvas.drawLine(Offset(plotLeft, py), Offset(size.width, py), gridPaint);
+    final axisPaint = Paint()
+      ..color = axisColor
+      ..strokeWidth = 1.2;
+    for (var i = 0; i <= 4; i++) {
+      final v = lo + span * i / 4;
+      final py = plotBottom - plotHeight * i / 4;
+      canvas.drawLine(Offset(plotLeft, py), Offset(plotRight, py), gridPaint);
       _drawText(canvas, v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1),
           Offset(plotLeft - 5, py), axisColor, 9,
           align: TextAlign.right, centerY: true);
     }
-
-    if (series.isEmpty) {
-      _drawText(canvas, tr('Нет серий'), Offset(size.width / 2, plotHeight / 2), axisColor, 12,
-          align: TextAlign.center, centerY: true);
-      return;
-    }
+    canvas.drawLine(Offset(plotLeft, plotTop), Offset(plotLeft, plotBottom), axisPaint);
+    canvas.drawLine(Offset(plotLeft, plotBottom), Offset(plotRight, plotBottom), axisPaint);
 
     final slot = plotWidth / series.length;
     final barWidth = math.min(slot * 0.6, 34.0);
-    final barPaint = Paint()..color = barColor;
-
     for (var i = 0; i < series.length; i++) {
       final s = series[i];
       final cx = plotLeft + slot * (i + 0.5);
-      final h = (((s.average - lo) / span).clamp(0.0, 1.0)) * plotHeight;
-      canvas.drawRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTWH(cx - barWidth / 2, plotBottom - h, barWidth, h),
-          topLeft: const Radius.circular(3),
-          topRight: const Radius.circular(3),
-        ),
-        barPaint,
-      );
-      _drawText(canvas, '${s.seriesNo}', Offset(cx, plotBottom + 3), axisColor, 9,
+      final value = valueOf(s);
+      final h = ((value - lo) / span).clamp(0.0, 1.0) * plotHeight;
+      final color = selectedSeries == null || selectedSeries == s.seriesNo
+          ? barColor
+          : barColor.withValues(alpha: 0.35);
+      if (h > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            Rect.fromLTWH(cx - barWidth / 2, plotBottom - h, barWidth, h),
+            topLeft: const Radius.circular(3),
+            topRight: const Radius.circular(3),
+          ),
+          Paint()..color = color,
+        );
+      }
+      // Значение над столбцом, чтобы не искать его на оси Y.
+      _drawText(canvas, value.toStringAsFixed(1), Offset(cx, plotBottom - h - 5),
+          axisColor, 10, align: TextAlign.center, centerY: true);
+      _drawText(canvas, '${s.seriesNo}', Offset(cx, plotBottom + 4), axisColor, 10,
           align: TextAlign.center);
     }
   }
 
   @override
   bool shouldRepaint(covariant SeriesBarsPainter old) {
-    return old.series != series ||
-        old.maxY != maxY ||
+    if (old.maxY != maxY ||
         old.minY != minY ||
+        old.minShot != minShot ||
+        old.useTotal != useTotal ||
+        old.selectedSeries != selectedSeries ||
         old.barColor != barColor ||
-        old.axisColor != axisColor;
+        old.axisColor != axisColor ||
+        old.series.length != series.length) {
+      return true;
+    }
+    for (var i = 0; i < series.length; i++) {
+      final a = old.series[i];
+      final b = series[i];
+      if (a.seriesNo != b.seriesNo || a.count != b.count || a.total != b.total) return true;
+    }
+    return false;
   }
 }
 
