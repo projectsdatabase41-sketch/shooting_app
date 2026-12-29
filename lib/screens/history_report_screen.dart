@@ -11,6 +11,7 @@ import '../i18n/i18n.dart';
 import '../services/diagnostic_mode.dart';
 import '../logic/series_layout.dart';
 import '../models/exercise.dart';
+import '../models/shot.dart';
 import '../models/target_face.dart';
 import '../models/training_session.dart';
 import '../state/personalization_view_model.dart';
@@ -428,22 +429,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     border: Border.all(color: cs.outlineVariant),
                   ),
                   child: CustomPaint(
-                    painter: _StpPainter(
-                      series: [
-                        (
-                          series: i + 1,
-                          x: layout.series[i].isEmpty
-                              ? 0.0
-                              : layout.series[i].fold<double>(
-                                      0.0, (a, sh) => a + sh.xMm) /
-                                  layout.series[i].length,
-                          y: layout.series[i].isEmpty
-                              ? 0.0
-                              : layout.series[i].fold<double>(
-                                      0.0, (a, sh) => a + sh.yMm) /
-                                  layout.series[i].length,
-                        )
-                      ],
+                    painter: _SeriesShotsPainter(
+                      shots: layout.series[i],
                       color: cs.primary,
                       axis: cs.onSurfaceVariant,
                     ),
@@ -1024,72 +1011,6 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
 }
 
 /// Траектория СТП по сериям: точка = среднее x/y серии, линия — переход.
-class _StpPainter extends CustomPainter {
-  final List<({int series, double x, double y})> series;
-  final Color color;
-  final Color axis;
-  _StpPainter({required this.series, required this.color, required this.axis});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final axisPaint = Paint()
-      ..color = axis.withValues(alpha: 0.4)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
-    canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
-    if (series.isEmpty) return;
-    // Автозум (ТЗ Синего, п. 2.1): масштаб по фактическому разбросу, чтобы
-    // точки занимали 70–80% площади, а не жались в центре.
-    var far = 0.5; // полмиллиметра — минимальный разброс, чтобы не «взорвать» масштаб
-    for (final p in series) {
-      far = math.max(far, math.max(p.x.abs(), p.y.abs()));
-    }
-    final scale = (size.shortestSide / 2 - 18) * 0.8 / far;
-    final offsets = [
-      for (final p in series) c + Offset(p.x * scale, -p.y * scale)
-    ];
-    final path = Path();
-    for (var i = 0; i < offsets.length; i++) {
-      if (i == 0) {
-        path.moveTo(offsets[i].dx, offsets[i].dy);
-      } else {
-        path.lineTo(offsets[i].dx, offsets[i].dy);
-      }
-    }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = color.withValues(alpha: 0.5)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2);
-    for (var i = 0; i < offsets.length; i++) {
-      final off = offsets[i];
-      canvas.drawCircle(off, 11, Paint()..color = color.withValues(alpha: 0.18));
-      canvas.drawCircle(off, 8, Paint()..color = color);
-      // Номер серии — внутри маркера: подписи рядом перекрывали друг друга
-      // при кучной стрельбе (ТЗ Синего, п. 2.1).
-      final tp = TextPainter(
-        text: TextSpan(
-            text: '${i + 1}',
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w800)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, off - Offset(tp.width / 2, tp.height / 2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StpPainter old) =>
-      old.series != series || old.color != color;
-}
-
-/// Траектория СТП ВНУТРИ серии: после каждого выстрела пересчитывается
-/// среднее (СТП) и точки соединяются линией (отзыв 16, п. 2). Раньше на
-/// серию был один пункт — сдвиг группы по ходу серии не был виден.
 class _StpByShotsPainter extends CustomPainter {
   _StpByShotsPainter(
       {required this.series,
@@ -1302,4 +1223,45 @@ class _StarRadarPainter extends CustomPainter {
       old.labels != labels ||
       old.color != color ||
       old.axisColor != axisColor;
+}
+
+
+/// Мини-график серии (справа от мишени в подробной статистике отчёта):
+/// вместо одной точки СТП — точка на КАЖДЫЙ выстрел серии; масштаб
+/// растянут на фактический разброс (дальняя точка почти у края).
+class _SeriesShotsPainter extends CustomPainter {
+  final List<Shot> shots;
+  final Color color;
+  final Color axis;
+  _SeriesShotsPainter({required this.shots, required this.color, required this.axis});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final axisPaint = Paint()
+      ..color = axis.withValues(alpha: 0.4)
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, c.dy), Offset(size.width, c.dy), axisPaint);
+    canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, size.height), axisPaint);
+    if (shots.isEmpty) return;
+    var far = 0.5;
+    for (final s in shots) {
+      far = math.max(far, math.max(s.xMm.abs(), s.yMm.abs()));
+    }
+    final scale = (size.shortestSide / 2 - 8) / far;
+    for (var i = 0; i < shots.length; i++) {
+      final s = shots[i];
+      final off = c + Offset(s.xMm * scale, -s.yMm * scale);
+      final last = i == shots.length - 1;
+      canvas.drawCircle(off, 4.5, Paint()..color = const Color(0xFF120D18));
+      canvas.drawCircle(off, 3.2, Paint()..color = last ? color : color.withValues(alpha: 0.75));
+    }
+    final cross = Paint()..color = axis..strokeWidth = 1;
+    canvas.drawLine(c - const Offset(4, 0), c + const Offset(4, 0), cross);
+    canvas.drawLine(c - const Offset(0, 4), c + const Offset(0, 4), cross);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeriesShotsPainter old) =>
+      old.shots != shots || old.color != color || old.axis != axis;
 }
