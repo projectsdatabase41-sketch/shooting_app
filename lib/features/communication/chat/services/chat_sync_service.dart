@@ -558,6 +558,18 @@ class ChatSyncService {
 
   /// E2EE: расшифровка входящего текста (enc:v1:…). Старые/открытые
   /// сообщения и любые ошибки возвращаются как есть.
+  /// Байты всё ещё зашифрованы (ключ не нашёлся / старый chat_id) —
+  /// такое вложение не ждём вечно.
+  bool _looksEncrypted(Uint8List? b) {
+    if (b == null || b.length < 7) return false;
+    try {
+      return utf8.decode(b.sublist(0, 7), allowMalformed: true) == 'enc:v1:';
+    } catch (_) {
+      return false;
+    }
+  }
+
+
   Future<String?> _e2eePlain(String contactId, String? text) async {
     if (text == null || !text.startsWith('enc:v1:')) return text;
     try {
@@ -1186,6 +1198,15 @@ class ChatSyncService {
           if (pending) {
             final bytes = await _e2eeBytes(
                 threadId, await _downloadAttachment(path, token, client));
+        if (_looksEncrypted(bytes)) {
+          // Старое вложение зашифровано ключом, которого у нас нет (chat_id
+          // до исправления) — расшифровать нельзя. Не держим «Загрузка…»
+          // вечно: помечаем ошибкой и убираем серверную строку, чтобы
+          // сообщение не возвращалось после удаления.
+          repo.updateStatus(existing.id, ChatMessageStatus.error);
+          doneIds.add('${row['id']}');
+          continue;
+        }
             final expected = (row['attachment_size'] as num?)?.toInt();
             if (bytes != null &&
                 (expected == null ||
@@ -1215,6 +1236,10 @@ class ChatSyncService {
         if (type != ChatMessageType.text && path != null) {
           final bytes = await _e2eeBytes(
               threadId, await _downloadAttachment(path, token, client));
+        if (_looksEncrypted(bytes)) {
+          doneIds.add('${row['id']}');
+          continue;
+        }
           // Файл пришёл не целиком (оборвалась загрузка отправителя или
           // скачивание) — не принимаем «пустое» вложение.
           final expected = (row['attachment_size'] as num?)?.toInt();
