@@ -8,8 +8,8 @@ import '../logic/shot_analytics.dart';
 import '../models/shot.dart';
 import '../models/target_face.dart';
 import '../painters/analytics_painters.dart';
+import '../painters/multi_mode_chart_painter.dart';
 import '../painters/score_graph_painter.dart';
-import '../painters/stability_graph_painter.dart';
 import '../theme/app_theme.dart';
 import 'empty_state.dart';
 import 'section_header.dart';
@@ -89,13 +89,9 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
   /// срез он не должен.
   int _mode = 0;
 
-  /// Выбранная серия: график зумируется под неё (отзыв 33). `null` —
-  /// на графике все серии сразу.
-  int? _openSeries;
-
-  void _toggleSeries(int seriesNo) {
-    setState(() => _openSeries = _openSeries == seriesNo ? null : seriesNo);
-  }
+  /// Режим единого графика с переключением тапом (отзыв 29.12):
+  /// 0 — стабильность результата, 1 — отклонения, 2 — корреляция.
+  int _chartMode = 0;
 
   List<Shot> get shots => widget.shots;
   TargetFace get face => widget.face;
@@ -122,7 +118,32 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
 
     final a = ShotAnalytics(shots, face);
     final modes = widget.dynamics ?? const <AnalyticsDynamics>[];
-    final series = a.seriesStats;
+    // Данные единого графика — зачётные выстрелы среза (как в отчёте).
+    final counted = shots.where((s) => s.counts).toList();
+    final chartShots = counted.isEmpty ? shots : counted;
+    // СТП серий (мм от центра мишени) для режима «стабильность»: средняя
+    // точка каждой серии. При смешанных мишенях мм несопоставимы — не даём.
+    final seriesMm = <double>[];
+    final seriesCenter = <double>[];
+    if (mixedFacesNote == null) {
+      final bySeries = <int, List<Shot>>{};
+      for (final s in chartShots) {
+        bySeries.putIfAbsent(s.seriesNo, () => []).add(s);
+      }
+      var run = 0;
+      for (final list in bySeries.values) {
+        run += list.length;
+        seriesCenter.add(run - list.length / 2.0 + 0.5);
+        var sx = 0.0, sy = 0.0;
+        for (final sh in list) {
+          sx += sh.xMm;
+          sy += sh.yMm;
+        }
+        final mx = sx / list.length;
+        final my = sy / list.length;
+        seriesMm.add(math.sqrt(mx * mx + my * my));
+      }
+    }
     // Режим мог «уехать» за границы, если срез сменился на такой, где
     // вариантов меньше (в одной серии нечего сравнивать по сериям).
     final mode = modes.isEmpty ? 0 : _mode % modes.length;
@@ -216,34 +237,36 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
             ),
           ),
         )),
-      if (showSeries && series.length > 1)
-        // Отзыв 15: стабильность в общей статистике — тот же расчёт, что в
-      // истории тренировки (отклонение от локального СТП в калибрах).
-      if (shots.where((s) => s.counts).length >= 3)
-        ('stability', _block(
-          title: tr('Стабильность выстрелов'),
-          // Отзыв 30: описание «в калибрах» убрали — оно путало (это просто расстояние между соседними выстрелами).
-            subtitle: '',
-          child: SizedBox(
-            height: 180,
-            child: CustomPaint(
-              painter: StabilityGraphPainter(
-                points: stabilitySeries(shots, face),
-                lineColor: cs.primary,
-                axisColor: cs.onSurfaceVariant,
-                maxY: stabilityMaxY(stabilitySeries(shots, face)),
+      // Отзыв 29.12: один график с переключением тапом — стабильность
+      // результата / отклонения выстрелов / корреляция (как в отчёте по
+      // тренировке). Прежние карточки «Стабильность выстрелов» и
+      // «Результат по сериям» объединены в этот блок.
+      if (showSeries && chartShots.length >= 2)
+        ('charts', _block(
+          title: _chartModeTitle(),
+          subtitle: tr('Нажмите, чтобы переключить: {a} → {b} → {c}', {
+            'a': tr('стабильность'),
+            'b': tr('отклонения'),
+            'c': tr('корреляция'),
+          }),
+          child: GestureDetector(
+            onTap: () => setState(() => _chartMode = (_chartMode + 1) % 3),
+            child: _chartCard(
+              height: 220,
+              child: CustomPaint(
+                painter: MultiModeChartPainter(
+                  mode: _chartMode,
+                  counting: chartShots,
+                  seriesMm: seriesMm,
+                  seriesCenter: seriesCenter,
+                  scoreColor: cs.primary,
+                  stpColor: cs.tertiary,
+                  axisColor: cs.onSurfaceVariant,
+                ),
+                child: const SizedBox.expand(),
               ),
-              child: const SizedBox.expand(),
             ),
           ),
-        )),      ('series', _block(
-          // Отзыв 30 №10 + отзыв 33: график, где каждая серия — своя
-          // ломаная (старые тусклее, последняя ярче) плюс средняя линия
-          // цвета кнопок. Тап по кнопке зумит график под выбранную
-          // серию; на кнопках — КПД серии в % от лучшей.
-          title: tr('Результат по сериям'),
-          subtitle: '',
-          child: _SeriesButtons(shots: shots, openSeries: _openSeries, onToggle: _toggleSeries),
         )),
     ];
     blocks.insert(0, ('tiles', _tiles(context, a, accent)));
@@ -404,6 +427,14 @@ class _AnalyticsPanelState extends State<AnalyticsPanel> {
     // плитке «Отклонение СТП» (цвет кнопок, часы с шагом 1 час).
     return '${v(a.meanPoint.dx)} / ${v(a.meanPoint.dy)}';
   }
+
+  /// Заголовок текущего режима единого графика (отзыв 29.12).
+  String _chartModeTitle() => switch (_chartMode) {
+        0 => tr('График стабильности результата'),
+        1 => tr('График отклонений выстрелов'),
+        2 => tr('График корреляции'),
+        _ => '',
+      };
 
   /// Строки гистограммы: обычно по габаритам, а если все выстрелы легли
   /// в десятку — по десятым внутри неё.
