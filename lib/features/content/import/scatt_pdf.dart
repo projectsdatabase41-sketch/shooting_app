@@ -120,6 +120,12 @@ class ScattReport {
   Map<String, dynamic> toSessionJson() {
     final t = _targets[discipline]!;
     final startedIso = started.toIso8601String();
+    // Точного времени выстрелов в отчёте нет: приближаем равномерным
+    // распределением «Общего времени» — среднее на выстрел × номер выстрела
+    // (смещение от started). Без «Общего времени» поле не добавляем: все
+    // выстрелы получат время импорта, как раньше.
+    final totalMs = _totalDuration(summary['total_time']).inMilliseconds;
+    final avgMs = nShots > 0 ? totalMs / nShots : 0;
     return {
       'exercise': {
         'name': exerciseName,
@@ -151,6 +157,8 @@ class ScattReport {
               'x_mm': double.parse(r.xMm.toStringAsFixed(2)),
               'y_mm': double.parse(r.yMm.toStringAsFixed(2)),
               'counts': true,
+              if (avgMs > 0)
+                'time': started.add(Duration(milliseconds: (avgMs * r.no).round())).toIso8601String(),
               'extra': {
                 'scatt': {
                   for (final c in scattColumns)
