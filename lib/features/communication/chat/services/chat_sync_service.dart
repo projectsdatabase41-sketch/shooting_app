@@ -969,7 +969,24 @@ class ChatSyncService {
   /// сигналы — «прочитано», реакции, правки — не считаются): по нему играет звук.
   int lastNewMessages = 0;
 
-  Future<int> pollIncoming() async {
+  Future<int>? _pollRunning;
+
+  /// Опрос входящих. Параллельные вызовы (таймер, экран чата, главная,
+  /// фон) не запускают второй опрос: два одновременных опроса успевали
+  /// оба пройти проверку `existsByClientId` до вставки и добавляли одно
+  /// и то же сообщение несколько раз (отзыв: «пришло 3 сообщения»).
+  Future<int> pollIncoming() {
+    final running = _pollRunning;
+    if (running != null) return running;
+    final f = _pollIncomingSerial();
+    _pollRunning = f;
+    f.whenComplete(() {
+      if (identical(_pollRunning, f)) _pollRunning = null;
+    });
+    return f;
+  }
+
+  Future<int> _pollIncomingSerial() async {
     final before = repo.messageCount();
     final r = await _pollIncomingImpl();
     final personal = await _pollPersonalInboxImpl();
