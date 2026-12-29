@@ -365,8 +365,10 @@ Future<Uint8List> buildTrainingReportPdf({
         // Реальный калибр мишени; для IPSC с caliberMm = 0 оставляем
         // минимальный видимый кружок. Отзыв 42: калибр не раздувать —
         // ограничить сверху, чтобы пробоины не были огромными.
+        // Отзыв 29.12 (скриншот): в сериях пробоины крупнее — место есть.
+        final holeScale = seriesZoom ? 1.35 : 1.0;
         final holeRadius =
-            math.min(math.max(1.2, face.caliberRadiusMm * sc), 4.5);
+            math.min(math.max(1.2, face.caliberRadiusMm * sc) * holeScale, 4.5 * holeScale);
         for (final s in list) {
           canvas
             ..setFillColor(_gold)
