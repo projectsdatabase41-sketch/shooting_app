@@ -65,11 +65,22 @@ class TargetCanvas extends StatefulWidget {
   /// Рабочий стол тренировки: касание мишени ставит выстрел (лупа над пальцем, отпустил — записан),
   /// как в финале. Два пальца — зум, выстрел при этом не ставится.
   final bool addByTouch;
+
+  /// Отзывы 29.12 п. 8, 11: крестики центра мишени и СТП кучи поверх
+  /// пробоин, кольцо последнего выстрела. Включаются в истории/статистике
+  /// (HistoryTargetBlock), на рабочем столе выключены.
+  final bool showCenterCross;
+  final bool showStpCross;
+  final bool highlightLastShot;
+
   const TargetCanvas({
     super.key,
     this.tapToSelect = false,
     this.addByTouch = false,
     this.showCornerValues = true,
+    this.showCenterCross = false,
+    this.showStpCross = false,
+    this.highlightLastShot = false,
   });
 
   /// Показывать значения по углам мишени. В тренировке их скрываем: над

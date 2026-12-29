@@ -53,6 +53,19 @@ class TargetPainter extends CustomPainter {
   final double sightingFoldMinPx;
   final double sightingFoldMaxPx;
 
+  /// Отзывы 29.12 (п. 8, 11): на мишенях в статистике и отчётах —
+  /// миникрестик centers мишени (0,0) ПОВЕРХ всех пробоин.
+  final bool showCenterCross;
+
+  /// Крестик СТП (средней точки попадания) видимой кучи — другим,
+  /// насыщенным цветом, чтобы было видно расстояние между центром
+  /// мишени и центром кучи.
+  final bool showStpCross;
+
+  /// Выделить последний выстрел кучи кольцом (последовательность
+  /// выстрелов должна быть видна).
+  final bool highlightLastShot;
+
   TargetPainter({
     required this.face,
     required this.colors,
@@ -70,6 +83,9 @@ class TargetPainter extends CustomPainter {
     this.sightingFoldFraction = 0.26,
     this.sightingFoldMinPx = 24,
     this.sightingFoldMaxPx = 80,
+    this.showCenterCross = false,
+    this.showStpCross = false,
+    this.highlightLastShot = false,
   });
 
   @override
@@ -172,6 +188,35 @@ class TargetPainter extends CustomPainter {
 
     // 7. Пробоины
     _paintShots(canvas, g);
+
+    // 7a. Крестики центра мишени и СТП кучи — ПОВЕРХ всех пробоин
+    // (отзыв 29.12 п. 8): иначе пробоины их закрывают и расстояние
+    // между центром мишени (0,0) и центром кучи не видно.
+    if (showCenterCross || (showStpCross && visibleShots.isNotEmpty)) {
+      // Размер в пикселях, не в мм: миникрестик остаётся миникрестиком
+      // и при большом зуме, и на маленькой мишени.
+      const arm = 5.0;
+      const stroke = 2.0;
+      if (showCenterCross) {
+        // Белый с тёмной обводкой: читается и на светлой бумаге, и на
+        // чёрном яблоке.
+        _drawCross(canvas, g.center, arm, stroke, Colors.white, Colors.black54);
+      }
+      if (showStpCross && visibleShots.isNotEmpty) {
+        var sx = 0.0, sy = 0.0;
+        for (final s in visibleShots) {
+          sx += s.xMm;
+          sy += s.yMm;
+        }
+        sx /= visibleShots.length;
+        sy /= visibleShots.length;
+        // Насыщенный оранжевый специально не совпадает ни с одним цветом
+        // пробоин (золото выбранного / тёмно-красный текущей серии /
+        // серый прошлых серий) — крестик СТП не путается с выстрелом.
+        _drawCross(canvas, g.mmToScreen(Offset(sx, sy)), arm, stroke,
+            const Color(0xFFFF6D00), Colors.black54);
+      }
+    }
 
     // 8. Загнутый уголок пристрелки — маркер на РАМКЕ вокруг угла бланка.
     //
@@ -330,6 +375,31 @@ class TargetPainter extends CustomPainter {
     tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
   }
 
+  /// Мини-крестик: сначала обводка толще, затем цвет поверх неё —
+  /// виден на любом фоне мишени (бумага, чёрное яблоко, пробоина).
+  void _drawCross(Canvas canvas, Offset pos, double arm, double stroke,
+      Color color, Color outline) {
+    final path = Path()
+      ..moveTo(pos.dx - arm, pos.dy)
+      ..lineTo(pos.dx + arm, pos.dy)
+      ..moveTo(pos.dx, pos.dy - arm)
+      ..lineTo(pos.dx, pos.dy + arm);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = outline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 2.0
+          ..strokeCap = StrokeCap.round);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round);
+  }
+
   void _paintShots(Canvas canvas, TargetProjection g) {
     final radiusPx = face.caliberRadiusMm * g.mmToPx;
     // Нумерация как в списке: пристрелка P1…Pn, зачётные с 1, а не
@@ -349,6 +419,12 @@ class TargetPainter extends CustomPainter {
       ...visibleShots.where((s) =>
           s.seriesNo == currentSeriesNo && s.id != selectedShot?.id),
     ];
+    // Последний выстрел кучи — с наибольшим номером (отзыв 29.12 п. 11:
+    // «последний выстрел» должен выделяться). Номер, а не позиция в
+    // списке: порядок visibleShots в отчётах не гарантирован.
+    final lastShot = highlightLastShot && visibleShots.isNotEmpty
+        ? visibleShots.reduce((a, b) => a.shotNumber >= b.shotNumber ? a : b)
+        : null;
     for (final shot in ordered) {
       final isCurrentSeries = shot.seriesNo == currentSeriesNo;
       final color =
@@ -377,6 +453,30 @@ class TargetPainter extends CustomPainter {
               ? '$draftShotNumber'
               : '${counting + 1}');
     }
+
+    // Кольцо последнего выстрела — поверх всего, чтобы оно было видно
+    // даже при наложении пробоин друг на друга (отзыв 29.12 п. 11).
+    // Двойное: тёмное снаружи, светлое внутри — видимо и на светлом
+    // бланке, и на чёрном яблоке.
+    if (lastShot != null) {
+      final pos = g.mmToScreen(Offset(lastShot.xMm, lastShot.yMm));
+      final ringR = radiusPx + math.max(1.5, radiusPx * 0.25);
+      final w = math.max(1.5, radiusPx * 0.15);
+      canvas.drawCircle(
+          pos,
+          ringR,
+          Paint()
+            ..color = Colors.black54
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w + 2.0);
+      canvas.drawCircle(
+          pos,
+          ringR,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w);
+    }
   }
 
   void _drawShotCircle(
@@ -397,12 +497,15 @@ class TargetPainter extends CustomPainter {
     // около 3.0, и у нескольких пресетов пробоина на яблоке пропадала
     // совсем. Контур снимает вопрос независимо от палитры — включая
     // цвета, которые пользователь выбрал сам в персонализации.
+    // Отзыв 29.12 п. 11: окантовка должна быть ВИДНА («не видно
+    // окантовки — последовательность не ясна»), поэтому полностью
+    // непрозрачная, а не полупрозрачная.
     final contrast = autoContrastTextColor(color);
     canvas.drawCircle(
       pos,
       radiusPx,
       Paint()
-        ..color = contrast.withValues(alpha: 0.55)
+        ..color = contrast
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1.0, radiusPx * 0.12),
     );
@@ -434,7 +537,10 @@ class TargetPainter extends CustomPainter {
         oldDelegate.sighting != sighting ||
 oldDelegate.sightingFoldFraction != sightingFoldFraction ||
 oldDelegate.sightingFoldMinPx != sightingFoldMinPx ||
-oldDelegate.sightingFoldMaxPx != sightingFoldMaxPx;
+oldDelegate.sightingFoldMaxPx != sightingFoldMaxPx ||
+        oldDelegate.showCenterCross != showCenterCross ||
+        oldDelegate.showStpCross != showStpCross ||
+        oldDelegate.highlightLastShot != highlightLastShot;
   }
 }
 

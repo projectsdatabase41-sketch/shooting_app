@@ -378,6 +378,11 @@ class SeriesTargetSummary extends StatelessWidget {
               visibleShots: [for (final s in shots) s.copyWith(seriesNo: 1)],
               selectedShot: null,
               currentSeriesNo: 1,
+              // Отзыв 29.12 п. 8, 11: крестики центра мишени и СТП кучи,
+              // кольцо последнего выстрела.
+              showCenterCross: true,
+              showStpCross: true,
+              highlightLastShot: true,
               zoom: zoom,
             ),
           ),

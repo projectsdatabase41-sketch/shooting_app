@@ -219,6 +219,11 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     visibleShots: layout.countingShots.toList(),
                     selectedShot: null,
                     currentSeriesNo: 1,
+                    // Отзыв 29.12 п. 8, 11: крестики центра мишени и СТП
+                    // кучи поверх пробоин, кольцо последнего выстрела.
+                    showCenterCross: true,
+                    showStpCross: true,
+                    highlightLastShot: true,
                     // Отзыв 30 №15: зум по ВСЕМ выстрелам, а не только зачётным —
           // иначе пристрелочные/дальние выходили за кадр и была видна лишь
           // часть (например P11). Показываем все выстрелы, общую кучу.
@@ -400,6 +405,10 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                           visibleShots: layout.series[i],
                           selectedShot: null,
                           currentSeriesNo: i + 1,
+                          // Отзыв 29.12 п. 8, 11: как на общей мишени выше.
+                          showCenterCross: true,
+                          showStpCross: true,
+                          highlightLastShot: true,
                           zoom: _fitZoom(layout.series[i]),
                         ),
                       ),
