@@ -149,55 +149,75 @@ class GlassHeader extends StatelessWidget implements PreferredSizeWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            child: Row(
-              children: [
-                if (leading != null || ModalRoute.of(context)?.canPop == true) ...[
-                  leading ??
-                      GlassCircleButton(
-                        icon: const BoldIcon(Icons.arrow_back),
-                        tooltip: tr('Назад'),
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
-                  const SizedBox(width: 8),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Theme.of(context).colorScheme.surface.withValues(alpha: 0.18),
+                  Colors.black.withValues(alpha: 0.18),
                 ],
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: GlassPill(
-                      onTap: onTitleTap,
-                      padding: titlePadding,
-                      child: Align(alignment: Alignment.centerLeft, child: title),
-                    ),
-                  ),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
                 ),
-                for (final a in actions) ...[const SizedBox(width: 8), a],
-                if (RoleSwitchScope.maybeOf(context) case final scope?) ...[
-                  const SizedBox(width: 8),
-                  // Круглая кнопка с буквой; нажатие выдвигает список из двух строк,
-                  // выбор закрывает его и переключает часть.
-                  PopupMenuButton<bool>(
-                    tooltip: tr('Чьи данные'),
-                    position: PopupMenuPosition.under,
-                    offset: const Offset(0, 6),
-                    initialValue: scope.coach,
-                    onSelected: scope.select,
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: false, child: Text(tr('М — {m}', {'m': tr('Мои')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w400 : FontWeight.w800))),
-                      PopupMenuItem(value: true, child: Text(tr('С — {s}', {'s': tr('Спортсмены')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w800 : FontWeight.w400))),
-                    ],
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              child: Row(
+                children: [
+                  if (leading != null || ModalRoute.of(context)?.canPop == true) ...[
+                    leading ??
+                        GlassCircleButton(
+                          icon: const BoldIcon(Icons.arrow_back),
+                          tooltip: tr('Назад'),
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
                     child: SizedBox(
-                      width: 48,
                       height: 48,
                       child: GlassPill(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.22),
-                        child: Center(child: Text(scope.coach ? 'С' : 'М', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+                        onTap: onTitleTap,
+                        padding: titlePadding,
+                        child: Align(alignment: Alignment.centerLeft, child: title),
                       ),
                     ),
                   ),
+                  for (final a in actions) ...[const SizedBox(width: 8), a],
+                  if (RoleSwitchScope.maybeOf(context) case final scope?) ...[
+                    const SizedBox(width: 8),
+                    // Круглая кнопка с буквой; нажатие выдвигает список из двух строк,
+                    // выбор закрывает его и переключает часть.
+                    PopupMenuButton<bool>(
+                      tooltip: tr('Чьи данные'),
+                      position: PopupMenuPosition.under,
+                      offset: const Offset(0, 6),
+                      initialValue: scope.coach,
+                      onSelected: scope.select,
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: false, child: Text(tr('М — {m}', {'m': tr('Мои')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w400 : FontWeight.w800))),
+                        PopupMenuItem(value: true, child: Text(tr('С — {s}', {'s': tr('Спортсмены')}), style: TextStyle(fontWeight: scope.coach ? FontWeight.w800 : FontWeight.w400))),
+                      ],
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: GlassPill(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.22),
+                          child: Center(child: Text(scope.coach ? 'С' : 'М', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           // Отзыв 36: мягкая тень под шапкой на всех экранах с GlassHeader.

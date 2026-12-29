@@ -311,7 +311,7 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(c),
+                    label: Text(tr(c)),
                     selected: !_favoritesOnly && _category == c,
                     onSelected: (_) => setState(() {
                       _favoritesOnly = false;
@@ -516,7 +516,7 @@ class _ModelsCatalogBodyState extends State<ModelsCatalogBody> {
                   if (m.category.trim().isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      m.category,
+                      tr(m.category),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall

@@ -16,7 +16,7 @@ const _viewerBase =
 /// Прячет ссылки в тексте ошибки: адрес модели может быть приватным
 /// (подписанная ссылка Google Диска), а ошибка видна пользователю.
 String _redactLinks(String text) =>
-    text.replaceAll(RegExp(r'https?://\S+'), '<ссылка скрыта>');
+    text.replaceAll(RegExp(r'https?://\S+'), tr('<ссылка скрыта>'));
 
 /// Встроенный показ возможен только там, где есть WebView и AssetLoader.
 bool get _canEmbed => defaultTargetPlatform == TargetPlatform.android;
