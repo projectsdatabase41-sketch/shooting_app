@@ -457,6 +457,19 @@ class ChatSyncService {
   /// E2EE: шифрует текст сообщения для отправки. Возвращает исходный текст,
   /// если ключей всех участников ещё нет или что-то пошло не так — отправка
   /// не должна ломаться.
+  /// Канонический id чата для E2EE. У лички contactId у отправителя и
+  /// получателя разный (каждый видит собеседника под его id), поэтому ключ
+  /// храним под симметричным id из пары отсортированных user id. У группы —
+  /// id группы.
+  String _e2eeChatId(String contactId) {
+    try {
+      final c = repo.contactById(contactId);
+      if (c != null && c.isGroup) return contactId;
+    } catch (_) {}
+    final ids = [auth.userId, contactId]..sort();
+    return 'd:${ids[0]}:${ids[1]}';
+  }
+
   Future<String?> _e2eeWire(ChatMessage message) async {
     final text = message.text;
     if (message.type != ChatMessageType.text || text == null || text.isEmpty)
@@ -473,10 +486,11 @@ class ChatSyncService {
       }
       final list = ids.toList();
       if (!await e2ee.haveKeysForAll(auth, list)) return text;
-      var key = await e2ee.chatKeyFor(auth, message.contactId);
+      final chatId = _e2eeChatId(message.contactId);
+      var key = await e2ee.chatKeyFor(auth, chatId);
       if (key == null) {
-        await e2ee.ensureChatKey(auth, message.contactId, list);
-        key = await e2ee.chatKeyFor(auth, message.contactId);
+        await e2ee.ensureChatKey(auth, chatId, list);
+        key = await e2ee.chatKeyFor(auth, chatId);
       }
       if (key == null) return text;
       return await ChatE2ee.encryptText(key, text);
@@ -547,7 +561,7 @@ class ChatSyncService {
   Future<String?> _e2eePlain(String contactId, String? text) async {
     if (text == null || !text.startsWith('enc:v1:')) return text;
     try {
-      final key = await ChatE2ee(auth.db).chatKeyFor(auth, contactId);
+      final key = await ChatE2ee(auth.db).chatKeyFor(auth, _e2eeChatId(contactId));
       if (key == null) return text;
       final p = await ChatE2ee.decryptText(key, text);
       return p ?? text;
@@ -572,10 +586,10 @@ class ChatSyncService {
       }
       final list = ids.toList();
       if (!await e2ee.haveKeysForAll(auth, list)) return null;
-      var key = await e2ee.chatKeyFor(auth, contactId);
+      var key = await e2ee.chatKeyFor(auth, _e2eeChatId(contactId));
       if (key == null) {
-        await e2ee.ensureChatKey(auth, contactId, list);
-        key = await e2ee.chatKeyFor(auth, contactId);
+        await e2ee.ensureChatKey(auth, _e2eeChatId(contactId), list);
+        key = await e2ee.chatKeyFor(auth, _e2eeChatId(contactId));
       }
       return key;
     } catch (_) {
@@ -591,7 +605,7 @@ class ChatSyncService {
     try {
       final s = utf8.decode(bytes, allowMalformed: true);
       if (!s.startsWith('enc:v1:')) return bytes;
-      final key = await ChatE2ee(auth.db).chatKeyFor(auth, contactId);
+      final key = await ChatE2ee(auth.db).chatKeyFor(auth, _e2eeChatId(contactId));
       if (key == null) return bytes;
       final plain = await ChatE2ee.decryptText(key, s);
       if (plain == null) return bytes;
