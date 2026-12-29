@@ -21,6 +21,8 @@ import '../logic/save_file.dart';
 import '../services/user_profile.dart';
 import '../painters/target_painter.dart';
 import '../painters/multi_mode_chart_painter.dart';
+import '../painters/analytics_painters.dart';
+import '../logic/shot_analytics.dart';
 import '../models/comment.dart';
 import '../services/comments_repository.dart';
 
@@ -241,6 +243,28 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(tr('Результат по сериям'),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Container(
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: SizedBox(
+                    height: 180,
+                    child: CustomPaint(
+                      painter: _ReportSeriesBars(
+                        shots: counting,
+                        barColor: cs.primary,
+                        axisColor: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(tr('График выстрелов'),
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
@@ -1315,4 +1339,43 @@ class _SeriesShotsPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SeriesShotsPainter old) =>
       old.shots != shots || old.color != color || old.axis != axis;
+}
+
+
+/// Столбчатый «Результат по сериям» для экранного отчёта (отзыв 29.12:
+/// в отчёте он всё ещё был линейным/сплюснутым — делаем как в статистике).
+class _ReportSeriesBars extends CustomPainter {
+  final List<Shot> shots;
+  final Color barColor;
+  final Color axisColor;
+  _ReportSeriesBars({required this.shots, required this.barColor, required this.axisColor});
+
+  @override
+  void paint(Canvas canvas, Size size) => SeriesBarsPainter(
+        series: [
+          for (final n in ({for (final s in shots) s.seriesNo}).toList()..sort())
+            SeriesStat(
+              seriesNo: n,
+              count: shots.where((s) => s.seriesNo == n).length,
+              total: shots
+                  .where((s) => s.seriesNo == n)
+                  .fold<double>(0, (a, s) => a + s.score),
+            ),
+        ],
+        maxY: shots.isEmpty
+            ? 1
+            : ({
+                for (final s in shots) s.seriesNo
+              }).map((n) => shots
+                    .where((s) => s.seriesNo == n)
+                    .fold<double>(0, (a, s) => a + s.score)).reduce(math.max),
+        barColor: barColor,
+        axisColor: axisColor,
+        minShot: shots.isEmpty ? null : shots.map((s) => s.score).reduce(math.min),
+        useTotal: true,
+      ).paint(canvas, size);
+
+  @override
+  bool shouldRepaint(covariant _ReportSeriesBars old) =>
+      old.shots != shots || old.barColor != barColor || old.axisColor != axisColor;
 }
