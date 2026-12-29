@@ -397,68 +397,104 @@ Future<Uint8List> buildTrainingReportPdf({
   /// квадрат — последний выстрел, крест — СТП.
   pw.Widget trajectoryMap(double size) {
     final pts = allShots;
-    var lim = 2.5;
-    for (final s in pts) {
-      lim = math.max(lim, math.max(s.xMm.abs(), s.yMm.abs()) + 0.5);
+    var minX = 0.0, maxX = 0.0, minY = 0.0, maxY = 0.0;
+    if (pts.isNotEmpty) {
+      minX = maxX = pts.first.xMm;
+      minY = maxY = pts.first.yMm;
+      for (final s in pts.skip(1)) {
+        minX = math.min(minX, s.xMm);
+        maxX = math.max(maxX, s.xMm);
+        minY = math.min(minY, s.yMm);
+        maxY = math.max(maxY, s.yMm);
+      }
     }
+    // Центрируем по bbox и оставляем только небольшой запас вокруг крайних
+    // точек: дальняя пробоина почти касается края карты.
+    final viewX = (minX + maxX) / 2;
+    final viewY = (minY + maxY) / 2;
+    final halfSpan = math.max(maxX - minX, maxY - minY) / 2;
+    final lim = math.max(halfSpan * 1.08, 0.5);
     final stp = stpOf(pts);
-    return pw.CustomPaint(
-      size: PdfPoint(size, size),
-      painter: (canvas, sz) {
-        final cx = sz.x / 2, cy = sz.y / 2;
-        final sc = (sz.x / 2 - 6) / lim;
-        canvas
-          ..setStrokeColor(_border)
-          ..setLineWidth(0.4)
-          ..drawRect(1, 1, sz.x - 2, sz.y - 2)
-          ..drawLine(0, cy, sz.x, cy)
-          ..drawLine(cx, 0, cx, sz.y)
-          ..strokePath();
-        if (pts.isEmpty) return;
-        final n = pts.length;
-        double px(int i) => cx + pts[i].xMm * sc;
-        double py(int i) => cy + pts[i].yMm * sc;
-        // Траектория — градиентом: каждый сегмент крашен в lerp(холодный, тёплый).
-        canvas..setLineWidth(0.55);
-        for (var i = 0; i < n - 1; i++) {
-          final t = n > 1 ? (i + 0.5) / (n - 1) : 0.0;
-          canvas
-            ..setStrokeColor(lerpColor(_trajCold, _trajWarm, t))
-            ..moveTo(px(i), py(i))
-            ..lineTo(px(i + 1), py(i + 1))
-            ..strokePath();
-        }
-        for (var i = 0; i < n; i++) {
-          final x = px(i), y = py(i);
-          // Точки тоже по градиенту: t = 0 — первый, t = 1 — последний.
-          final c = lerpColor(_trajCold, _trajWarm, n > 1 ? i / (n - 1) : 0);
-          if (i == 0) {
-            // Первый выстрел — векторный кружок (глифа ● в Roboto нет).
+    final sc = (size / 2 - 8) / lim;
+    const scaleSteps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+    var scaleMm = scaleSteps.first;
+    for (final step in scaleSteps) {
+      if (step <= lim / 2) scaleMm = step;
+    }
+    final scaleLabel = scaleMm.toStringAsFixed(scaleMm < 1 ? 1 : 0);
+    return pw.SizedBox(
+      width: size,
+      height: size,
+      child: pw.Stack(children: [
+        pw.CustomPaint(
+          size: PdfPoint(size, size),
+          painter: (canvas, sz) {
+            final cx = sz.x / 2, cy = sz.y / 2;
+            final mapSc = (math.min(sz.x, sz.y) / 2 - 8) / lim;
             canvas
-              ..setFillColor(c)
-              ..drawEllipse(x, y, 2.6, 2.6)
-              ..fillPath();
-          } else if (i == n - 1) {
-            // Последний выстрел — векторный квадрат (глифа ■ в Roboto нет).
+              ..setStrokeColor(_border)
+              ..setLineWidth(0.4)
+              ..drawRect(1, 1, sz.x - 2, sz.y - 2)
+              ..drawLine(0, cy, sz.x, cy)
+              ..drawLine(cx, 0, cx, sz.y)
+              ..strokePath();
+            if (pts.isEmpty) return;
+            final n = pts.length;
+            double px(double xMm) => cx + (xMm - viewX) * mapSc;
+            double py(double yMm) => cy + (yMm - viewY) * mapSc;
+            // Траектория — градиентом: каждый сегмент крашен в lerp(холодный, тёплый).
+            canvas.setLineWidth(0.55);
+            for (var i = 0; i < n - 1; i++) {
+              final t = n > 1 ? (i + 0.5) / (n - 1) : 0.0;
+              canvas
+                ..setStrokeColor(lerpColor(_trajCold, _trajWarm, t))
+                ..moveTo(px(pts[i].xMm), py(pts[i].yMm))
+                ..lineTo(px(pts[i + 1].xMm), py(pts[i + 1].yMm))
+                ..strokePath();
+            }
+            for (var i = 0; i < n; i++) {
+              final x = px(pts[i].xMm), y = py(pts[i].yMm);
+              // Точки тоже по градиенту: t = 0 — первый, t = 1 — последний.
+              final c = lerpColor(_trajCold, _trajWarm, n > 1 ? i / (n - 1) : 0);
+              if (i == 0) {
+                // Первый выстрел — векторный кружок (глифа ● в Roboto нет).
+                canvas
+                  ..setFillColor(c)
+                  ..drawEllipse(x, y, 2.6, 2.6)
+                  ..fillPath();
+              } else if (i == n - 1) {
+                // Последний выстрел — векторный квадрат (глифа ■ в Roboto нет).
+                canvas
+                  ..setFillColor(c)
+                  ..drawRect(x - 2.2, y - 2.2, 4.4, 4.4)
+                  ..fillPath();
+              } else {
+                canvas
+                  ..setFillColor(c)
+                  ..drawEllipse(x, y, 1.3, 1.3)
+                  ..fillPath();
+              }
+            }
+            final sx = px(stp[0]), sy = py(stp[1]);
             canvas
-              ..setFillColor(c)
-              ..drawRect(x - 2.2, y - 2.2, 4.4, 4.4)
-              ..fillPath();
-          } else {
-            canvas
-              ..setFillColor(c)
-              ..drawEllipse(x, y, 1.3, 1.3)
-              ..fillPath();
-          }
-        }
-        final sx = cx + stp[0] * sc, sy = cy + stp[1] * sc;
-        canvas
-          ..setStrokeColor(_red)
-          ..setLineWidth(0.8)
-          ..drawLine(sx - 4, sy, sx + 4, sy)
-          ..drawLine(sx, sy - 4, sx, sy + 4)
-          ..strokePath();
-      },
+              ..setStrokeColor(_red)
+              ..setLineWidth(0.8)
+              ..drawLine(sx - 4, sy, sx + 4, sy)
+              ..drawLine(sx, sy - 4, sx, sy + 4)
+              ..strokePath();
+          },
+        ),
+        // Масштабная линейка прямо на карте, чтобы понятен был размер в мм.
+        pw.Positioned(
+          left: 8,
+          bottom: 5,
+          child: pw.Row(children: [
+            pw.Container(width: scaleMm * sc, height: 1, color: _muted),
+            pw.SizedBox(width: 3),
+            pw.Text('$scaleLabel ${tr('мм')}', style: _tick),
+          ]),
+        ),
+      ]),
     );
   }
 
@@ -803,35 +839,60 @@ Future<Uint8List> buildTrainingReportPdf({
   final totShots = counting;
   final totSum = st.sum;
   final totAvg = st.avg;
-  final summaryTable = pw.Table(children: [
-    row([tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП'), tr('СТП, мм')], head: true),
-    for (var i = 0; i < series.length; i++) ...[
-      if (series[i].isNotEmpty)
-        rowW([
-          cell('${i + 1}'),
-          cell('${series[i].length}'),
-          cell(f1(_stats(series[i]).avg)),
-          // Сумма серии — жирнее и цветом.
-          cell(f1(_stats(series[i]).sum), bold: true, color: _gold),
-          // СТП — стрелкой направления смещения от центра.
-          pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
-            child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1]),
-          ),
-          // Отзыв 42: координаты СТП числом, мм.
-          cell('${f1(stpOf(series[i])[0])} / ${f1(stpOf(series[i])[1])}'),
-        ]),
+  // Единая сетка страницы: обе колонки и все панели имеют одинаковые поля.
+  final pageContentWidth = PdfPageFormat.a4.width - 44;
+  const leftColumnWidth = 246.0;
+  const columnGap = 8.0;
+  final rightColumnWidth = pageContentWidth - leftColumnWidth - columnGap;
+  const leftContentWidth = leftColumnWidth - 18;
+  final rightContentWidth = rightColumnWidth - 18;
+
+  pw.Widget summaryCell(String t, {bool bold = false, PdfColor? color}) =>
+      cell(t, fontSize: 5.8, bold: bold, color: color);
+
+  // Компактная сводка помещается под KPI в правой колонке, без horizontal overflow.
+  final summaryTable = pw.Table(
+    columnWidths: {
+      0: const pw.FixedColumnWidth(28),
+      1: const pw.FixedColumnWidth(40),
+      2: const pw.FixedColumnWidth(38),
+      3: const pw.FixedColumnWidth(38),
+      4: const pw.FixedColumnWidth(22),
+      5: pw.FixedColumnWidth(rightContentWidth - 166),
+    },
+    children: [
+      row(
+          [tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП'), tr('СТП, мм')],
+          head: true,
+          fontSize: 5.6),
+      for (var i = 0; i < series.length; i++) ...[
+        if (series[i].isNotEmpty)
+          rowW([
+            summaryCell('${i + 1}'),
+            summaryCell('${series[i].length}'),
+            summaryCell(f1(_stats(series[i]).avg)),
+            // Сумма серии — жирнее и цветом.
+            summaryCell(f1(_stats(series[i]).sum), bold: true, color: _gold),
+            // СТП — стрелкой направления смещения от центра.
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
+              child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1], size: 8),
+            ),
+            // Отзыв 42: координаты СТП числом, мм.
+            summaryCell('${f1(stpOf(series[i])[0])} / ${f1(stpOf(series[i])[1])}'),
+          ]),
+      ],
+      // «Итого» — только зачётные серии (строки пристрелки/лишних убраны из сводки).
+      rowW([
+        summaryCell(tr('Итого'), bold: true),
+        summaryCell('${totShots.length}', bold: true),
+        summaryCell(f1(totAvg), bold: true),
+        summaryCell(f1(totSum), bold: true, color: _gold),
+        summaryCell('—'),
+        summaryCell('—'),
+      ]),
     ],
-    // «Итого» — только зачётные серии (строки пристрелки/лишних убраны из сводки).
-    rowW([
-      cell(tr('Итого'), bold: true),
-      cell('${totShots.length}', bold: true),
-      cell(f1(totAvg), bold: true),
-      cell(f1(totSum), bold: true, color: _gold),
-      cell('—'),
-      cell('—'),
-    ]),
-  ]);
+  );
 
   // ---------------- страница 1: краткий отчёт ----------------
   final stab = stability();
@@ -895,76 +956,105 @@ Future<Uint8List> buildTrainingReportPdf({
         ],
       ),
     ),
-    // KPI: «В десятке» убран (отзыв 36), вместо него «Центральных» целым числом.
-    pw.Row(children: [
-      kpi(tr('Средний'), f1(st.avg)),
-      kpi(tr('Лучший'), f1(st.best)),
-      kpi(tr('Худший'), f1(st.worst)),
-      kpi(tr('Поперечник'), '${f1(st.spread)} ${tr('мм')}'),
-      kpi(tr('Центральных'), '${st.central}', color: _gold),
-    ]),
-    pw.SizedBox(height: 8),
-    pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        panel(
-          tr('Мишень'),
-          targetMap(counting),
-          subtitle: '${tr('крест')} — ${tr('СТП')}',
-        ),
-        pw.Expanded(
-          child: pw.Column(children: [
-            panel(
-              tr('График стабильности результата'),
-              framedChart(
-                w: 300,
-                h: 84,
-                plot: stab.chart,
-                yTicks: stab.yLeft,
-                yTicksRight: stab.yRight,
-                yTitle: tr('очки'),
-                yTitleRight: tr('мм'),
-                xTicks: [
-                  (0.0, '1'),
-                  (1.0, '${allShots.length}'),
-                ],
-                xTitle: tr('номер выстрела'),
-              ),
-              subtitle: '${tr('золото')} — ${tr('очки выстрела')} · ${tr('синий')} — ${tr('СТП серии, мм от центра')}',
-            ),
-            panel(
-              tr('График отклонений выстрелов'),
-              framedChart(
-                w: 300,
-                h: 84,
-                plot: dev.chart,
-                yTicks: dev.yTicks,
-                yTitle: tr('мм'),
-                xTicks: [
-                  (0.0, '2'),
-                  (1.0, '${allShots.length}'),
-                ],
-                xTitle: tr('номер выстрела'),
-              ),
-              subtitle: tr('расстояние между последовательными выстрелами'),
-            ),
-          ]),
-        ),
-      ],
-    ),
-    // Сводка по сериям — уже и слева, карта СТП — справа (одна строка Row).
+    // Краткий отчёт: слева мишень и карта СТП, справа KPI, сводка и графики.
+    // Обе колонки вместе занимают ровно pageContentWidth, как шапка и футер.
     pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.SizedBox(
-          width: 300,
-          child: panel(tr('Сводка по сериям'), summaryTable),
+          width: leftColumnWidth,
+          child: panel(
+            tr('Мишень'),
+            targetMap(counting, size: leftContentWidth),
+            subtitle: '${tr('крест')} — ${tr('СТП')}',
+          ),
         ),
-        pw.Spacer(),
-        panel(
-          tr('Карта СТП и траектория (X/Y, мм)'),
-          trajectoryMap(150),
-          subtitle: '1 — ${tr('первый')} · N — ${tr('последний')} · ${tr('крест')} — ${tr('СТП')}',
+        pw.SizedBox(width: columnGap),
+        pw.SizedBox(
+          width: rightColumnWidth,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 9),
+                child: pw.Column(children: [
+                  pw.Row(children: [
+                    kpi(tr('Средний'), f1(st.avg), compact: true, valueSize: 11.5),
+                    kpi(tr('Лучший'), f1(st.best), compact: true, valueSize: 11.5),
+                  ]),
+                  pw.SizedBox(height: 4),
+                  pw.Row(children: [
+                    kpi(tr('Худший'), f1(st.worst), compact: true, valueSize: 11.5),
+                    kpi(tr('Поперечник'), '${f1(st.spread)} ${tr('мм')}', compact: true, valueSize: 11.5),
+                  ]),
+                  pw.SizedBox(height: 4),
+                  pw.Row(children: [
+                    kpi(tr('Центральных'), '${st.central}', color: _gold, compact: true, valueSize: 11.5),
+                    pw.Expanded(child: pw.SizedBox()),
+                  ]),
+                ]),
+              ),
+              pw.SizedBox(height: 8),
+              panel(tr('Сводка по сериям'), summaryTable),
+            ],
+          ),
+        ),
+      ],
+    ),
+    pw.SizedBox(height: 8),
+    pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.SizedBox(
+          width: leftColumnWidth,
+          child: panel(
+            tr('Карта СТП и траектория (X/Y, мм)'),
+            trajectoryMap(leftContentWidth),
+            subtitle: '1 — ${tr('первый')} · N — ${tr('последний')} · ${tr('крест')} — ${tr('СТП')}',
+          ),
+        ),
+        pw.SizedBox(width: columnGap),
+        pw.SizedBox(
+          width: rightColumnWidth,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              panel(
+                tr('График стабильности результата'),
+                framedChart(
+                  w: rightContentWidth,
+                  h: 62,
+                  plot: stab.chart,
+                  yTicks: stab.yLeft,
+                  yTicksRight: stab.yRight,
+                  yTitle: tr('очки'),
+                  yTitleRight: tr('мм'),
+                  xTicks: [
+                    (0.0, '1'),
+                    (1.0, '${allShots.length}'),
+                  ],
+                  xTitle: tr('номер выстрела'),
+                ),
+                subtitle: '${tr('золото')} — ${tr('очки выстрела')} · ${tr('синий')} — ${tr('СТП серии, мм от центра')}',
+              ),
+              panel(
+                tr('График отклонений выстрелов'),
+                framedChart(
+                  w: rightContentWidth,
+                  h: 62,
+                  plot: dev.chart,
+                  yTicks: dev.yTicks,
+                  yTitle: tr('мм'),
+                  xTicks: [
+                    (0.0, '2'),
+                    (1.0, '${allShots.length}'),
+                  ],
+                  xTitle: tr('номер выстрела'),
+                ),
+                subtitle: tr('расстояние между последовательными выстрелами'),
+              ),
+            ],
+          ),
         ),
       ],
     ),
@@ -1062,23 +1152,25 @@ Future<Uint8List> buildTrainingReportPdf({
             ),
           ]),
           pw.SizedBox(height: 8),
-          panel(
-            tr('Динамика серии'),
-            // Отзыв 42: график на всю ширину страницы (как шапка/футер):
-            // A4 595 − поля 44 − отступы панели 18 = 533.
-            framedChart(
-              w: 533,
-              h: 84,
-              plot: dyn.chart,
-              yTicks: dyn.yTicks,
-              yTitle: tr('очки'),
-              xTicks: [
-                (0.0, '1'),
-                (1.0, '${s.length}'),
-              ],
-              xTitle: tr('номер выстрела'),
+          pw.SizedBox(
+            width: pageContentWidth,
+            child: panel(
+              tr('Динамика серии'),
+              // График занимает всю ширину контента, как шапка и футер.
+              framedChart(
+                w: pageContentWidth - 18,
+                h: 84,
+                plot: dyn.chart,
+                yTicks: dyn.yTicks,
+                yTitle: tr('очки'),
+                xTicks: [
+                  (0.0, '1'),
+                  (1.0, '${s.length}'),
+                ],
+                xTitle: tr('номер выстрела'),
+              ),
+              subtitle: dynamicsCaption(),
             ),
-            subtitle: dynamicsCaption(),
           ),
         ],
       ));
