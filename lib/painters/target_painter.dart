@@ -66,6 +66,14 @@ class TargetPainter extends CustomPainter {
   /// выстрелов должна быть видна).
   final bool highlightLastShot;
 
+  /// Сквозные номера зачётных выстрелов (отзыв 35) по `Shot.id`.
+  ///
+  /// Отзыв 29.12: подпись последнего выстрела серии — НЕ «10» (номер внутри
+  /// серии), а глобальный номер зачётного выстрела (10, 20, 30…; на общей
+  /// мишени — последний зачётный из всех, напр. 60). Когда карта задана,
+  /// зачётные пробоины подписываются ею; пристрелка по-прежнему P1…Pn.
+  final Map<String, int>? countingOrdinals;
+
   TargetPainter({
     required this.face,
     required this.colors,
@@ -86,6 +94,7 @@ class TargetPainter extends CustomPainter {
     this.showCenterCross = false,
     this.showStpCross = false,
     this.highlightLastShot = false,
+    this.countingOrdinals,
   });
 
   @override
@@ -408,7 +417,14 @@ class TargetPainter extends CustomPainter {
     var counting = 0;
     var sighting = 0;
     for (final shot in visibleShots) {
-      labels[shot.id] = shot.counts ? '${++counting}' : 'P${++sighting}';
+      if (shot.counts) {
+        counting++;
+        // Отзыв 29.12: когда заданы сквозные номера (отчёт), подпись —
+        // глобальный номер зачётного выстрела, а не номер внутри списка.
+        labels[shot.id] = '${countingOrdinals?[shot.id] ?? counting}';
+      } else {
+        labels[shot.id] = 'P${++sighting}';
+      }
     }
     // Порядок отрисовки: прошлые серии, затем текущая, затем выбранный.
     // Раньше текущий выстрел мог оказаться под кружком более позднего из той
@@ -540,7 +556,8 @@ oldDelegate.sightingFoldMinPx != sightingFoldMinPx ||
 oldDelegate.sightingFoldMaxPx != sightingFoldMaxPx ||
         oldDelegate.showCenterCross != showCenterCross ||
         oldDelegate.showStpCross != showStpCross ||
-        oldDelegate.highlightLastShot != highlightLastShot;
+        oldDelegate.highlightLastShot != highlightLastShot ||
+        oldDelegate.countingOrdinals != countingOrdinals;
   }
 }
 

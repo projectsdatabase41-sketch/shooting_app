@@ -518,6 +518,9 @@ class _SeriesBlock extends StatelessWidget {
                       face: face,
                       shots: g.$2,
                       title: g.$1,
+                      // Отзыв 29.12: сквозные номера зачётных выстрелов
+                      // на мишени серии (последний — не «10»).
+                      countingOrdinals: countingOrdinals(layout),
                     ),
                   )),
                 ),
@@ -533,12 +536,14 @@ class _SeriesShotsScreen extends StatelessWidget {
   final TargetFace face;
   final List<Shot> shots;
   final String title;
+  final Map<String, int>? countingOrdinals;
 
   const _SeriesShotsScreen(
       {required this.session,
       required this.face,
       required this.shots,
-      required this.title});
+      required this.title,
+      this.countingOrdinals});
 
   @override
   Widget build(BuildContext context) {
@@ -550,7 +555,11 @@ class _SeriesShotsScreen extends StatelessWidget {
       if (shots.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SeriesTargetSummary(face: face, colors: colors, shots: shots),
+          child: SeriesTargetSummary(
+            face: face,
+            colors: colors,
+            shots: shots,
+            countingOrdinals: countingOrdinals),
         ),
     ];
     return Scaffold(

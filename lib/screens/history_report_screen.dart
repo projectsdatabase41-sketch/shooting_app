@@ -225,6 +225,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     showCenterCross: true,
                     showStpCross: true,
                     highlightLastShot: true,
+                    // Отзыв 29.12: сквозные номера зачётных выстрелов —
+                    // последний выстрел подписан своим глобальным номером.
+                    countingOrdinals: ord,
                     // Отзыв 30 №15: зум по ВСЕМ выстрелам, а не только зачётным —
           // иначе пристрелочные/дальние выходили за кадр и была видна лишь
           // часть (например P11). Показываем все выстрелы, общую кучу.
@@ -410,6 +413,9 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                           showCenterCross: true,
                           showStpCross: true,
                           highlightLastShot: true,
+                          // Отзыв 29.12: номера сквозные (серия 2 — 11…20),
+                          // последний выстрел серии — не «10».
+                          countingOrdinals: ord,
                           zoom: _fitZoom(layout.series[i]),
                         ),
                       ),

@@ -344,8 +344,16 @@ class SeriesTargetSummary extends StatelessWidget {
   final TargetFace face;
   final TargetColorScheme colors;
   final List<Shot> shots;
+  /// Сквозные номера зачётных выстрелов всей тренировки по id (отзыв 29.12):
+  /// пробоины серии подписываются глобальными номерами (11–20 для серии 2),
+  /// а не 1–10 внутри серии; последний выстрел — не «10».
+  final Map<String, int>? countingOrdinals;
   const SeriesTargetSummary(
-      {super.key, required this.face, required this.colors, required this.shots});
+      {super.key,
+      required this.face,
+      required this.colors,
+      required this.shots,
+      this.countingOrdinals});
 
   @override
   Widget build(BuildContext context) {
@@ -383,6 +391,7 @@ class SeriesTargetSummary extends StatelessWidget {
               showCenterCross: true,
               showStpCross: true,
               highlightLastShot: true,
+              countingOrdinals: countingOrdinals,
               zoom: zoom,
             ),
           ),
