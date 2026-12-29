@@ -106,10 +106,10 @@
 
 ## Этап 5 — вторая база на ПК (заготовка развёртывания, 28.12.2026)
 
-- В `D:\dev\nexus\deploy\local-backend` добавлен проект Supabase CLI `nexus` (`supabase/config.toml`, API `54321`, Studio `54323`, БД `54322`) и инструкция `README.md`: один и тот же личный SQL применяется к локальному Supabase-стеку, APK указывает URL/anon key ПК вместо облака; одновременно используется только один backend.
-- Скрипты: `start.ps1` (Docker + `supabase start` + `supabase status`), `apply-personal-schema.ps1` (копирует `shooting_app/lib/db/nexus_personal_db.sql` в контейнер `supabase_db_nexus` и применяет через psql). Синтаксис PowerShell проверен; **сам `supabase start` и применение SQL на локальном стеке ещё не запускались** — требуются Docker Desktop и загрузка образов.
+- В `D:\dev\nexus\deploy\local-backend` добавлен проект Supabase CLI `nexus` (`supabase/config.toml`, API `54321`, Studio `54323`, БД `54322`) и инструкция `README.md`: один и тот же личный SQL применяется к локальному Supabase-стеку, APK указывает URL/anon key ПК вместо облака; одновременно используется только один backend. **Проверено 29.12.2026:** стек запущен (`supabase start --ignore-health-check`), личный SQL применён, REST RPC вернул 200, GoTrue health 200, основные контейнеры здоровы.
+- Скрипты: `start.ps1` (Docker + `supabase start --ignore-health-check` + `supabase status`), `apply-personal-schema.ps1` (копирует `shooting_app/lib/db/nexus_personal_db.sql` в контейнер `supabase_db_nexus` и применяет через psql). Установщик рассчитан на пустую локальную базу; повторное применение на уже инициализированной базе отклоняется предохранителем (нужен `supabase db reset` или применение только новых SQL-файлов).
 - Доступ с телефона — LAN/VPN (без проброса порта наружу); для интернета нужен HTTPS-терминатор/VPN. Если ПК выключен, локальные записи ждут в очереди, это не вторая параллельная база.
-- Осталось: реальный прогон `start.ps1`/`apply-personal-schema.ps1` на ПК с Docker, проверка APK на локальный URL и, при необходимости, скрипт переноса/переключения профиля.
+- Осталось: проверить подключение APK к `http://<ip-пк>:54321` с телефона в LAN/VPN и, при необходимости, скрипт переноса/переключения профиля. На 29.12.2026 Docker Hub отдавал таймауты/обрывы на части слоёв, но после повторов образы загрузились; `vector` может перезапускаться, API/БД/Auth работают.
 
 ## Этап 6 — выбор «ПК» в настройках ИИ APK (28.12.2026)
 
@@ -134,5 +134,6 @@
 
 - `MiniAppsCloud.exportAppData` теперь читает каждую `owned_table` страницами по 1000 строк (`limit`/`offset`) до конца таблицы, а не одним ответом PostgREST (в локальном стеке `max_rows` по умолчанию 1000). RLS действует на каждой странице. Тест `test/miniapp_export_test.dart` — 1 тест (2500 строк, 3 страницы), проходит.
 - В `deploy/local-backend/README.md` скрипты и конфиг; запуск `supabase start` проверяется отдельно (требует загрузки Docker-образов).
-- Попытка `supabase start` 28.12.2026 ~16:40 не завершилась: Docker Hub отдавал TLS handshake timeout на `supabase/postgres-meta`, `supabase/storage-api`, `timberio/vector` (образы gotrue/postgrest/mailpit загрузились). Стек не запущен; скрипты/конфиг остаются готовыми к повторному запуску при доступном Docker Hub.
+- Первые попытки `supabase start` 28–29.12.2026 падали на TLS timeout/обрыве слоёв Docker Hub; 29.12.2026 после повторов образы загрузились, стек поднят через `--ignore-health-check`, личный SQL применён (82 объекта), REST RPC `miniapp_partner_check` ответил 200, GoTrue health 200.
 - **Итоговая проверка 28.12.2026:** полный `flutter test` в `D:\dev\shooting_app` — **887 тестов, все прошли**; полный `npm test` в `D:\dev\nexus` — **66 тестов, все прошли**; `npm run build` в Nexus PC проходит.
+- **Обновление SQL-бандла 29.12.2026:** в общий `lib/db/nexus_personal_db.sql` добавлены личные таблицы финалов (`finals_my_results`, `finals_shots`, RPC `finals_save_result`) из `sql/finals-personal.sql`; проверено на локальном Supabase. Полный бандл вырос до ~169,6 КБ и включает все необходимые личные объекты.

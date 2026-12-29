@@ -3090,13 +3090,160 @@ on conflict (entry_key) do update set kind = excluded.kind, title = excluded.tit
 select exists (select 1 from information_schema.tables
                where table_schema = 'public' and table_name = 'miniapp_partner_grants') as present;
 
+-- ########## 16 finals: personal results and every shot (finals_my_results, finals_shots)  (sql/finals-personal.sql) ##########
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.finals_my_results (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null default auth.uid(),
+  session_id  text not null,
+  host_id     uuid,
+  host_url    text not null default '',
+  format_id   text not null default '',
+  finished_at timestamptz not null default now(),
+  my_place    int,
+  my_total    numeric,
+  record      jsonb not null default '{}'::jsonb,
+  published   boolean not null default false,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (owner_id, session_id)
+);
+alter table public.finals_my_results enable row level security;
+drop policy if exists finals_my_results_owner on public.finals_my_results;
+create policy finals_my_results_owner on public.finals_my_results
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+revoke all on public.finals_my_results from anon;
+grant select, insert, update, delete on public.finals_my_results to authenticated;
+
+create table if not exists public.finals_shots (
+  id           bigserial primary key,
+  owner_id     uuid not null default auth.uid(),
+  session_id   text not null,
+  athlete_id   text not null,
+  athlete_name text not null default '',
+  shot_index   int not null,
+  shoot_off    boolean not null default false,
+  x_mm         double precision,
+  y_mm         double precision,
+  score        double precision,
+  at_second    int,
+  created_at   timestamptz not null default now(),
+  unique (owner_id, session_id, athlete_id, shot_index, shoot_off)
+);
+create index if not exists finals_shots_session_idx on public.finals_shots (owner_id, session_id, athlete_id, shot_index);
+alter table public.finals_shots enable row level security;
+drop policy if exists finals_shots_owner on public.finals_shots;
+create policy finals_shots_owner on public.finals_shots
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+revoke all on public.finals_shots from anon;
+grant select, insert, update, delete on public.finals_shots to authenticated;
+
+create or replace function public.finals_save_result(
+  p_session_id text,
+  p_record jsonb,
+  p_shots jsonb default '[]'::jsonb,
+  p_host_id uuid default null,
+  p_host_url text default ''
+) returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_place int;
+  v_total numeric;
+  v_shot jsonb;
+  v_name text;
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated';
+  end if;
+  if p_session_id is null or trim(p_session_id) = '' then
+    raise exception 'session_id is required';
+  end if;
+
+  select (st->>'place')::int, (st->>'total')::numeric
+    into v_place, v_total
+    from jsonb_array_elements(coalesce(p_record->'standings', '[]'::jsonb)) st
+   where lower(coalesce(st->>'user', 'false')) = 'true'
+   limit 1;
+
+  insert into public.finals_my_results
+    (owner_id, session_id, host_id, host_url, format_id, finished_at,
+     my_place, my_total, record, updated_at)
+  values
+    (auth.uid(), p_session_id, p_host_id, coalesce(p_host_url, ''),
+     coalesce(p_record->>'format', ''),
+     coalesce((p_record->>'finishedAt')::timestamptz, now()),
+     v_place, v_total, coalesce(p_record, '{}'::jsonb), now())
+  on conflict (owner_id, session_id) do update
+    set host_id = coalesce(excluded.host_id, public.finals_my_results.host_id),
+        host_url = case when excluded.host_url = '' then public.finals_my_results.host_url else excluded.host_url end,
+        format_id = excluded.format_id,
+        finished_at = excluded.finished_at,
+        my_place = excluded.my_place,
+        my_total = excluded.my_total,
+        record = excluded.record,
+        updated_at = now()
+  returning id into v_id;
+
+  delete from public.finals_shots
+   where owner_id = auth.uid() and session_id = p_session_id;
+
+  for v_shot in select value from jsonb_array_elements(coalesce(p_shots, '[]'::jsonb)) loop
+    continue when jsonb_typeof(v_shot) is distinct from 'object';
+    v_name := '';
+    select coalesce(st->>'name', '') into v_name
+      from jsonb_array_elements(coalesce(p_record->'standings', '[]'::jsonb)) st
+     where st->>'id' = v_shot->>'who'
+     limit 1;
+    insert into public.finals_shots
+      (owner_id, session_id, athlete_id, athlete_name, shot_index, shoot_off,
+       x_mm, y_mm, score, at_second)
+    values
+      (auth.uid(), p_session_id, coalesce(v_shot->>'who', ''), coalesce(v_name, ''),
+       coalesce((v_shot->>'i')::int, 0),
+       coalesce((v_shot->>'so')::boolean, false),
+       (v_shot->>'x')::double precision,
+       (v_shot->>'y')::double precision,
+       (v_shot->>'s')::double precision,
+       (v_shot->>'t')::int);
+  end loop;
+
+  return v_id;
+end $$;
+
+revoke all on function public.finals_save_result(text, jsonb, jsonb, uuid, text) from public, anon;
+grant execute on function public.finals_save_result(text, jsonb, jsonb, uuid, text) to authenticated;
+
+insert into public.table_docs (entry_key, kind, title, body) values
+(
+  'finals_my_results', 'table', 'finals_my_results - personal final protocols (kept forever)',
+  $doc$finals_my_results: one row per final in which this database owner competed or hosted: session_id (final id), format_id, finished_at, my_place, my_total, record jsonb (full protocol: standings, shots, log), host_id/host_url (host base if known), published (copied to the public base). Saving the same final again updates the row (unique owner_id, session_id). Helpers and judges who did not shoot get no result row. Every shot is stored separately in finals_shots. Connection data (tokens, invitations, channel links) is not kept here and is erased after the final.$doc$
+),
+(
+  'finals_shots', 'table', 'finals_shots - every final shot as a row (target, statistics, charts)',
+  $doc$finals_shots: owner_id, session_id, athlete_id, athlete_name, shot_index (zero-based scoring shot number, or shoot-off number when shoot_off=true), shoot_off boolean, x_mm/y_mm (coordinates from target centre, mm), score, at_second (second from the start of the scoring part). Used to show every shot on the target, statistics and charts for the final.$doc$
+)
+on conflict (entry_key) do update
+  set kind = excluded.kind, title = excluded.title, body = excluded.body, updated_at = now();
+
+select name, exists (
+  select 1 from information_schema.tables where table_schema = 'public' and table_name = name
+) as present
+from unnest(array['finals_my_results', 'finals_shots']) as name
+order by name;
+
 
 -- ============================== final check ==============================
 select 'table' as kind, n as name, exists (select 1 from information_schema.tables
        where table_schema = 'public' and table_name = n) as present
-from unnest(array['project_settings', 'target_faces', 'exercise_templates', 'training_packages', 'exercises', 'file_assets', 'photo_import_jobs', 'shots', 'remote_athlete_sources', 'archived_packages', 'share_grants', 'share_events', 'comments', 'training_notes', 'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs', 'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots', 'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat', 'devices', 'series', 'shot_samples', 'chat_backup', 'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results', 'health_inbox', 'shot_note_templates', 'task_drafts', 'miniapps', 'miniapp_installations', 'miniapp_cleanup_queue', 'chat_inbox_grants', 'chat_inbox_messages', 'miniapp_partner_grants', 'pc_hosts', 'pc_chats', 'pc_messages']) as n
+from unnest(array['project_settings', 'target_faces', 'exercise_templates', 'training_packages', 'exercises', 'file_assets', 'photo_import_jobs', 'shots', 'remote_athlete_sources', 'archived_packages', 'share_grants', 'share_events', 'comments', 'training_notes', 'ai_conversation_summaries', 'notes', 'keepalive_log', 'table_docs', 'tasks', 'task_stages', 'task_steps', 'task_clarifications', 'task_runs', 'task_run_steps', 'task_shots', 'task_series_notes', 'task_events', 'task_reports', 'task_devices', 'coach_chat', 'devices', 'series', 'shot_samples', 'chat_backup', 'nutrition_meals', 'nutrition_dishes', 'fitness_workouts', 'self_reports', 'health_plans', 'test_results', 'health_inbox', 'shot_note_templates', 'task_drafts', 'miniapps', 'miniapp_installations', 'miniapp_cleanup_queue', 'chat_inbox_grants', 'chat_inbox_messages', 'miniapp_partner_grants', 'finals_my_results', 'finals_shots', 'pc_hosts', 'pc_chats', 'pc_messages']) as n
 union all
 select 'function', n, exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
        where s.nspname = 'public' and p.proname = n)
-from unnest(array['list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table', 'coach_create_task', 'coach_get_tasks', 'coach_delete_task', 'athlete_submit_run', 'get_coach_chat', 'add_coach_chat', 'health_sync_purge', 'health_inbox_touch', 'shot_note_templates_touch', 'task_drafts_touch', 'miniapps_touch', 'miniapp_installations_touch', 'miniapp_request_delete', 'miniapp_cleanup_done', 'chat_inbox_issue_grant', 'chat_inbox_revoke_grant', 'chat_inbox_send', 'miniapp_partner_issue_grant', 'miniapp_partner_revoke', 'miniapp_partner_check', 'pc_messages_touch', 'pc_token_hash', 'pc_create_host', 'pc_claim_host', 'pc_poll', 'pc_reply']) as n
+from unnest(array['list_public_tables', 'validate_share_token', 'get_share_policy', 'get_shared_table', 'coach_create_task', 'coach_get_tasks', 'coach_delete_task', 'athlete_submit_run', 'get_coach_chat', 'add_coach_chat', 'health_sync_purge', 'health_inbox_touch', 'shot_note_templates_touch', 'task_drafts_touch', 'miniapps_touch', 'miniapp_installations_touch', 'miniapp_request_delete', 'miniapp_cleanup_done', 'chat_inbox_issue_grant', 'chat_inbox_revoke_grant', 'chat_inbox_send', 'miniapp_partner_issue_grant', 'miniapp_partner_revoke', 'miniapp_partner_check', 'finals_save_result', 'pc_messages_touch', 'pc_token_hash', 'pc_create_host', 'pc_claim_host', 'pc_poll', 'pc_reply']) as n
 order by 1, 3, 2;

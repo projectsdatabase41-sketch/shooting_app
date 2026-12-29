@@ -56,6 +56,7 @@ class DbSetupCheck {
     'miniapp_installations', 'miniapp_cleanup_queue',
     'chat_inbox_grants', 'chat_inbox_messages',
     'miniapp_partner_grants',
+    'finals_my_results', 'finals_shots',
     'pc_hosts', 'pc_chats', 'pc_messages',
   ];
 
