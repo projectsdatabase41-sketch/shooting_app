@@ -2147,6 +2147,7 @@
   "Регулярность приёмов пищи за 8 недель": "Meal regularity over 8 weeks",
   "Редактировать": "Edit",
   "Редактор задания: вручную или «Собрать с ИИ»": "Task editor: manual or \"Collect with AI\"",
+  "Режим A: ПК только считает модель. Диалог и память остаются в вашей базе; инструменты ПК не используются. Для сложных задач с инструментами используйте «Домашний ПК».": "Mode A: PC only calculates the model. Dialog and memory stay in your database; PC tools are not used. For complex tasks with tools, use \"Home PC\".",
   "Режим концентрации": "Focus mode",
   "Режим разделения": "Separation mode",
   "Режим разработчика": "Developer mode",
