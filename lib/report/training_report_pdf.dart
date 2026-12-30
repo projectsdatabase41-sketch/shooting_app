@@ -252,10 +252,7 @@ Future<Uint8List> buildTrainingReportPdf({
       return const PdfColor.fromInt(0xFFFFFFFF);
     }
 
-    final labelScale = (size / 2 - 5) / halfView;
-    return pw.Stack(
-      children: [
-        pw.CustomPaint(
+    return pw.CustomPaint(
       size: PdfPoint(size, size),
       painter: (canvas, sz) {
         final sc = (math.min(sz.x, sz.y) / 2 - 5) / halfView;
@@ -393,18 +390,6 @@ Future<Uint8List> buildTrainingReportPdf({
           ..drawRect(1, 1, sz.x - 2, sz.y - 2)
           ..strokePath();
       },
-        ),
-        // Отзыв 29.12: цифры на кольцах-габаритах (светлые, как и кольца).
-        for (var i = 0; i < rings.length; i++)
-          if (rings[i] * labelScale <= size / 2 - 2)
-            pw.Positioned(
-              left: size / 2 + 1.5,
-              top: size / 2 - rings[i] * labelScale - 5.2,
-              child: pw.Text('${10 - i}',
-                  style: pw.TextStyle(
-                      fontSize: 5, color: PdfColor.fromInt(0xFFEDEDED))),
-            ),
-      ],
     );
   }
 
