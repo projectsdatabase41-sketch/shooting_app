@@ -231,8 +231,8 @@ Future<Uint8List> buildTrainingReportPdf({
       viewY = (minY + maxY) / 2;
       final span = math.max(maxX - minX, maxY - minY);
       halfView = seriesZoom
-          ? math.max(span * 0.9, 6)
-          : math.max(span * 0.8, 5);
+          ? math.max(span * 1.1, 8)
+          : math.max(span * 1.0, 8);
     }
 
     const paper = PdfColor.fromInt(0xFFB0BEC5);
@@ -366,9 +366,9 @@ Future<Uint8List> buildTrainingReportPdf({
         // минимальный видимый кружок. Отзыв 42: калибр не раздувать —
         // ограничить сверху, чтобы пробоины не были огромными.
         // Отзыв 29.12 (скриншот): в сериях пробоины крупнее — место есть.
-        final holeScale = seriesZoom ? 1.35 : 1.0;
-        final holeRadius =
-            math.min(math.max(1.2, face.caliberRadiusMm * sc) * holeScale, 4.5 * holeScale);
+        // Отзыв 30.12: пробоины по реальному калибру в масштабе (без обрезки).
+        final holeRadius = math.max(1.2, face.caliberRadiusMm * sc);
+
         for (final s in list) {
           canvas
             ..setFillColor(_gold)
