@@ -134,7 +134,7 @@ class GlassHeader extends StatelessWidget implements PreferredSizeWidget {
 
   /// Отзыв 36: мягкая тень под плитками шапки — градиент
   /// black26 → transparent, касаний не перехватывает.
-  static const double shadowHeight = 18;
+  static const double shadowHeight = 0; // отзыв 30.12: тень под шапкой убрана — только за/на фоне шапки
 
   /// Полная высота шапки вместе с тенью.
   static const double totalHeight = height + shadowHeight;
@@ -156,15 +156,15 @@ class GlassHeader extends StatelessWidget implements PreferredSizeWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Theme.of(context).colorScheme.surface.withValues(alpha: 0.18),
-                  Colors.black.withValues(alpha: 0.18),
+                  Theme.of(context).colorScheme.surface.withValues(alpha: 0.28),
+                  Colors.black.withValues(alpha: 0.36),
                 ],
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.16),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withValues(alpha: 0.5),
+                  blurRadius: 24,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
