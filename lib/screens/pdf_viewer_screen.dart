@@ -1,6 +1,7 @@
 import '../i18n/i18n.dart';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:printing/printing.dart';
@@ -75,7 +76,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
               ),
             ),
             // Боковой слайдер для быстрого перехода по страницам.
-            if (_controller.isReady && _controller.pageCount > 1)
+            if (kIsWeb && _controller.isReady && _controller.pageCount > 1)
               Positioned(
                 right: 0,
                 top: 70,

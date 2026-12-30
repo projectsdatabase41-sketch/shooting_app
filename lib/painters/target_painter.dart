@@ -517,14 +517,6 @@ class TargetPainter extends CustomPainter {
     // окантовки — последовательность не ясна»), поэтому полностью
     // непрозрачная, а не полупрозрачная.
     final contrast = autoContrastTextColor(color);
-    canvas.drawCircle(
-      pos,
-      radiusPx,
-      Paint()
-        ..color = contrast
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, radiusPx * 0.12),
-    );
 
     // Цвет цифры: авто-контраст к заливке пробоины или заданный вручную.
     //
