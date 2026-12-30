@@ -256,7 +256,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                     height: 180,
                     child: CustomPaint(
                       painter: _ReportSeriesBars(
-                        shots: counting,
+                        series: layout.series,
                         barColor: cs.primary,
                         axisColor: cs.onSurfaceVariant,
                       ),
@@ -287,6 +287,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                       onTap: () => setState(() => _graphMode = (_graphMode + 1) % 3),
                       child: SizedBox(
                         height: 220,
+                  width: double.infinity,
                         child: CustomPaint(
                           painter: MultiModeChartPainter(
                             mode: _graphMode,
@@ -1345,37 +1346,37 @@ class _SeriesShotsPainter extends CustomPainter {
 /// Столбчатый «Результат по сериям» для экранного отчёта (отзыв 29.12:
 /// в отчёте он всё ещё был линейным/сплюснутым — делаем как в статистике).
 class _ReportSeriesBars extends CustomPainter {
-  final List<Shot> shots;
+  final List<List<Shot>> series;
   final Color barColor;
   final Color axisColor;
-  _ReportSeriesBars({required this.shots, required this.barColor, required this.axisColor});
+  _ReportSeriesBars({required this.series, required this.barColor, required this.axisColor});
 
   @override
-  void paint(Canvas canvas, Size size) => SeriesBarsPainter(
-        series: [
-          for (final n in ({for (final s in shots) s.seriesNo}).toList()..sort())
-            SeriesStat(
-              seriesNo: n,
-              count: shots.where((s) => s.seriesNo == n).length,
-              total: shots
-                  .where((s) => s.seriesNo == n)
-                  .fold<double>(0, (a, s) => a + s.score),
-            ),
-        ],
-        maxY: shots.isEmpty
-            ? 1
-            : ({
-                for (final s in shots) s.seriesNo
-              }).map((n) => shots
-                    .where((s) => s.seriesNo == n)
-                    .fold<double>(0, (a, s) => a + s.score)).reduce(math.max),
-        barColor: barColor,
-        axisColor: axisColor,
-        minShot: shots.isEmpty ? null : shots.map((s) => s.score).reduce(math.min),
-        useTotal: true,
-      ).paint(canvas, size);
+  void paint(Canvas canvas, Size size) {
+    final groups = [for (final g in series) if (g.isNotEmpty) g];
+    if (groups.isEmpty) return;
+    final totals = [
+      for (final g in groups) g.fold<double>(0, (a, s) => a + s.score)
+    ];
+    final all = [for (final g in groups) ...g];
+    SeriesBarsPainter(
+      series: [
+        for (var i = 0; i < groups.length; i++)
+          SeriesStat(
+            seriesNo: i + 1,
+            count: groups[i].length,
+            total: totals[i],
+          ),
+      ],
+      maxY: totals.reduce(math.max),
+      barColor: barColor,
+      axisColor: axisColor,
+      minShot: all.map((s) => s.score).reduce(math.min),
+      useTotal: true,
+    ).paint(canvas, size);
+  }
 
   @override
   bool shouldRepaint(covariant _ReportSeriesBars old) =>
-      old.shots != shots || old.barColor != barColor || old.axisColor != axisColor;
+      old.series != series || old.barColor != barColor || old.axisColor != axisColor;
 }
