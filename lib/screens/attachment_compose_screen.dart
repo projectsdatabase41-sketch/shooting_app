@@ -20,8 +20,16 @@ class AttachmentComposeScreen extends StatefulWidget {
   final Uint8List bytes;
   final String fileName;
   final bool isImage;
+  // Текст, набранный в чате до выбора фото (отзыв 30.12): становится
+  // начальной подписью, ее можно отредактировать.
+  final String? initialCaption;
 
-  const AttachmentComposeScreen({super.key, required this.bytes, required this.fileName, required this.isImage});
+  const AttachmentComposeScreen(
+      {super.key,
+      required this.bytes,
+      required this.fileName,
+      required this.isImage,
+      this.initialCaption});
 
   @override
   State<AttachmentComposeScreen> createState() => _AttachmentComposeScreenState();
@@ -31,6 +39,14 @@ class _AttachmentComposeScreenState extends State<AttachmentComposeScreen> {
   final _caption = TextEditingController();
   late Uint8List _bytes = widget.bytes;
   bool _hd = false; // качество: обычное (до 1600 px) или HD (до 3200 px, файл тяжелее)
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialCaption != null && widget.initialCaption!.isNotEmpty) {
+      _caption.text = widget.initialCaption!;
+    }
+  }
 
   @override
   void dispose() {

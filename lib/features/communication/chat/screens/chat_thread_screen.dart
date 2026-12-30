@@ -1774,6 +1774,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   Future<void> _attach() async {
     final picks = await ChatMediaUtils.pickAttachments(context);
     if (!mounted || picks.isEmpty) return;
+    // Текст, набранный в поле ввода до выбора вложения, уходит его
+    // подписью, а поле очищается (отзыв 30.12).
+    final typed = _input.text.trim();
+    final typedCaption = typed.isEmpty ? null : typed;
     if (picks.length > 1) {
       // Несколько фото: отправляем подряд без экрана подписи, чтобы не
       // открывать его N раз (отзыв 01.12).
@@ -1789,6 +1793,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             fileName: p.name,
             mime: ChatMediaUtils.mimeFor(p.name),
             type: ChatMessageType.image,
+            caption: typedCaption,
             downloadAllowed: true,
           );
           sent++;
@@ -1802,6 +1807,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         if (mounted) setState(() => _sending = false);
       }
       if (mounted && sent > 0) {
+        if (typedCaption != null) _input.clear();
         _scrollToEnd();
         _reload();
       }
@@ -1814,7 +1820,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       if (!mounted) return;
       if (kIsWeb) {
         await _sendLargeCloud(
-            ChatLargeFilePick('', picked.name, bytes.length, bytes: bytes));
+            ChatLargeFilePick('', picked.name, bytes.length, bytes: bytes),
+            caption: typedCaption);
       } else {
         final dir = await getApplicationDocumentsDirectory();
         final keep = p.join(dir.path, 'chat_media',
@@ -1822,7 +1829,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         await Directory(p.dirname(keep)).create(recursive: true);
         await File(keep).writeAsBytes(bytes);
         await _sendLargeCloud(
-            ChatLargeFilePick(keep, picked.name, bytes.length));
+            ChatLargeFilePick(keep, picked.name, bytes.length),
+            caption: typedCaption);
       }
       return;
     }
@@ -1832,15 +1840,20 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     // Не-картинка (PDF, архив и т.п.): никакого Navigator — файл просто
     // прикрепляется к сообщению сразу после выбора (отзыв 36).
     Uint8List finalBytes = bytes;
-    String? caption;
+    // Для не-картинки подпись — текст из поля ввода (отзыв 30.12);
+    // для картинки он предзаполнит поле подписи компоузера ниже.
+    String? caption = typedCaption;
     var hd = false;
     if (isImage) {
       final result = await Navigator.of(context)
           .push<AttachmentComposeResult>(MaterialPageRoute(
         builder: (_) => AttachmentComposeScreen(
-            bytes: bytes, fileName: picked.name, isImage: true),
+            bytes: bytes,
+            fileName: picked.name,
+            isImage: true,
+            initialCaption: typedCaption),
       ));
-      if (result == null) return; // экран закрыли без отправки
+      if (result == null) return; // экран закрыли без отправки — текст в поле ввода сохраняется
       finalBytes = result.bytes; // те же байты либо отредактированные в компоузере
       caption = result.caption.isEmpty ? null : result.caption;
       hd = result.hd;
@@ -1867,6 +1880,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         downloadAllowed:
             widget.prefs.downloadAllowedFor(isPersonal: !_contact.isGroup),
       );
+      if (typedCaption != null) _input.clear();
       _scrollToEnd();
     } catch (e, st) {
       if (mounted) {
@@ -2199,7 +2213,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     await _sendLargeCloud(picked);
   }
 
-  Future<void> _sendLargeCloud(ChatLargeFilePick picked) async {
+  Future<void> _sendLargeCloud(ChatLargeFilePick picked, {String? caption}) async {
     if (kIsWeb && picked.size > ChatMediaUtils.maxWebDriveBytes) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(tr(
@@ -2222,6 +2236,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         bytes: picked.bytes,
         contactId: _contact.id,
         filePath: picked.path,
+        caption: caption,
         fileName: picked.name,
         mime: ChatMediaUtils.looksLikeImage(picked.name)
             ? ChatMediaUtils.mimeFor(picked.name)
