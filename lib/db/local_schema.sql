@@ -633,3 +633,53 @@ CREATE TABLE IF NOT EXISTS anthropometry (
 
 CREATE INDEX IF NOT EXISTS idx_anthropometry_name
   ON anthropometry(name, measured_at);
+
+
+-- Отзыв 30.12: таблицы, которых не было в local_schema.sql (no such table crash)
+CREATE TABLE IF NOT EXISTS chat_inbox_links (
+  recipient_id TEXT PRIMARY KEY,
+  nickname     TEXT NOT NULL DEFAULT '',
+  url          TEXT NOT NULL,
+  anon_key     TEXT NOT NULL,
+  token        TEXT NOT NULL,
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS coach_note_files (
+  id          TEXT PRIMARY KEY,
+  note_id     TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  mime        TEXT,
+  size        INTEGER NOT NULL DEFAULT 0,
+  data        BLOB NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS miniapp_cleanup_local (
+  id           TEXT PRIMARY KEY,
+  app_id       TEXT NOT NULL,
+  title        TEXT NOT NULL DEFAULT '',
+  tables       TEXT NOT NULL DEFAULT '[]',
+  functions    TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL DEFAULT 'pending',
+  requested_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS miniapp_installations (
+  app_id          TEXT PRIMARY KEY,
+  title           TEXT NOT NULL DEFAULT '',
+  role            TEXT NOT NULL DEFAULT 'owner',
+  manifest        TEXT NOT NULL DEFAULT '{}',
+  code_hash       TEXT NOT NULL DEFAULT '',
+  permissions     TEXT NOT NULL DEFAULT '{}',
+  status          TEXT NOT NULL DEFAULT 'installed',
+  provider_app_id TEXT NOT NULL DEFAULT '',
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS miniapp_partner_links (
+  provider_app_id TEXT PRIMARY KEY,
+  title           TEXT NOT NULL DEFAULT '',
+  url             TEXT NOT NULL,
+  anon_key        TEXT NOT NULL,
+  token           TEXT NOT NULL,
+  scopes          TEXT NOT NULL DEFAULT '[]',
+  label           TEXT NOT NULL DEFAULT '',
+  added_at        TEXT NOT NULL DEFAULT (datetime('now'))
+);
