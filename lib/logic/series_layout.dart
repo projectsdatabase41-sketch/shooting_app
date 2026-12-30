@@ -120,6 +120,10 @@ Map<String, int> countingOrdinals(SeriesLayout layout) {
   var n = 0;
   for (final s in layout.series) {
     for (final sh in s) {
+      // Отзыв 30.12: нумеруем ТОЛЬКО зачётные выстрелы — пристрелка не
+      // должна сдвигать номера (иначе последний выстрел показывался как 10
+      // вместо 60).
+      if (!sh.counts) continue;
       out[sh.id] = ++n;
     }
   }
