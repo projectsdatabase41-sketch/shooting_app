@@ -701,6 +701,11 @@ Future<void> showMessageNotification(Map<String, dynamic> data, {ChatAuthService
         }
       } catch (_) {}
     }
+  // Если расшифровать не удалось (фон/нет ключа/обрезанный текст) —
+  // не показываем enc:v1: в пуше, вместо этого нейтральный текст.
+  if (pushBody.startsWith('enc:v1:')) {
+    pushBody = tr('Новое сообщение');
+  }
   if (await _isMuted(contactId)) return;
   Uint8List? icon;
   try {
