@@ -78,6 +78,7 @@ import '../../../../widgets/glass_pill.dart';
 import '../../../../screens/attachment_compose_screen.dart';
 import '../../../../screens/call_screen.dart';
 import 'chat_contact_panel_screen.dart';
+import 'chat_forward_screen.dart';
 import 'dart:typed_data' show Uint8List;
 import '../../../../screens/photo_viewer_screen.dart';
 import '../../../../i18n/i18n.dart';
@@ -1577,6 +1578,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       ),
       if (single != null) ...[
         (
+          icon: Icons.share_outlined,
+          tip: tr('Поделиться'),
+          onTap: _forwardSelected,
+          active: false,
+          danger: false
+        ),
+        (
           icon: Icons.reply_outlined,
           tip: tr('Ответить'),
           onTap: _replySelected,
@@ -1672,6 +1680,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     final m = _singleSelectedMessage();
     setState(() => _selected.clear());
     if (m != null) _reply(m);
+  }
+
+  /// Отзыв 30.12 G: переслать выбранное сообщение сразу нескольким
+  /// получателям (список чатов с чекбоксами, общая подпись).
+  Future<void> _forwardSelected() async {
+    final m = _singleSelectedMessage();
+    setState(() => _selected.clear());
+    if (m == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ChatForwardScreen(
+          repo: widget.repo, sync: widget.sync, message: m),
+    ));
   }
 
   Future<void> _editSelected() async {
