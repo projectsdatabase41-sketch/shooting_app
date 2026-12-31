@@ -166,10 +166,42 @@ class WebRtcPeerLink implements PeerLink {
 
   /// Один повтор: просим ICE пересобрать кандидатов и, если мы инициатор,  /// отправляем новый offer. Если и это не помогло за 12 с — закрываем канал
   /// (чат продолжит работать через Broadcast/базу).
+  /// Отзыв 31.12: перед отчётом «P2P failed» собрать статистику ICE —
+  /// выбранную candidate-pair (типы локального/удалённого кандидата, state,
+  /// RTT, байты). Без этого отчёт говорил только «Connecting», и было
+  /// непонятно, где застряло: локальная сеть, srflx или relay (TURN).
+  Future<void> _collectStats() async {
+    try {
+      final pc = _pc;
+      if (pc == null) return;
+      final stats =
+          await pc.getStats().timeout(const Duration(seconds: 3));
+      final byId = <String, StatsReport>{for (final s in stats) s.id: s};
+      for (final s in stats) {
+        if (s.type != 'candidate-pair') continue;
+        final v = s.values;
+        final st = '${v['state']}';
+        if (st != 'succeeded' && v['nominated'] != true) continue;
+        final l = byId['${v['localCandidateId']}'];
+        final r = byId['${v['remoteCandidateId']}'];
+        String ct(StatsReport? c) =>
+            c == null ? '?' : '${c.values['candidateType']}';
+        _diag.add('pair state=$st nominated=${v['nominated']} '
+            'local=${ct(l)} remote=${ct(r)} '
+            'rtt=${v['currentRoundTripTime']} '
+            'sent=${v['bytesSent']} recv=${v['bytesReceived']}');
+      }
+      _diag.add('stats=${stats.length}');
+    } catch (e) {
+      _diag.add('stats exc=$e');
+    }
+  }
+
   Future<void> _retryOrClose() async {
     if (_closed || isOpen) return;
     final pc = _pc;
     if (_retried || pc == null) {
+      if (!_closed) await _collectStats();
       close();
       return;
     }
@@ -203,8 +235,11 @@ class WebRtcPeerLink implements PeerLink {
       return;
     }
     _timeout?.cancel();
-    _timeout = Timer(const Duration(seconds: 12), () {
-      if (!_closed && !isOpen) close();
+    _timeout = Timer(const Duration(seconds: 12), () async {
+      if (!_closed && !isOpen) {
+        await _collectStats();
+        close();
+      }
     });
   }
 
