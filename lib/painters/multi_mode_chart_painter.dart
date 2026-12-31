@@ -80,7 +80,8 @@ class MultiModeChartPainter extends CustomPainter {
     }
     final step = _niceStep((hi - lo) / 4);
     lo = (lo / step).floor() * step;
-    hi = (hi / step).ceil() * step;
+    // Отзыв 31.12: на мишени максимум 10.9 — шкала не должна показывать 11.0.
+    hi = math.min(10.9, (hi / step).ceil() * step);
     if (hi - lo < 1e-9) hi = lo + step;
 
     // Шкала мм (справа): 0 внизу, максимум СТП серий наверху.
