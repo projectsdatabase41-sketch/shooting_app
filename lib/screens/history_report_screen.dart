@@ -254,6 +254,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                   padding: const EdgeInsets.all(12),
                   child: SizedBox(
                     height: 180,
+                    width: double.infinity,
                     child: CustomPaint(
                       painter: _ReportSeriesBars(
                         series: layout.series,
