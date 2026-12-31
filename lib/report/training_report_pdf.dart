@@ -369,13 +369,20 @@ Future<Uint8List> buildTrainingReportPdf({
         // Отзыв 30.12: пробоины по реальному калибру в масштабе (без обрезки).
         final holeRadius = math.max(1.2, face.caliberRadiusMm * sc);
 
+        // Отзыв 31.12: сначала все заливки, затем все контуры — иначе
+        // следующая пробоина закрывает контур предыдущей и виден только
+        // общий контур «облака».
         for (final s in list) {
           canvas
             ..setFillColor(_gold)
             ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
-            ..fillPath()
-            ..setStrokeColor(const PdfColor.fromInt(0xFF3B2B00))
-            ..setLineWidth(0.7)
+            ..fillPath();
+        }
+        canvas
+          ..setStrokeColor(const PdfColor.fromInt(0xFF3B2B00))
+          ..setLineWidth(0.7);
+        for (final s in list) {
+          canvas
             ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
             ..strokePath();
         }
@@ -611,7 +618,9 @@ Future<Uint8List> buildTrainingReportPdf({
       painter: (canvas, sz) {
         grid(canvas, sz);
         final stepX = n <= 1 ? 0.0 : (sz.x - 8) / (n - 1);
-        double yOf(double v) => 4 + (sz.y - 8) * (1 - (v - lo) / (hi - lo));
+        // Отзыв 31.12: холст pdf — Y вверх, поэтому больший результат = выше:
+    // без инверсии высокие очки (10.8–10.9) рисовались внизу, как 10.2.
+    double yOf(double v) => 4 + (sz.y - 8) * ((v - lo) / (hi - lo));
         // Средняя — пунктир.
         canvas..setStrokeColor(_muted)..setLineWidth(0.4);
         final ya = yOf(st.avg);
