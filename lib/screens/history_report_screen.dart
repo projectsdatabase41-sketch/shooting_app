@@ -489,9 +489,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
                               ?.copyWith(fontWeight: FontWeight.w700))),
                   SizedBox(
                       width: 30,
-                      child: Text(tr('Напр.'),
-                          style: theme.textTheme.labelSmall
-                              ?.copyWith(fontWeight: FontWeight.w700))),
+                      child: const SizedBox.shrink(), // отзыв 31.12: слово «Напр.» убрано — не влезало
+                  ),
                   // Отзыв 22 (п.9): X и Y — рядом (фиксированные узкие
                   // колонки), а не растянуты по половине ширины далеко друг
                   // от друга.
