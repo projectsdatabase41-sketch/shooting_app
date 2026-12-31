@@ -373,7 +373,11 @@ Future<Uint8List> buildTrainingReportPdf({
           canvas
             ..setFillColor(_gold)
             ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
-            ..fillPath();
+            ..fillPath()
+            ..setStrokeColor(const PdfColor.fromInt(0xFF3B2B00))
+            ..setLineWidth(0.7)
+            ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
+            ..strokePath();
         }
         if (list.isNotEmpty) {
           final sx = px(stp[0]), sy = py(stp[1]);

@@ -517,6 +517,16 @@ class TargetPainter extends CustomPainter {
     // окантовки — последовательность не ясна»), поэтому полностью
     // непрозрачная, а не полупрозрачная.
     final contrast = autoContrastTextColor(color);
+    // Отзыв 31.12: окантовка пробоины вернулась — без неё соседние
+    // пробоины сливаются в ровное «облачко», и не видно, где кто.
+    canvas.drawCircle(
+      pos,
+      radiusPx,
+      Paint()
+        ..color = contrast
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, radiusPx * 0.12),
+    );
 
     // Цвет цифры: авто-контраст к заливке пробоины или заданный вручную.
     //
