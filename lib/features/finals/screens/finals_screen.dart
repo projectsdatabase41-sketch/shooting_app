@@ -222,12 +222,19 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
   /// Тренировки на мишени этого финала по сессиям: точки зачётных выстрелов и
   /// изготовка. Отзыв владельца 24.11: вид оружия финала задаёт саму мишень
   /// (`faceCode`), а изготовку берём из названия упражнения (`Exercise.name`:
-  /// «лёжа», «стоя», «с колена», «колено»); если в названии её нет — `null`,
-  /// такая тренировка подходит под любой фильтр.
+  /// «лёжа», «стоя», «с колена», «колено»); если в названии её нет — fallback
+  /// по номеру мишени `targetFaceCode` (`stanceFromFaceCode`: пистолет и
+  /// винтовка 10 м — стоя), иначе `null` и такая тренировка подходит под
+  /// любой фильтр. Отзыв 30.12 H: если выбран упражнение-источник
+  /// (`_sourceExerciseId`), боты берут статистику только из него.
   List<({List<(double, double)> pts, String? stance})> _sessionHistory(AppDataStore store) {
     final out = <({List<(double, double)> pts, String? stance})>[];
+    // Упражнение-источник учитывается только в режимах, где он выбирается
+    // в интерфейсе («По анализу тренировок» / «По нормативам»).
+    final sourceId = (_level == 'training' || _level == 'norms') ? _sourceExerciseId : null;
     for (final s in store.sessions) {
       if (s.targetFaceCode != widget.format.faceCode) continue;
+      if (sourceId != null && s.exerciseId != sourceId) continue;
       // Только результаты упражнений, помеченных эмблемой «учитывать в
       // расчёте ботов» (решение владельца 10.12): самодельные упражнения вроде
       // «стрельбы на одной ноге» дают заниженные результаты, и боты по ним
@@ -236,7 +243,7 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
       if (ex == null || !ex.calcForBots) continue;
       out.add((
         pts: [for (final sh in s.countingShots) (sh.xMm, sh.yMm)],
-        stance: stanceFromName(ex.name),
+        stance: stanceFromName(ex.name) ?? stanceFromFaceCode(ex.targetFaceCode),
       ));
     }
     return out;
@@ -770,7 +777,7 @@ class _FinalSetupScreenState extends State<FinalSetupScreen> {
                     initialValue: _sourceExerciseId,
                     decoration: InputDecoration(
                       labelText: tr('Упражнение-источник'),
-                      helperText: tr('Показываются упражнения с той же мишенью'),
+                      helperText: tr('Боты берут статистику из выбранного упражнения и его мишени'),
                     ),
                     items: [
                       for (final ex in store.exercises
