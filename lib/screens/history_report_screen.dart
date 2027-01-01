@@ -811,7 +811,7 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       ),
       child: Column(children: [
         SizedBox(
-          height: 280,
+          height: 340,
           child: CustomPaint(
             painter: _StarRadarPainter(
               values: values.map((e) => e.value).toList(),
@@ -936,6 +936,8 @@ class _HistoryReportScreenState extends State<HistoryReportScreen> {
       dateLabel: _dateLabel(widget.session.startedAt),
       athlete: who,
       detailed: _detailed,
+      notes: CommentsRepository(context.read<AppDataStore>().db)
+          .forSessionAll(widget.session.id),
     );
   }
 
@@ -1130,11 +1132,12 @@ class _StarRadarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (values.length != 6) return;
     final c = Offset(size.width / 2, size.height / 2);
-    // Отзыв 36 (B, п.6): радар крупнее; запас по ширине — под подписи лучей
-    // снаружи (боковые лучи уходят под углом ±30°, подписи — за вершиной).
+    // Отзыв 36 (B, п.6) + отзыв 01.01 п.2: радар ещё крупнее (высота 340);
+    // запас по ширине — под подписи лучей строго снаружи (боковые лучи
+    // уходят под углом ±30°, подписи — за вершиной с отступом).
     final radius = math.min(
       (size.width / 2 - 70) / 0.87,
-      size.height / 2 - 26,
+      size.height / 2 - 34,
     );
     final gridPaint = Paint()
       ..color = axisColor.withValues(alpha: 0.2)
@@ -1226,7 +1229,7 @@ class _StarRadarPainter extends CustomPainter {
     for (var i = 0; i < 6; i++) {
       final angle = -math.pi / 2 + i * math.pi / 3;
       final dir = Offset(math.cos(angle), math.sin(angle));
-      final tip = c + dir * (radius + 8);
+      final tip = c + dir * (radius + 14);
       final tp = TextPainter(
         text: TextSpan(
           text: shortLabels[i],
@@ -1235,9 +1238,9 @@ class _StarRadarPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       final dx = dir.dx > 0.7
-          ? tip.dx
+          ? tip.dx + 4
           : dir.dx < -0.7
-              ? tip.dx - tp.width
+              ? tip.dx - tp.width - 4
               : tip.dx - tp.width / 2;
       final dy = dir.dy > 0.7
           ? tip.dy
@@ -1358,7 +1361,8 @@ class _ReportSeriesBars extends CustomPainter {
     final totals = [
       for (final g in groups) g.fold<double>(0, (a, s) => a + s.score)
     ];
-    final all = [for (final g in groups) ...g];
+    // Отзыв 01.01 п.1: шкала по СУММАМ серий (минимум − 1, максимум + 1),
+    // а не по минимальному выстрелу — иначе все столбики «на максимуме».
     SeriesBarsPainter(
       series: [
         for (var i = 0; i < groups.length; i++)
@@ -1368,10 +1372,10 @@ class _ReportSeriesBars extends CustomPainter {
             total: totals[i],
           ),
       ],
-      maxY: totals.reduce(math.max),
+      minY: totals.reduce(math.min) - 1,
+      maxY: totals.reduce(math.max) + 1,
       barColor: barColor,
       axisColor: axisColor,
-      minShot: all.map((s) => s.score).reduce(math.min),
       useTotal: true,
     ).paint(canvas, size);
   }

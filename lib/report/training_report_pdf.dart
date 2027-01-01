@@ -23,6 +23,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../i18n/i18n.dart';
 import '../logic/series_layout.dart';
+import '../models/comment.dart';
 import '../models/exercise.dart';
 import '../models/shot.dart';
 import '../models/target_face.dart';
@@ -99,10 +100,17 @@ Future<Uint8List> buildTrainingReportPdf({
   required String dateLabel,
   required String athlete,
   required bool detailed,
+  List<Comment> notes = const [],
 }) async {
-  final base = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
+  final base = pw.TtfFont(await rootBundle.load('assets/fonts/Roboto-regular.ttf'));
   final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-bold.ttf'));
   final theme = pw.ThemeData.withFont(base: base, bold: bold);
+  // Документ создаётся заранее: пейнтер мишени рисует номера габаритов
+  // через PdfGraphics.drawString (отзыв 01.01 п.6).
+  final doc = pw.Document();
+  // Шрифт для номеров габаритов на мишенях (PdfGraphics.drawString) —
+  // встроенный Roboto, не Type1 Helvetica (та не поддерживает Unicode).
+  late final PdfFont numFont = base.buildFont(doc.document);
 
   final counting = layout.countingShots.toList();
   final st = _stats(counting);
@@ -118,6 +126,25 @@ Future<Uint8List> buildTrainingReportPdf({
   final ordBase = <int>[0];
   for (final s in sortedSeries) {
     ordBase.add(ordBase.last + s.length);
+  }
+
+  // Отзыв 01.01 п.5,8,9: заметки (к выстрелам и к сериям) для PDF.
+  final shotNoteCount = <String, int>{};
+  for (final n in notes) {
+    if (n.level == CommentLevel.shot && n.shotId != null) {
+      shotNoteCount.update(n.shotId!, (v) => v + 1, ifAbsent: () => 1);
+    }
+  }
+
+  /// Кол-во заметок к серии: к её выстрелам + заметка к самой серии.
+  int seriesNoteCount(int seriesNo, List<Shot> shots) {
+    final ids = shots.map((s) => s.id).toSet();
+    var c = 0;
+    for (final n in notes) {
+      if (n.level == CommentLevel.series && n.seriesNo == seriesNo) c++;
+      if (n.level == CommentLevel.shot && n.shotId != null && ids.contains(n.shotId)) c++;
+    }
+    return c;
   }
 
   pw.Widget kpi(String label, String value,
@@ -329,6 +356,19 @@ Future<Uint8List> buildTrainingReportPdf({
               ..strokePath();
           }
         }
+        // Отзыв 01.01 п.6: номера габаритов прямо на мишени — через
+        // PdfGraphics.drawString (позиционирование виджетами давало
+        // огромные цифры). Пропускаем кольца, слишком близкие по пикселям.
+        if (face.zones.isEmpty && rings.isNotEmpty) {
+          canvas.setFillColor(ringLine);
+          var lastY = double.infinity;
+          for (var i = 0; i < rings.length; i++) {
+            final y = py(rings[i]);
+            if ((lastY - y).abs() < 8) continue;
+            lastY = y;
+            canvas.drawString(numFont, 5, '${rings.length - i}', px(0) - 2, y - 1.5);
+          }
+        }
         canvas.restoreContext();
 
         // Пунктир поперечника (не координатная сетка).
@@ -369,22 +409,15 @@ Future<Uint8List> buildTrainingReportPdf({
         // Отзыв 30.12: пробоины по реальному калибру в масштабе (без обрезки).
         final holeRadius = math.max(1.2, face.caliberRadiusMm * sc);
 
-        // Отзыв 31.12: сначала все заливки, затем все контуры — иначе
-        // следующая пробоина закрывает контур предыдущей и виден только
-        // общий контур «облака».
+        // Отзыв 01.01 п.3 (откат правки 31.12): слои — для КАЖДОГО выстрела
+        // заливка + контур за одну итерацию, следующий перекрывает предыдущий.
         for (final s in list) {
           canvas
             ..setFillColor(_gold)
+            ..setStrokeColor(const PdfColor.fromInt(0xFF3B2B00))
+            ..setLineWidth(0.7)
             ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
-            ..fillPath();
-        }
-        canvas
-          ..setStrokeColor(const PdfColor.fromInt(0xFF3B2B00))
-          ..setLineWidth(0.7);
-        for (final s in list) {
-          canvas
-            ..drawEllipse(px(s.xMm), py(s.yMm), holeRadius, holeRadius)
-            ..strokePath();
+            ..fillAndStrokePath();
         }
         if (list.isNotEmpty) {
           final sx = px(stp[0]), sy = py(stp[1]);
@@ -795,8 +828,12 @@ Future<Uint8List> buildTrainingReportPdf({
 
   // ---------------- таблицы ----------------
   pw.Widget cell(String t,
-      {bool head = false, bool bold = false, PdfColor? color, double? fontSize}) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
+      {bool head = false,
+      bool bold = false,
+      PdfColor? color,
+      double? fontSize,
+      double padY = 2.2}) => pw.Padding(
+        padding: pw.EdgeInsets.symmetric(horizontal: 3, vertical: padY),
         child: pw.Text(t,
             style: pw.TextStyle(
                 fontSize: fontSize ?? (head ? 6.8 : 7.8),
@@ -817,17 +854,39 @@ Future<Uint8List> buildTrainingReportPdf({
   /// Узкая таблица — справа остаётся место под текстовую отметку к выстрелу.
   /// [fontSize] увеличен для полного протокола, [highlightScores] подсвечивает
   /// значения очков золотым жирным (отзыв 42).
+  /// [noteCounts] (отзыв 01.01 п.7,8): добавляет колонку «Заметка» (кол-во
+  /// заметок к выстрелу); колонки при этом уже.
   pw.Widget protocolTable(List<Shot> list, int ordStart,
-          {double fontSize = 7.8, bool highlightScores = false}) =>
+          {double fontSize = 7.8,
+          bool highlightScores = false,
+          Map<String, int>? noteCounts}) =>
       pw.Table(
-        columnWidths: const {
-          0: pw.FixedColumnWidth(34),
-          1: pw.FixedColumnWidth(78),
-          2: pw.FixedColumnWidth(88),
-        },
+        columnWidths: noteCounts == null
+            ? const {
+                0: pw.FixedColumnWidth(34),
+                1: pw.FixedColumnWidth(78),
+                2: pw.FixedColumnWidth(88),
+              }
+            : {
+                0: const pw.FixedColumnWidth(26),
+                1: const pw.FixedColumnWidth(64),
+                2: const pw.FixedColumnWidth(72),
+                3: const pw.FixedColumnWidth(44),
+              },
         children: [
-          row([tr('№'), tr('Очки'), 'X / Y, ${tr('мм')}'], head: true,
-              fontSize: fontSize - 1),
+          if (noteCounts == null)
+            row([tr('№'), tr('Очки'), 'X / Y, ${tr('мм')}'], head: true,
+                fontSize: fontSize - 1)
+          else
+            pw.TableRow(
+              decoration: const pw.BoxDecoration(color: _panel2),
+              children: [
+                cell(tr('№'), head: true, fontSize: fontSize - 1),
+                cell(tr('Очки'), head: true, fontSize: fontSize - 1),
+                cell('X / Y, ${tr('мм')}', head: true, fontSize: fontSize - 1),
+                cell(tr('Заметка'), head: true, fontSize: fontSize - 1),
+              ],
+            ),
           for (var k = 0; k < list.length; k++)
             rowW([
               cell('${ordStart + k + 1}', fontSize: fontSize),
@@ -845,6 +904,8 @@ Future<Uint8List> buildTrainingReportPdf({
               ]),
               cell('${f1(list[k].xMm)} / ${f1(list[k].yMm)}',
                   fontSize: fontSize),
+              if (noteCounts != null)
+                cell('${noteCounts[list[k].id] ?? 0}', fontSize: fontSize),
             ]),
         ],
       );
@@ -862,56 +923,121 @@ Future<Uint8List> buildTrainingReportPdf({
   const leftContentWidth = leftColumnWidth - 18;
   final rightContentWidth = rightColumnWidth - 18;
 
-  pw.Widget summaryCell(String t, {bool bold = false, PdfColor? color}) =>
-      cell(t, fontSize: 5.8, bold: bold, color: color);
+  // Отзыв 01.01 п.4,5: текст сводки крупнее, строки выше — блок занимает
+  // высоту до нижнего края мишени.
+  pw.Widget summaryCell(String t,
+          {bool bold = false, PdfColor? color, double? fontSize}) =>
+      cell(t, fontSize: fontSize ?? 7, bold: bold, color: color, padY: 4);
+
+  // Отзыв 01.01 п.5,8: колонки — Серия | Сумма (с центральными) | СТП
+  // стрелкой | X/Y | Средний | Выстрелов | Заметка.
+  pw.TableRow summaryRow(int i) {
+    final ss = _stats(series[i]);
+    final stp = stpOf(series[i]);
+    return rowW([
+      // Номер серии цветной, шрифт на 10% меньше остальных ячеек.
+      summaryCell('${i + 1}', color: i.isEven ? _gold : _blue, fontSize: 6.3),
+      // Сумма — через тире число центральных без десятых («106.2 — 10»).
+      summaryCell('${f1(ss.sum)} — ${ss.central}', bold: true, color: _gold),
+      // СТП — стрелкой направления смещения от центра.
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        child: directionArrow(stp[0], stp[1], size: 9),
+      ),
+      // Отзыв 42: координаты СТП числом, мм (колонка «X/Y»).
+      summaryCell('${f1(stp[0])} / ${f1(stp[1])}'),
+      summaryCell(f1(ss.avg)),
+      summaryCell('${series[i].length}'),
+      // Заметки к выстрелам серии или к самой серии.
+      summaryCell('${seriesNoteCount(i + 1, series[i])}'),
+    ]);
+  }
 
   // Компактная сводка помещается под KPI в правой колонке, без horizontal overflow.
   final summaryTable = pw.Table(
     columnWidths: {
-      0: const pw.FixedColumnWidth(28),
-      1: const pw.FixedColumnWidth(40),
-      2: const pw.FixedColumnWidth(38),
-      3: const pw.FixedColumnWidth(38),
-      4: const pw.FixedColumnWidth(22),
-      5: pw.FixedColumnWidth(rightContentWidth - 166),
+      0: const pw.FixedColumnWidth(22),
+      1: const pw.FixedColumnWidth(56),
+      2: const pw.FixedColumnWidth(18),
+      3: const pw.FixedColumnWidth(48),
+      4: const pw.FixedColumnWidth(34),
+      5: const pw.FixedColumnWidth(30),
+      6: pw.FixedColumnWidth(rightContentWidth - 208),
     },
     children: [
       row(
-          [tr('Серия'), tr('Выстрелов'), tr('Средний'), tr('Сумма'), tr('СТП'), tr('СТП, мм')],
+          [tr('Серия'), tr('Сумма'), tr('СТП'), 'X/Y', tr('Средний'), tr('Выстрелов'), tr('Заметка')],
           head: true,
-          fontSize: 5.6),
-      for (var i = 0; i < series.length; i++) ...[
-        if (series[i].isNotEmpty)
-          rowW([
-            summaryCell('${i + 1}'),
-            summaryCell('${series[i].length}'),
-            summaryCell(f1(_stats(series[i]).avg)),
-            // Сумма серии — жирнее и цветом.
-            summaryCell(f1(_stats(series[i]).sum), bold: true, color: _gold),
-            // СТП — стрелкой направления смещения от центра.
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2.2),
-              child: directionArrow(stpOf(series[i])[0], stpOf(series[i])[1], size: 8),
-            ),
-            // Отзыв 42: координаты СТП числом, мм.
-            summaryCell('${f1(stpOf(series[i])[0])} / ${f1(stpOf(series[i])[1])}'),
-          ]),
-      ],
+          fontSize: 6.5),
+      for (var i = 0; i < series.length; i++)
+        if (series[i].isNotEmpty) summaryRow(i),
       // «Итого» — только зачётные серии (строки пристрелки/лишних убраны из сводки).
       rowW([
         summaryCell(tr('Итого'), bold: true),
-        summaryCell('${totShots.length}', bold: true),
+        summaryCell('${f1(totSum)} — ${st.central}', bold: true, color: _gold),
+        summaryCell('—'),
+        summaryCell('—'),
         summaryCell(f1(totAvg), bold: true),
-        summaryCell(f1(totSum), bold: true, color: _gold),
-        summaryCell('—'),
-        summaryCell('—'),
+        summaryCell('${totShots.length}', bold: true),
+        summaryCell(
+            '${notes.where((n) => n.level == CommentLevel.shot || n.level == CommentLevel.series).length}',
+            bold: true),
       ]),
     ],
   );
 
   // ---------------- страница 1: краткий отчёт ----------------
+  /// Панель с фиксированной высотой: заголовок/подзаголовок — в SizedBox
+  /// фиксированной высоты, высота контента задана явно. Нужна для
+  /// совмещения нижних краёв панелей в одной строке: Row со stretch в
+  /// MultiPage даёт бесконечную высоту (отзыв 01.01 п.4,7).
+  ({pw.Widget panel, double height}) fixedPanel(
+      String title, pw.Widget child, double childH,
+      {String? subtitle}) {
+    const titleH = 14.0, subtitleH = 9.0;
+    final h = 8 + 18 + titleH + (subtitle != null ? 1 + subtitleH : 0) + 5 + childH;
+    return (
+      panel: pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 8),
+        padding: const pw.EdgeInsets.all(9),
+        decoration: pw.BoxDecoration(
+          color: _panel,
+          borderRadius: pw.BorderRadius.circular(10),
+          border: pw.Border.all(color: _border, width: 0.7),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              height: titleH,
+              child: pw.Text(title,
+                  style: pw.TextStyle(
+                      fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
+            ),
+            if (subtitle != null) ...[
+              pw.SizedBox(height: 1),
+              pw.SizedBox(
+                height: subtitleH,
+                child: pw.Text(subtitle,
+                    style: const pw.TextStyle(fontSize: 6.5, color: _muted)),
+              ),
+            ],
+            pw.SizedBox(height: 5),
+            child,
+          ],
+        ),
+      ),
+      height: h,
+    );
+  }
+
   final stab = stability();
   final dev = deviations();
+  final targetPanel = fixedPanel(
+      tr('Мишень'),
+      targetMap(counting, size: leftContentWidth),
+      leftContentWidth,
+      subtitle: '${tr('крест')} — ${tr('СТП')}');
   final p1 = <pw.Widget>[
     pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -973,21 +1099,19 @@ Future<Uint8List> buildTrainingReportPdf({
     ),
     // Краткий отчёт: слева мишень и карта СТП, справа KPI, сводка и графики.
     // Обе колонки вместе занимают ровно pageContentWidth, как шапка и футер.
+    // Отзыв 01.01 п.4,10: нижний край «Сводки по сериям» совпадает с нижним
+    // краем блока «Мишень» — обе панели фиксированной высоты; KPI
+    // «Центральных» убран — он дублирует строку «N выстрелов · M центральных».
     pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.SizedBox(
-          width: leftColumnWidth,
-          child: panel(
-            tr('Мишень'),
-            targetMap(counting, size: leftContentWidth),
-            subtitle: '${tr('крест')} — ${tr('СТП')}',
-          ),
-        ),
+        pw.SizedBox(width: leftColumnWidth, child: targetPanel.panel),
         pw.SizedBox(width: columnGap),
         pw.SizedBox(
           width: rightColumnWidth,
+          height: targetPanel.height,
           child: pw.Column(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Padding(
@@ -1002,14 +1126,8 @@ Future<Uint8List> buildTrainingReportPdf({
                     kpi(tr('Худший'), f1(st.worst), compact: true, valueSize: 11.5),
                     kpi(tr('Поперечник'), '${f1(st.spread)} ${tr('мм')}', compact: true, valueSize: 11.5),
                   ]),
-                  pw.SizedBox(height: 4),
-                  pw.Row(children: [
-                    kpi(tr('Центральных'), '${st.central}', color: _gold, compact: true, valueSize: 11.5),
-                    pw.Expanded(child: pw.SizedBox()),
-                  ]),
                 ]),
               ),
-              pw.SizedBox(height: 8),
               panel(tr('Сводка по сериям'), summaryTable),
             ],
           ),
@@ -1084,7 +1202,6 @@ Future<Uint8List> buildTrainingReportPdf({
     protocolTable(allShots, 0, fontSize: 10.5, highlightScores: true),
   ];
 
-  final doc = pw.Document();
   pw.PageTheme pt() => pw.PageTheme(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(22),
@@ -1128,6 +1245,39 @@ Future<Uint8List> buildTrainingReportPdf({
       }
 
       final dyn = dynamics(s);
+
+      // Отзыв 01.01 п.9: отметки к выстрелам этой серии —
+      // № выстрела → очки → стрелка направления → текст заметки.
+      final seriesNoteRows = <pw.Widget>[];
+      for (var k = 0; k < s.length; k++) {
+        final sh = s[k];
+        for (final n in notes) {
+          if (n.level == CommentLevel.shot && n.shotId == sh.id) {
+            seriesNoteRows.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    cell('${ordBase[i] + k + 1}', fontSize: 8),
+                    pw.SizedBox(width: 6),
+                    cell(f1(sh.score), fontSize: 8, bold: true, color: _gold),
+                    pw.SizedBox(width: 6),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 2.2),
+                      child: directionArrow(sh.xMm, sh.yMm, size: 10),
+                    ),
+                    pw.SizedBox(width: 6),
+                    pw.Expanded(child: cell(n.text, fontSize: 8)),
+                  ],
+                ),
+              ),
+            );
+          }
+        }
+      }
+      final seriesTargetPanel = fixedPanel(
+          tr('Мишень серии'), targetMap(s, size: 240, seriesZoom: true), 240);
       doc.addPage(pw.MultiPage(
         pageTheme: pt(),
         footer: footer,
@@ -1136,34 +1286,53 @@ Future<Uint8List> buildTrainingReportPdf({
           pw.Text(tr('Серия {n}', {'n': '${i + 1}'}),
               style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)),
           pw.SizedBox(height: 8),
+          // Отзыв 01.01 п.7: протокол серии прижат к нижнему краю блока
+          // мишени — панели фиксированной высоты, шрифт крупнее, колонки
+          // уже, есть «Заметка».
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            panel(tr('Мишень серии'), targetMap(s, size: 240, seriesZoom: true)),
+            seriesTargetPanel.panel,
             pw.SizedBox(width: 8),
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Row(children: [
-                    kpi(tr('Сумма'), f1(ss.sum), compact: true, valueSize: 10.5),
-                    kpi(tr('Среднее'), f1(ss.avg), compact: true, valueSize: 10.5),
-                    kpi(tr('Центральных'), '${ss.central}',
-                        color: _gold, compact: true, valueSize: 10.5),
-                  ]),
-                  pw.SizedBox(height: 4),
-                  pw.Row(children: [
-                    kpi(tr('Поперечник'), '${f1(ss.spread)} ${tr('мм')}',
-                        compact: true, valueSize: 10.5),
-                    kpi(tr('СТП (мм)'), '${f1(stp[0])} / ${f1(stp[1])}',
-                        compact: true, valueSize: 9),
-                  ]),
-                  pw.SizedBox(height: 6),
-                  pw.Text(tr('Протокол серии'),
-                      style: pw.TextStyle(
-                          fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
-                  pw.SizedBox(height: 4),
-                  protocolTable(s, ordBase[i]),
+            pw.SizedBox(
+              height: seriesTargetPanel.height,
+              child: pw.Expanded(
+                child: pw.Column(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Row(children: [
+                        kpi(tr('Сумма'), f1(ss.sum), compact: true, valueSize: 10.5),
+                        kpi(tr('Среднее'), f1(ss.avg), compact: true, valueSize: 10.5),
+                        kpi(tr('Центральных'), '${ss.central}',
+                            color: _gold, compact: true, valueSize: 10.5),
+                      ]),
+                      pw.SizedBox(height: 4),
+                      pw.Row(children: [
+                        kpi(tr('Поперечник'), '${f1(ss.spread)} ${tr('мм')}',
+                            compact: true, valueSize: 10.5),
+                        kpi(tr('СТП (мм)'), '${f1(stp[0])} / ${f1(stp[1])}',
+                            compact: true, valueSize: 9),
+                      ]),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(tr('Протокол серии'),
+                          style: pw.TextStyle(
+                              fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
+                      pw.SizedBox(height: 4),
+                      protocolTable(s, ordBase[i],
+                          fontSize: 9.5, noteCounts: shotNoteCount),
+                      // Отступ под маржу панели мишени — нижние края совпадают.
+                      pw.SizedBox(height: 8),
+                    ],
+                  ),
                 ],
               ),
+            ),
             ),
           ]),
           pw.SizedBox(height: 8),
@@ -1187,6 +1356,14 @@ Future<Uint8List> buildTrainingReportPdf({
               subtitle: dynamicsCaption(),
             ),
           ),
+          if (seriesNoteRows.isNotEmpty)
+            panel(
+              tr('Отметки к выстрелам'),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: seriesNoteRows,
+              ),
+            ),
         ],
       ));
     }
