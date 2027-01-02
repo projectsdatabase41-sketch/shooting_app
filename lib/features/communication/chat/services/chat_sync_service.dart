@@ -22,6 +22,7 @@ import 'chat_e2ee.dart';
 import 'chat_settings.dart';
 import '../../../../services/group_live_session.dart';
 import '../../../../services/live_chat_session.dart';
+import '../../../../services/demo_mode.dart';
 import '../../../../i18n/i18n.dart';
 
 /// Сетевой обмен публичного чата — общий проект как ВРЕМЕННЫЙ транзит:
@@ -573,13 +574,31 @@ class ChatSyncService {
   Future<String?> _e2eePlain(String contactId, String? text) async {
     if (text == null || !text.startsWith('enc:v1:')) return text;
     try {
-      final key = await ChatE2ee(auth.db).chatKeyFor(auth, _e2eeChatId(contactId));
-      if (key == null) return text;
+      final chatId = _e2eeChatId(contactId);
+      final key = await ChatE2ee(auth.db).chatKeyFor(auth, chatId);
+      if (key == null) {
+        _e2eeDiag('no key', chatId, text);
+        return text;
+      }
       final p = await ChatE2ee.decryptText(key, text);
-      return p ?? text;
-    } catch (_) {
+      if (p == null) {
+        _e2eeDiag('decrypt failed', chatId, text);
+        return text;
+      }
+      return p;
+    } catch (e) {
+      _e2eeDiag('exc $e', _e2eeChatId(contactId), text);
       return text;
     }
+  }
+
+  /// Отзыв 03.01: почему текст не расшифровался — уходит в отзывы
+  /// (chat_id, длина шифртекста, группа ли). Сам текст не отправляем.
+  void _e2eeDiag(String why, String chatId, String text) {
+    try {
+      DemoMode.sendError('E2EE decrypt failed', why, null,
+          'chat=$chatId len=${text.length} group=${chatId.startsWith('d:') ? 'no' : 'yes'}');
+    } catch (_) {}
   }
 
   /// E2EE: ключ чата для шифрования вложения. null — если ключей всех
